@@ -2,6 +2,14 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.3.11 (2026-11-11)
+
+- Opening someone else's snap on its own page counts as seeing it. Only a witness session recorded
+  a seen, so a snap opened from a notification, the home, the shelf or a link stayed unseen and the
+  person who shared it was told nothing. `SnapDetail` now sends one silent witness patch on open when
+  `witnessesOnOpen(snap, me)` says this is a first sighting: never for one's own snap, a hidden one,
+  or one already seen; where `witnessedBy` is present only the viewer's own entry is read.
+
 ## 0.3.10 (2026-11-02)
 
 - `StreakStrip` draws a pill for every person, then Together, when more than two share. It drew exactly
