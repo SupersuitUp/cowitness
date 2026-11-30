@@ -86,7 +86,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   const empty = today ? 'Nothing shared in the last day.' : witnessed > 0 ? 'All caught up.' : undefined
   return (
     <>
-      <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /></div>
+      {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /></div>}
       <div className="px-4">
         {queue.length > 0 ? (
           <button

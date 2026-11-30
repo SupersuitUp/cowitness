@@ -42,7 +42,8 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
   const rule = clientFeatures().streak
   const [now, setNow] = useState<Date | null>(null)
   useEffect(() => setNow(new Date()), [])
-  if (!now || !shares) return null
+  // An app with the streak off (streak: false) shows none, whatever rows it is handed.
+  if (!now || !shares || rule === false) return null
   if (rule.kind === 'household') {
     const h = householdStreakOf(rows, now, rule)
     return (

@@ -47,6 +47,17 @@ describe('StreakStrip', () => {
   })
 })
 
+describe('StreakStrip, switched off', () => {
+  it('draws nothing when the host set streak: false, even with rows and a sharer', () => {
+    const before = clientConfig()
+    configure({ ...before, features: { streak: false } })
+    try {
+      const { container } = render(<StreakStrip rows={[row('ana', 27), row('ben', 27)]} me="ana" names={NAMES} />)
+      expect(container).toBeEmptyDOMElement()
+    } finally { configure(before) }
+  })
+})
+
 describe('StreakStrip, household', () => {
   const household = (fn: () => void) => {
     const before = clientConfig()

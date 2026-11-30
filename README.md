@@ -172,6 +172,7 @@ so is an option turned on without the host part it needs.
 | `voiceSnaps: true` | A voice note can be shared as a snap, played with its words under it. | `transcription` makes the words; without it a voice snap plays with none | off | `kind: 'voice'` and `voice` |
 | `prompts: true` | Capture reminders at each person's own times, one person per reminder, "not today" for a day. | `prompts`: `collection`, `timeZone`, `people()`, `save()`, `nudge()` | off | none on a snap; one claim per reminder sent in `prompts.collection` |
 | `streak: { kind: 'household', ... }` | One streak for everyone who shares, in one time zone, from a start date, with one free skip a week when `freeSkipsPerWeek` is 1. A person who only witnesses is shown no streak. | none | `{ kind: 'each-and-together' }` | none |
+| `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
 

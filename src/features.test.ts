@@ -23,6 +23,11 @@ describe('resolveFeatures', () => {
     expect(() => resolveFeatures({ streak: { ...household, since: '9/1/2026' } })).toThrow(/since/)
     expect(() => resolveFeatures({ streak: { ...household, freeSkipsPerWeek: 2 as never } })).toThrow(/freeSkipsPerWeek/)
   })
+  it('takes streak: false to switch the streak off, and refuses any other non-rule', () => {
+    expect(resolveFeatures({ streak: false }).streak).toBe(false)
+    expect(() => resolveFeatures({ streak: true as never })).toThrow(/streak/)
+    expect(() => resolveFeatures({ streak: null as never })).toThrow(/streak/)
+  })
   it('refuses an option name it does not know, naming it and listing the ones it does', () => {
     expect(() => resolveFeatures({ justus: true } as never)).toThrow(/justus/)
     expect(() => resolveFeatures({ justus: true } as never)).toThrow(/witnessing, voiceSnaps, justUs, tags, doubleCamera, prompts, streak/)

@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- A host can switch streaks off with `streak: false` (#4). The home draws no streak strip and
+  `listCowitness` sends no streak rows, so nothing is computed or shipped for one. The default is
+  unchanged. Wanted by a family app, where a streak that breaks on a hard day becomes guilt and
+  hiding it with CSS still computed and sent it.
+
 ## 0.3.11 (2026-11-11)
 
 - Opening someone else's snap on its own page counts as seeing it. Only a witness session recorded

@@ -142,8 +142,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const home = features.home === 'today' ? todayOf(all, m, now, ctx) : openOf(all, m, ctx)
     const shelf = features.home === 'today' ? earlierOf(all, m, now, ctx) : witnessedOf(all, m, ctx)
     const [rows, queue] = await Promise.all([Promise.all(home.map(tileRow)), Promise.all(queueOf(all, m, ctx).map(withUrls))])
-    // A person who only witnesses has no streak, so no rows for one are sent at all.
-    const streak = ctx?.witnessing === 'audience' && !ctx.sharers.has(m) ? [] : archiveOf(all, m, ctx).map((s) => snapRow(s))
+    // A person who only witnesses has no streak, and an app with the streak off has none for anyone, so no rows for one are sent at all.
+    const noStreak = features.streak === false || (ctx?.witnessing === 'audience' && !ctx.sharers.has(m))
+    const streak = noStreak ? [] : archiveOf(all, m, ctx).map((s) => snapRow(s))
     return { rows, queue, streak, witnessed: shelf.length }
   }
 

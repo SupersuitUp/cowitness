@@ -64,6 +64,16 @@ describe('filing a snap', () => {
   })
 })
 
+describe('reading with the streak switched off', () => {
+  it('sends no streak rows at all, and the home reads as before', async () => {
+    const { store } = setup({ features: { streak: false } })
+    const home = await store.listCowitness('ana')
+    expect(home.streak).toEqual([])
+    expect(home.rows.map((r) => r.id)).toEqual(['x1'])
+    expect(home.witnessed).toBe(1)
+  })
+})
+
 describe('reading with the home as the last day', () => {
   afterEach(() => { vi.useRealTimers() })
   it('the home shows the last 24 hours whoever witnessed them, and the shelf holds everything older, deleted never', async () => {

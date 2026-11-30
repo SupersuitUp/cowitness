@@ -18,8 +18,8 @@ export interface CowitnessFeatures {
   doubleCamera: boolean
   /** Capture reminders at each person's own times, one person per reminder. */
   prompts: boolean
-  /** each-and-together: a streak per person and one together, in the phone's own day. household: one count for everyone who shares, in one time zone, from a start date. */
-  streak: StreakRule
+  /** each-and-together: a streak per person and one together, in the phone's own day. household: one count for everyone who shares, in one time zone, from a start date. false: no streak anywhere, neither drawn nor sent (an app where a broken streak would read as guilt). */
+  streak: StreakRule | false
   /** open: the home holds what nobody has witnessed yet, and the shelf what has been. today: the home holds the last 24 hours, witnessed or not, and the shelf everything older. Nothing is ever deleted either way. */
   home: HomeWindow
 }
@@ -46,7 +46,11 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   const out: CowitnessFeatures = { ...DEFAULT_FEATURES, ...set }
   if (out.witnessing !== 'each-other' && out.witnessing !== 'audience') throw new Error(`cowitness: witnessing must be each-other or audience, not ${String(out.witnessing)}`)
   if (out.home !== 'open' && out.home !== 'today') throw new Error(`cowitness: home must be open or today, not ${String(out.home)}`)
-  if (out.streak.kind === 'household') {
+  if (out.streak === false) {
+    // Off: nothing to check.
+  } else if (!out.streak || typeof out.streak !== 'object') {
+    throw new Error('cowitness: streak must be false or a rule with kind each-and-together or household')
+  } else if (out.streak.kind === 'household') {
     if (!knownZone(out.streak.timeZone)) throw new Error(`cowitness: the household streak's time zone ${out.streak.timeZone} is not one this runtime knows`)
     if (!DAY_KEY.test(out.streak.since)) throw new Error('cowitness: the household streak needs since as YYYY-MM-DD')
     if (out.streak.freeSkipsPerWeek !== 0 && out.streak.freeSkipsPerWeek !== 1) throw new Error('cowitness: freeSkipsPerWeek must be 0 or 1')
