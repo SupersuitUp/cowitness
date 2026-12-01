@@ -4,7 +4,7 @@ import { RuleError, isRuleError } from '../errors.js'
 import { CLIP_CONTENT_TYPES, CLIP_MAX_BYTES, validateClip } from '../shared-rules.js'
 import {
   addVoiceReaction, applySnapPatch, archiveOf, assertCanShare, canAutoTranscribe, canRetranscribe, canSeeSnap, coverOf, cowitnessTile,
-  failReactionTranscript, markTranscribing, newSnap, openOf, todayOf, earlierOf, queueOf, reactionAudioPath, reactionTicket,
+  failReactionTranscript, markTranscribing, newSnap, openOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, queueOf, reactionAudioPath, reactionTicket,
   setReactionTranscript, thumbPathOf, validateCaption, validateCommentId, validateReactionClip, witnessedOf, type ReactionTicket,
 } from '../snap-rules.js'
 import { snapRow, type SnapRow } from '../format.js'
@@ -68,6 +68,11 @@ export function askPeopleOnce<M extends string>(host: CowitnessHost<M>): Cowitne
 export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   const features = resolveFeatures(host.features)
   assertHostFits(host, features)
+  // What the home holds and what the shelf holds, by the app's home option. Together they are every snap this person can see.
+  const homeOf = (all: Snap<M>[], m: M, now: Date, ctx?: Circle<M>) =>
+    features.home === 'today' ? todayOf(all, m, now, ctx) : features.home === 'open-or-recent' ? openOrRecentOf(all, m, now, ctx) : openOf(all, m, ctx)
+  const shelfOf = (all: Snap<M>[], m: M, now: Date, ctx?: Circle<M>) =>
+    features.home === 'today' ? earlierOf(all, m, now, ctx) : features.home === 'open-or-recent' ? witnessedAndOlderOf(all, m, now, ctx) : witnessedOf(all, m, ctx)
   const snaps = () => host.db().collection(host.collection)
   const snapFrom = (doc: DocumentSnapshot): Snap<M> => ({ id: doc.id, ...(doc.data() as Omit<Snap<M>, 'id'>) })
   // A voice snap has no picture, so it never goes near the app's media pipeline: its one URL is
@@ -139,8 +144,8 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const ctx = await circle()
     const all = await readSnaps()
     const now = new Date()
-    const home = features.home === 'today' ? todayOf(all, m, now, ctx) : openOf(all, m, ctx)
-    const shelf = features.home === 'today' ? earlierOf(all, m, now, ctx) : witnessedOf(all, m, ctx)
+    const home = homeOf(all, m, now, ctx)
+    const shelf = shelfOf(all, m, now, ctx)
     const [rows, queue] = await Promise.all([Promise.all(home.map(tileRow)), Promise.all(queueOf(all, m, ctx).map(withUrls))])
     // A person who only witnesses has no streak, and an app with the streak off has none for anyone, so no rows for one are sent at all.
     const noStreak = features.streak === false || (ctx?.witnessing === 'audience' && !ctx.sharers.has(m))
@@ -152,7 +157,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const ctx = await circle()
     const all = await readSnaps()
     // The shelf is whatever the home is not: witnessed snaps, or with the home as the last day, older ones.
-    return Promise.all((features.home === 'today' ? earlierOf(all, m, new Date(), ctx) : witnessedOf(all, m, ctx)).map(tileRow))
+    return Promise.all(shelfOf(all, m, new Date(), ctx).map(tileRow))
   }
 
   async function getSnapView(m: M, id: string): Promise<SnapView<M> | null> {

@@ -92,6 +92,23 @@ describe('reading with the home as the last day', () => {
   })
 })
 
+describe('reading with the home as open or recent', () => {
+  afterEach(() => { vi.useRealTimers() })
+  it('a seen moment from the last two days stays on the home, and leaves for the shelf only after 48 hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-30T20:00:00.000Z'))
+    const { store } = setup({ features: { home: 'open-or-recent' } })
+    const home = await store.listCowitness('ana')
+    expect(home.rows.map((r) => r.id).sort()).toEqual(['x1', 'x2'])
+    expect(home.witnessed).toBe(0)
+    vi.setSystemTime(new Date('2026-10-02T09:00:00.000Z'))
+    const later = await store.listCowitness('ana')
+    expect(later.rows.map((r) => r.id)).toEqual(['x1'])
+    expect(later.witnessed).toBe(1)
+    expect((await store.listWitnessed('ana')).map((r) => r.id)).toEqual(['x2'])
+  })
+})
+
 describe('reading', () => {
   it('lists what this person can see, with signed media', async () => {
     const { store } = setup()

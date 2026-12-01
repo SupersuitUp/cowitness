@@ -1,7 +1,7 @@
 // Which of Cowitness's options an app turned on. Every option is off unless the host says
 // otherwise, and the defaults are exactly how the package behaved before options existed.
 export type Witnessing = 'each-other' | 'audience'
-export type HomeWindow = 'open' | 'today'
+export type HomeWindow = 'open' | 'today' | 'open-or-recent'
 export type HouseholdStreakRule = { kind: 'household'; timeZone: string; since: string; freeSkipsPerWeek: 0 | 1 }
 export type StreakRule = { kind: 'each-and-together' } | HouseholdStreakRule
 
@@ -20,7 +20,7 @@ export interface CowitnessFeatures {
   prompts: boolean
   /** each-and-together: a streak per person and one together, in the phone's own day. household: one count for everyone who shares, in one time zone, from a start date. false: no streak anywhere, neither drawn nor sent (an app where a broken streak would read as guilt). */
   streak: StreakRule | false
-  /** open: the home holds what nobody has witnessed yet, and the shelf what has been. today: the home holds the last 24 hours, witnessed or not, and the shelf everything older. Nothing is ever deleted either way. */
+  /** open: the home holds what nobody has witnessed yet, and the shelf what has been. today: the home holds the last 24 hours, witnessed or not, and the shelf everything older. open-or-recent: the home holds everything unwitnessed and everything shared in the last 48 hours, and the shelf what is both witnessed and older. Nothing is ever deleted either way. */
   home: HomeWindow
 }
 
@@ -45,7 +45,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   const set = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) as Partial<CowitnessFeatures>
   const out: CowitnessFeatures = { ...DEFAULT_FEATURES, ...set }
   if (out.witnessing !== 'each-other' && out.witnessing !== 'audience') throw new Error(`cowitness: witnessing must be each-other or audience, not ${String(out.witnessing)}`)
-  if (out.home !== 'open' && out.home !== 'today') throw new Error(`cowitness: home must be open or today, not ${String(out.home)}`)
+  if (out.home !== 'open' && out.home !== 'today' && out.home !== 'open-or-recent') throw new Error(`cowitness: home must be open, today or open-or-recent, not ${String(out.home)}`)
   if (out.streak === false) {
     // Off: nothing to check.
   } else if (!out.streak || typeof out.streak !== 'object') {

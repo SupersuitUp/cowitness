@@ -175,6 +175,7 @@ so is an option turned on without the host part it needs.
 | `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
+| `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
 whatever the options say later: with no circle to say who shares, it is its author's alone.

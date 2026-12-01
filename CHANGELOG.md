@@ -2,7 +2,12 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.3.12 (2026-11-30)
+
+- A new home option, `home: 'open-or-recent'`: the home keeps everything unwitnessed and
+  everything shared in the last 48 hours, witnessed or not, and the shelf holds only what is both
+  witnessed and older. Wanted by a family app (2026-11-30): a photo from yesterday should not drop
+  under Witnessed the moment someone looks at it. The default is unchanged.
 
 - A host can switch streaks off with `streak: false` (#4). The home draws no streak strip and
   `listCowitness` sends no streak rows, so nothing is computed or shipped for one. The default is
