@@ -5,9 +5,30 @@ describe('resolveFeatures', () => {
   it('turns nothing on by default: each other, the double camera, the per-person streak', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-      streak: { kind: 'each-and-together' }, home: 'open',
+      streak: { kind: 'each-and-together' }, home: 'open', links: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
+  })
+  it('links are off by default, and on names this app and each linked app with the way moments go', () => {
+    const links = {
+      self: 'family', apps: [
+        { id: 'couple', name: 'Couple', api: 'https://couple.example/api/snaps', page: 'https://couple.example/links', shareTo: true, shareFrom: true },
+      ],
+    }
+    expect(resolveFeatures({ links }).links).toEqual(links)
+    expect(resolveFeatures({ links: false }).links).toBe(false)
+  })
+  it('refuses a link setting it cannot use, naming what is wrong', () => {
+    const app = { id: 'couple', name: 'Couple', api: 'https://couple.example/api/snaps', shareTo: true }
+    expect(() => resolveFeatures({ links: true as never })).toThrow(/links must be false or/)
+    expect(() => resolveFeatures({ links: { self: 'Bad Id', apps: [app] } })).toThrow(/links.self/)
+    expect(() => resolveFeatures({ links: { self: 'family', apps: [{ ...app, id: 'family' }] } })).toThrow(/own id/)
+    expect(() => resolveFeatures({ links: { self: 'family', apps: [app, app] } })).toThrow(/twice/)
+    expect(() => resolveFeatures({ links: { self: 'family', apps: [{ ...app, name: '' }] } })).toThrow(/name/)
+    // A key travels to this address, so it is https (or this machine, for development).
+    expect(() => resolveFeatures({ links: { self: 'family', apps: [{ ...app, api: 'http://couple.example/api' }] } })).toThrow(/https/)
+    expect(resolveFeatures({ links: { self: 'family', apps: [{ ...app, api: 'http://localhost:3000/api' }] } }).links).toBeTruthy()
+    expect(() => resolveFeatures({ links: { self: 'family', apps: [{ ...app, shareTo: false }] } })).toThrow(/shareTo or shareFrom/)
   })
   it('the home is open snaps by default, or the last day when the app asks, and nothing else', () => {
     expect(resolveFeatures({ home: 'today' }).home).toBe('today')
@@ -31,7 +52,7 @@ describe('resolveFeatures', () => {
   })
   it('refuses an option name it does not know, naming it and listing the ones it does', () => {
     expect(() => resolveFeatures({ justus: true } as never)).toThrow(/justus/)
-    expect(() => resolveFeatures({ justus: true } as never)).toThrow(/witnessing, voiceSnaps, justUs, tags, doubleCamera, prompts, streak/)
+    expect(() => resolveFeatures({ justus: true } as never)).toThrow(/witnessing, voiceSnaps, justUs, tags, doubleCamera, prompts, streak, home, links/)
   })
   it('refuses a witnessing kind it does not know', () => {
     expect(() => resolveFeatures({ witnessing: 'everyone' as never })).toThrow(/witnessing/)

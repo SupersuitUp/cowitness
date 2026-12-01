@@ -101,6 +101,24 @@ export interface CowitnessHost<M extends string> {
     /** The app's own video ticket, issued to `m`. */
     videoTicket(m: M, input: { contentType: unknown; size: unknown }): Promise<{ photoId: string; videoUrl: string; posterUrl: string; requiredHeaders: { video: Record<string, string>; poster: Record<string, string> } }>
   }
+  /**
+   * Required when the `links` option is on. A person can link their account in another app built on
+   * Cowitness, and share their own moments into it (or receive theirs from it). `collection` keeps
+   * every link: the keys this app issued (hashed, never the key itself), the keys its people hold for
+   * other apps (server-side only; never sent to a phone), and one record per moment received, so a
+   * moment sent twice is filed once.
+   */
+  links?: {
+    collection: string
+    /** Whether this person is still one of the app's people. A key acts only while they are. */
+    isMember(m: M): Promise<boolean>
+    /** Receiving (an app with `shareFrom`): the app's own photo ticket issued to `m`, the one its phone uses. */
+    photoTicket?(m: M): Promise<{ photoId: string; url: string; headers?: Record<string, string> }>
+    /** Receiving: the app's own video ticket issued to `m`. */
+    videoTicket?(m: M, input: { contentType: unknown; size: unknown }): Promise<{ photoId: string; videoUrl: string; posterUrl: string; requiredHeaders: { video: Record<string, string>; poster: Record<string, string> } }>
+    /** Optional: how this server reaches another app. The global fetch when absent. */
+    fetch?: typeof fetch
+  }
   /** Pictures sent in a snap's messages, kept by the app with every other conversation's pictures. */
   commentImages?: {
     claim(m: M, patch: SnapPatch): Promise<SnapPatch>

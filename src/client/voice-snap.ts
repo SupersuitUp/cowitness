@@ -3,7 +3,7 @@ import type { Snap } from '../types.js'
 import { postJson, putWithProgress } from './upload.js'
 import { audioOf, forget, isEmpty, keepNoteId, newRecordingId, type VaultStore } from './recording-vault.js'
 
-export interface VoiceSnapMeta { caption: string; language?: string; justUs?: boolean; tags?: string[] }
+export interface VoiceSnapMeta { caption: string; language?: string; justUs?: boolean; tags?: string[]; alsoShareTo?: string[] }
 export interface VoiceSnapOptions {
   /** The server would not take the id this recording was held under, and it is being sent under this
    *  one instead. The caller re-keeps the held recording under it, so a later resend files this snap. */
@@ -26,6 +26,7 @@ async function attempt(blob: Blob, durationSec: number, snapId: string, meta: Vo
   const file = () => postJson(`${api}/voice`, {
     snapId, contentType, durationSec, caption: meta.caption,
     ...(meta.language ? { language: meta.language } : {}), ...(meta.justUs ? { justUs: true } : {}), ...(meta.tags?.length ? { tags: meta.tags } : {}),
+    ...(meta.alsoShareTo?.length ? { alsoShareTo: meta.alsoShareTo } : {}),
   })
   const issued = await postJson(`${api}/voice/upload-url`, { snapId, contentType, size: blob.size, durationSec })
   if (issued.status === 409) {

@@ -175,6 +175,7 @@ so is an option turned on without the host part it needs.
 | `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
+| `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
@@ -219,6 +220,76 @@ A voice snap's words can be asked for again (`voiceTranscribe`): by the person w
 time except during a live run, and by anyone else who can see it only when the run failed or has
 stalled for five minutes. A spoken reaction's words, as before, can be asked for again by anyone
 who can see the snap, except during a live run.
+
+## Linked apps: "Also share to"
+
+A person can share a moment of their own from one app built on Cowitness into another, under their
+own name, once they have linked their two accounts. No code is written per pair of apps: each app
+names the others in its options.
+
+```ts
+// In the sharing app (moments go TO the family app):
+links: { self: 'couple', apps: [{ id: 'family', name: 'Family', api: 'https://family.example/api/moments', page: 'https://family.example/app/links', shareTo: true }] }
+// In the receiving app (moments come FROM the couple app):
+links: { self: 'family', apps: [{ id: 'couple', name: 'Couple', api: 'https://couple.example/api/snaps', page: 'https://couple.example/links', shareFrom: true }] }
+```
+
+`api` is where the other app mounted its handlers; `page` is the page there that draws
+`LinkAccounts`. An app can do both ways with one entry (`shareTo: true, shareFrom: true`). Each `id`
+is a lowercase slug and never changes: it is stored on every moment shared and every key issued.
+The `api` is https (plain http only to localhost), because a key travels to it.
+
+And the host part:
+
+```ts
+links: {
+  collection: 'cowitness_links',                  // keys issued (hashed), keys held, moments received
+  isMember: async (m) => isStillInTheApp(m),      // a key acts only while its person is still here
+  photoTicket: (m) => photoTicketFor(m),          // to receive: the app's own tickets, as for the agent door
+  videoTicket: (m, input) => videoTicketFor(m, input),
+},
+```
+
+Mount two more files (each `export const runtime = 'nodejs'`):
+
+| `handlers` | Route file |
+|---|---|
+| `.links.GET`, `.links.POST`, `.links.DELETE` | `<api>/links/[[...part]]/route.ts`, with `maxDuration = 300` (a voice note received is transcribed) |
+| `.share.POST` | `<api>/[id]/share/route.ts`, with `maxDuration = 300` (a video is carried across) |
+
+**What a person does, once.** In the receiving app, on the page that draws `LinkAccounts`, they tap
+"Link my <app> account". The app issues a key that can file moments as that person and nothing
+else, keeps only its SHA-256 hash, and shows the key once, with "Open <app> to finish": a link to
+the other app's `page` carrying the key after `#`, which never reaches a server. That page (also
+`LinkAccounts`) takes it, wipes it from the address, checks it with the receiving app, and keeps it
+on its server. A paste field does the same when the two apps are not open in one browser. Either
+side unlinks: the receiving app revokes the key; the sharing app forgets it and revokes it there too.
+
+**What it does every time.** With the app linked, the share sheet shows "Also share to <app>",
+unticked every time it opens and hidden when "just us" is on; ticked, the filing body carries
+`alsoShareTo: ['<app>']` and the server shares the moment after the response has gone. On a moment
+of their own, `SnapDetail` offers "Share to <app>" and then shows "Also in <app>" to everyone. With
+the option off a filing's `alsoShareTo` is ignored and the link routes answer 404.
+
+**The rules, each one tested** (`src/server/links.test.ts`):
+
+- Only the person's own moment, and never a "just us" or hidden one. Once per app: a second share
+  answers 409, and the snap records `sharedTo: { <app>: { at, id } }`.
+- The door (`<api>/links/door`) acts on a key, never a session, and files as the key's person
+  whatever the body says. Who it files as and which app it came from are read from the key. It takes
+  a photo, a video or a voice note and nothing else, with no "just us" and no tags, and answers a
+  filing with the new moment's id only. It has no route that reads anything.
+- A moment is filed once per (source app, source moment id), however many times it is sent, and
+  announced once.
+- A missing, malformed, wrong, revoked or replaced key, a key whose person has left, and a key for
+  an app this one no longer receives from all answer the same 401.
+- When the other app answers 401, the sharing app forgets its key and asks the person to link again.
+
+The door's own steps, for another client: `GET door` answers `{ app, from }`; `POST door/ticket`
+takes `{ kind, sourceId, contentType?, size?, durationSec? }` and answers a ticket (as the agent
+door's) or `{ filed: true, id }`; `POST door` takes `{ kind, sourceId, photoId, caption?,
+clientTakenAt?, contentType?, meta? }`; `DELETE door` revokes the key it is called with.
+The key is `Authorization: Bearer cwl1_<20 characters>_<43 characters>`.
 
 ## The Mac posts a snap
 
@@ -406,6 +477,9 @@ it is.
   snap. `sendHeldVoiceSnaps(vault, send?, onDropped?)` resends what is still held; a note the server
   refuses for good (a 4xx other than 408 or 429) is let go and `onDropped({ id, caption, status })`
   is told once, so the app can say so in a line rather than retry it every visit.
+- `LinkAccounts` is the page where a person links their accounts in other apps, one row per app in
+  `links.apps`. Mount it on the page each linked app names as `page`. `useLinkedApps()` answers the
+  person's apps, for an app that draws its own.
 - `CaptureReminders` edits a person's own reminder times and "not today" against `<api>/prompts`.
   Its `initial` is `store.promptSettings(me)`, and its children are drawn inside it: put the app's
   own notification switch there, since a reminder is only as good as the permission to show it.

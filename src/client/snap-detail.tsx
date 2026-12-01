@@ -11,6 +11,7 @@ import { HAIRLINE, INK, MUTED, SERIF } from './theme.js'
 import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
+import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
 // reason would be meaningless once it is transcribing again, and an old startedAt would make it
@@ -24,6 +25,8 @@ function startTranscribing(rec: Recording, now: string): Recording {
 // it. The member who shared it can hide it (and bring it back); nobody can delete it.
 // With options on: a voice snap plays with its words, "just us" and tags are named, and where each
 // witness has their own seen, the person who shared it is told who has seen it, in that order.
+// With linked apps, the person who shared it can share it into each app they linked, once, and
+// everyone sees "Also in <app>" once it is there.
 export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string> }) {
   const router = useRouter()
   const [comments, setComments] = useState<Comment[] | undefined>(snap.comments)
@@ -34,6 +37,21 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   const mine = snap.by === me
   const hidden = snap.hiddenAt !== null
   const [when, setWhen] = useState('')
+  const [sharedTo, setSharedTo] = useState(snap.sharedTo ?? {})
+  const [shareNote, setShareNote] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<string | null>(null)
+  const linkedTo = (useLinkedApps(mine && !hidden && !snap.justUs && sharesToAny()).apps ?? []).filter((a) => a.shareTo && a.sending && !sharedTo[a.id])
+  const shareTo = async (to: string) => {
+    if (sharing) return
+    setSharing(to); setShareNote(null)
+    const res = await fetch(`${clientConfig().apiBase}/${snap.id}/share`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to }),
+    }).catch(() => null)
+    const body = (await res?.json().catch(() => null)) as { sharedTo?: typeof sharedTo; error?: string } | null
+    setSharing(null)
+    if (res?.ok && body?.sharedTo) setSharedTo(body.sharedTo)
+    else setShareNote(body?.error ?? 'Not shared. Try again.')
+  }
   useEffect(() => { setWhen(formatWhen(snap.createdAt)) }, [snap.createdAt])
 
   // Seeing it here is seeing it: witnessed once on open, quietly, so the person who shared it is
@@ -181,6 +199,17 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           </button>
         )}
       </div>
+      {Object.keys(sharedTo).length > 0 && <p className="mt-1 text-xs" style={{ color: MUTED }}>{Object.keys(sharedTo).map((id) => `Also in ${linkedAppName(id)}`).join(' · ')}</p>}
+      {linkedTo.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-2">
+          {linkedTo.map((a) => (
+            <button key={a.id} type="button" disabled={sharing !== null} onClick={() => { void shareTo(a.id) }} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
+              {sharing === a.id ? `Sharing to ${a.name}` : `Share to ${a.name}`}
+            </button>
+          ))}
+        </div>
+      )}
+      {shareNote && <p aria-live="polite" className="mt-1 text-xs" style={{ color: MUTED }}>{shareNote}</p>}
       {retryNote && <p aria-live="polite" className="mt-2 text-xs" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
       {!hidden && clientConfig().renderThread({

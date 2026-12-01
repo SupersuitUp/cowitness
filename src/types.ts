@@ -42,7 +42,8 @@ export interface FiledMedia {
 // tile count and the receipt in one field. Nothing is ever deleted: whoever shared it can hide it.
 // The optional fields are written only by an app that turned their option on: `justUs` (always
 // true when present), `tags` (never empty), `witnessedBy` (the audience kind's per-person seen),
-// `voice` (a voice snap's recording and words).
+// `voice` (a voice snap's recording and words), `sharedTo` (each linked app this snap was shared
+// into by its author, when, and its id there).
 export interface Snap<M extends string = string> {
   id: string; by: M; caption: string
   kind: SnapKind; takenAt: string; width: number; height: number
@@ -56,6 +57,7 @@ export interface Snap<M extends string = string> {
   tags?: string[]
   comments?: Comment<M>[]
   reactions?: EmojiReaction<M>[]
+  sharedTo?: Record<string, { at: string; id: string }>
   createdAt: string
 }
 // A snap the app's media pipeline made, which is the only kind its media.urls is ever handed.
