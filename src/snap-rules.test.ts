@@ -313,7 +313,7 @@ describe('the home as the last day, and the shelf as everything before it', () =
 })
 
 describe('the home as open or recent: nothing shared in the last two days leaves it', () => {
-  // A family asked (2026-11-30) that a moment shared in the last two days never drops to the shelf just
+  // A family asked that a moment shared in the last two days never drops to the shelf just
   // because it was seen: the home keeps what is unseen, whatever its age, and everything shared in the last 48 hours.
   const now = new Date('2026-09-28T12:00:00.000Z')
   const seenRecent = snap({ id: 'seenRecent', by: 'ben', createdAt: '2026-09-27T13:00:00.000Z', witnessedAt: NOW })

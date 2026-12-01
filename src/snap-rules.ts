@@ -157,7 +157,7 @@ export function earlierOf<T extends Snap>(snaps: T[], m: Member, now: Date, ctx?
 }
 
 // With the home as open or recent: everything unseen, whatever its age, and everything shared in the last
-// 48 hours, seen or not; the shelf holds only what is both seen and older. A family asked for it (2026-11-30):
+// 48 hours, seen or not; the shelf holds only what is both seen and older. A family asked for it:
 // a photo from yesterday should not vanish under Witnessed the moment someone looks at it.
 export const RECENT_WINDOW_MS = 48 * 60 * 60 * 1000
 const recentSince = (now: Date) => new Date(now.getTime() - RECENT_WINDOW_MS).toISOString()
