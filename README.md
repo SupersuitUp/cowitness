@@ -426,3 +426,11 @@ A release is a version tag. Bump `version` (`npm version <x.y.z> --no-git-tag-ve
 CHANGELOG entry, commit `package.json` and `package-lock.json` together, push, then
 `git tag v<x.y.z> && git push origin v<x.y.z>`. GitHub Actions tests, builds and publishes through
 npm trusted publishing. Nothing is ever published from a laptop.
+
+### Which apps are behind
+
+`npm run check:apps` lists every app on this machine built on the package, the version each pins, and
+which have drifted: more than one release behind, or with no `template` remote to bring it updates.
+It finds them in the living-template registry (`~/.living-template/repos.json`) and in the folders
+beside those repositories, so an app the nightly does not update is still seen. `--root <dir>` adds
+a folder, and `--json` prints the survey. Exit 1 means something drifted. Run it after a release.
