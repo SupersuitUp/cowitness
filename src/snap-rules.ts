@@ -156,6 +156,22 @@ export function earlierOf<T extends Snap>(snaps: T[], m: Member, now: Date, ctx?
   return archiveOf(snaps, m, ctx).filter((s) => s.createdAt <= since)
 }
 
+// With the home as open or recent: everything unseen, whatever its age, and everything shared in the last
+// 48 hours, seen or not; the shelf holds only what is both seen and older. A family asked for it (2026-11-30):
+// a photo from yesterday should not vanish under Witnessed the moment someone looks at it.
+export const RECENT_WINDOW_MS = 48 * 60 * 60 * 1000
+const recentSince = (now: Date) => new Date(now.getTime() - RECENT_WINDOW_MS).toISOString()
+
+export function openOrRecentOf<T extends Snap>(snaps: T[], m: Member, now: Date, ctx?: Circle): T[] {
+  const since = recentSince(now)
+  return archiveOf(snaps, m, ctx).filter((s) => s.createdAt > since || !seenBy(s, m, ctx))
+}
+
+export function witnessedAndOlderOf<T extends Snap>(snaps: T[], m: Member, now: Date, ctx?: Circle): T[] {
+  const since = recentSince(now)
+  return archiveOf(snaps, m, ctx).filter((s) => s.createdAt <= since && seenBy(s, m, ctx))
+}
+
 // The one image a grid tile shows: the thumbnail, or a video's poster. A tile never needs the
 // display size or the video itself, so nothing else is signed for it.
 export function thumbPathOf(s: Snap): string | null {

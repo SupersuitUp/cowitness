@@ -11,7 +11,8 @@ describe('resolveFeatures', () => {
   })
   it('the home is open snaps by default, or the last day when the app asks, and nothing else', () => {
     expect(resolveFeatures({ home: 'today' }).home).toBe('today')
-    expect(() => resolveFeatures({ home: 'week' as never })).toThrow(/home must be open or today/)
+    expect(resolveFeatures({ home: 'open-or-recent' }).home).toBe('open-or-recent')
+    expect(() => resolveFeatures({ home: 'week' as never })).toThrow(/home must be open, today or open-or-recent/)
   })
   it('keeps what a host turned on and ignores what it left undefined', () => {
     expect(resolveFeatures({ voiceSnaps: true, justUs: undefined })).toMatchObject({ voiceSnaps: true, justUs: false })

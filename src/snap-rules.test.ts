@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SNAP_CAPTION_MAX, validateCaption, canSeeSnap, newSnap, applySnapPatch, archiveOf, snapHasNew, cowitnessTile, coverOf, queueOf, openOf, witnessedOf, todayOf, earlierOf, thumbPathOf,
+  SNAP_CAPTION_MAX, validateCaption, canSeeSnap, newSnap, applySnapPatch, archiveOf, snapHasNew, cowitnessTile, coverOf, queueOf, openOf, witnessedOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, thumbPathOf,
   REACTION_MAX_SEC, reactionAudioPath, validateReactionClip, validateCommentId, reactionTicket, addVoiceReaction,
   markTranscribing, setReactionTranscript, failReactionTranscript, canAutoTranscribe, canRetranscribe,
 } from './snap-rules.js'
@@ -309,6 +309,29 @@ describe('the home as the last day, and the shelf as everything before it', () =
   })
   it('a hidden snap stays with whoever hid it, wherever the clock puts it', () => {
     expect(todayOf([hid], 'ben', now).map((s) => s.id)).toEqual(['hid'])
+  })
+})
+
+describe('the home as open or recent: nothing shared in the last two days leaves it', () => {
+  // A family asked (2026-11-30) that a moment shared in the last two days never drops to the shelf just
+  // because it was seen: the home keeps what is unseen, whatever its age, and everything shared in the last 48 hours.
+  const now = new Date('2026-09-28T12:00:00.000Z')
+  const seenRecent = snap({ id: 'seenRecent', by: 'ben', createdAt: '2026-09-27T13:00:00.000Z', witnessedAt: NOW })
+  const seenEdge = snap({ id: 'seenEdge', by: 'ben', createdAt: '2026-09-26T12:00:00.001Z', witnessedAt: NOW })
+  const seenOld = snap({ id: 'seenOld', by: 'ben', createdAt: '2026-09-26T12:00:00.000Z', witnessedAt: NOW })
+  const unseenOld = snap({ id: 'unseenOld', by: 'ben', createdAt: '2026-09-20T12:00:00.000Z' })
+  const all = [seenRecent, seenEdge, seenOld, unseenOld]
+  it('keeps everything shared in the last 48 hours, seen or not, and everything unseen', () => {
+    expect(openOrRecentOf(all, 'ana', now).map((s) => s.id).sort()).toEqual(['seenEdge', 'seenRecent', 'unseenOld'])
+  })
+  it('the shelf holds only what is both seen and 48 hours old or older, still kept', () => {
+    expect(witnessedAndOlderOf(all, 'ana', now).map((s) => s.id)).toEqual(['seenOld'])
+  })
+  it('the two never overlap and together hold everything this person can see', () => {
+    const home = openOrRecentOf(all, 'ana', now).map((s) => s.id)
+    const shelf = witnessedAndOlderOf(all, 'ana', now).map((s) => s.id)
+    expect(home.filter((id) => shelf.includes(id))).toEqual([])
+    expect([...home, ...shelf].sort()).toEqual(archiveOf(all, 'ana').map((s) => s.id).sort())
   })
 })
 
