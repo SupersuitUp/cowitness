@@ -11,6 +11,7 @@ import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
 import { createCowitnessLinks } from './links.js'
+import { viewerCopy } from '../receipts.js'
 
 type IdParams = { params: Promise<{ id: string }> }
 type ReactionParams = { params: Promise<{ id: string; commentId: string }> }
@@ -210,7 +211,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
           catch (err) { try { host.log?.('commentImages.attach failed', err) } catch { /* a log that throws is dropped too */ } }
         }
         tell(m, snap, patch, now, before)
-        return Response.json(snap)
+        return Response.json(viewerCopy(snap, m))
       }),
     },
     // Body: { commentId, contentType, durationSec }. The bytes are already in storage. The words
@@ -232,7 +233,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             try { await store.transcribeReaction(id, commentId) } catch (err) { console.error('reaction transcription failed', err) }
           })
         }
-        return Response.json(snap)
+        return Response.json(viewerCopy(snap, m))
       }),
     },
     // Body: { contentType, size, durationSec, commentId }. The PUT must send exactly `requiredHeaders`.
@@ -258,6 +259,20 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       PATCH: (req: Request) => handle(async () => {
         const m = await signedIn(req)
         return Response.json(await store.savePromptSettings(m, await req.json()))
+      }),
+    },
+    // A person's own notice switches (host.notices), mounted at `<api>/notices`. GET answers the
+    // kinds this app tells people about and their switches; PATCH takes `{ <kind>: true|false }`.
+    notices: {
+      GET: (req: Request) => handle(async () => {
+        const m = await signedIn(req)
+        if (!host.notices) throw new RuleError('not found', 404)
+        return Response.json({ kinds: store.noticeKinds(), settings: await store.noticeSettings(m) })
+      }),
+      PATCH: (req: Request) => handle(async () => {
+        const m = await signedIn(req)
+        if (!host.notices) throw new RuleError('not found', 404)
+        return Response.json({ kinds: store.noticeKinds(), settings: await store.saveNoticeSettings(m, await req.json().catch(() => null)) })
       }),
     },
     // Body: { snapId, contentType, size, durationSec }. The PUT sends exactly `requiredHeaders`.
@@ -337,7 +352,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       POST: (req: Request, { params }: IdParams) => handle(async () => {
         const m = await signedIn(req)
         const { language } = (await req.json().catch(() => ({}))) as { language?: unknown }
-        return Response.json(await store.retranscribeVoiceSnap(m, (await params).id, language))
+        return Response.json(viewerCopy(await store.retranscribeVoiceSnap(m, (await params).id, language), m))
       }),
     },
     // Body: { language? }. Transcribes a reaction that is already filed, again. No re-recording.
@@ -346,7 +361,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         const m = await signedIn(req)
         const { id, commentId } = await params
         const { language } = (await req.json().catch(() => ({}))) as { language?: unknown }
-        return Response.json(await store.retranscribeReaction(m, id, commentId, language))
+        return Response.json(viewerCopy(await store.retranscribeReaction(m, id, commentId, language), m))
       }),
     },
   }

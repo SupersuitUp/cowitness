@@ -1,6 +1,7 @@
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
 import type { getStorage } from 'firebase-admin/storage'
 import type { CowitnessFeatures, Person } from '../features.js'
+import type { NoticePrefs } from '../notices.js'
 import type { Comment, FiledMedia, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
 
 // The bucket type comes from firebase-admin's own surface: @google-cloud/storage is its transitive
@@ -119,6 +120,14 @@ export interface CowitnessHost<M extends string> {
     /** Optional: how this server reaches another app. The global fetch when absent. */
     fetch?: typeof fetch
   }
+  /**
+   * Optional: each person's switches for what they are told, one record per person in
+   * `collection`, keyed by member. With it, mount `handlers.notices` and draw `NoticeSettings`, and
+   * before telling anyone ask `createNoticeSettings(host).hears(kind, people)` (or the store's
+   * `hears`). `defaults` sets this app's own starting switches; the package's are every kind on
+   * but "someone witnessed my snap". Without it there are no switches and the routes answer 404.
+   */
+  notices?: { collection: string; defaults?: Partial<NoticePrefs> }
   /** Pictures sent in a snap's messages, kept by the app with every other conversation's pictures. */
   commentImages?: {
     claim(m: M, patch: SnapPatch): Promise<SnapPatch>

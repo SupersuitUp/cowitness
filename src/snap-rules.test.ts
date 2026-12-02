@@ -156,6 +156,18 @@ describe('witnessing', () => {
     expect(applySnapPatch(theirs, 'ana', { kind: 'witness', text: '   ' }, { now: NOW }).witnessedAt).toBe(NOW)
   })
 
+  it('with receipts on, each person\'s first seen is kept beside the first seen, which stays the receipt', () => {
+    const once = applySnapPatch(theirs, 'ana', { kind: 'witness' }, { now: NOW, receipts: true })
+    expect(once.witnessedAt).toBe(NOW)
+    expect(once.witnessedBy).toEqual({ ana: NOW })
+    const twice = applySnapPatch(once, 'cy', { kind: 'witness' }, { now: 'later', receipts: true })
+    expect(twice.witnessedAt).toBe(NOW)
+    expect(twice.witnessedBy).toEqual({ ana: NOW, cy: 'later' })
+    expect(applySnapPatch(twice, 'ana', { kind: 'witness' }, { now: 'latest', receipts: true }).witnessedBy).toEqual({ ana: NOW, cy: 'later' })
+    // Off, nothing new is written.
+    expect(applySnapPatch(theirs, 'ana', { kind: 'witness' }, { now: NOW }).witnessedBy).toBeUndefined()
+  })
+
   it('nobody witnesses their own snap, and a hidden one cannot be witnessed', () => {
     expect(() => applySnapPatch(theirs, 'ben', { kind: 'witness' })).toThrow(RuleError)
     expect(() => applySnapPatch(snap({ by: 'ben', hiddenAt: NOW }), 'ana', { kind: 'witness' })).toThrow(RuleError)

@@ -1,7 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
-import { circleOf, mayHear, resolveFeatures, type Person, type Snap } from '@supersuit/cowitness'
-import { askPeopleOnce, createCowitnessHandlers, createCowitnessStore, type CowitnessHost } from '@supersuit/cowitness/server'
+import { circleOf, mayHear, noticeKindOf, resolveFeatures, type NoticeKind, type Person, type Snap } from '@supersuit/cowitness'
+import { askPeopleOnce, createCowitnessHandlers, createNoticeSettings, createCowitnessStore, type CowitnessHost } from '@supersuit/cowitness/server'
 import { OPTIONS } from './options-features'
 
 // Every option on, so a type or an export an option needs and the package forgot fails this build.
@@ -19,16 +19,20 @@ export interface Told { to: K; what: Moment; snapId: string }
 
 const refuse = async (): Promise<never> => { throw new Error('the consumer app files nothing') }
 
-export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: () => Promise<Person<K>[]> } = {}): CowitnessHost<K> {
+type Hears = (kind: NoticeKind, people: K[]) => Promise<K[]>
+export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: () => Promise<Person<K>[]>; hears?: Hears } = {}): CowitnessHost<K> {
   const deliver = parts.deliver ?? (() => {})
   const people = parts.people ?? (async () => PEOPLE)
-  // Everyone but the person who acted, each one checked with mayHear before anything is said.
+  // Everyone but the person who acted, each one checked with mayHear before anything is said, then
+  // only those whose own switch for this kind of notice is on.
   const tell = (what: Moment) => async (actor: K, s: Snap<K>) => {
     const all = await people()
     const circle = needsCircle ? circleOf(features.witnessing, all) : undefined
-    for (const p of all) if (p.key !== actor && mayHear(s, p.key, circle)) deliver({ to: p.key, what, snapId: s.id })
+    const may = all.filter((p) => p.key !== actor && mayHear(s, p.key, circle)).map((p) => p.key)
+    const hears = parts.hears ?? createNoticeSettings(host).hears
+    for (const to of await hears(noticeKindOf(what), may)) deliver({ to, what, snapId: s.id })
   }
-  return {
+  const host: CowitnessHost<K> = {
     member: async () => null,
     db: () => getFirestore(),
     collection: 'moments',
@@ -43,7 +47,9 @@ export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: (
     tags: { list: async () => [{ id: 't-first', label: 'First' }] },
     prompts: { collection: 'moments_prompts', timeZone: 'America/Los_Angeles', people: async () => [], save: async () => {}, nudge: () => {} },
     links: { collection: 'moments_links', isMember: async (m) => PEOPLE.some((p) => p.key === m), photoTicket: refuse, videoTicket: refuse },
+    notices: { collection: 'moments_notices' },
   }
+  return host
 }
 
 export const optionsHost = optionsHostWith()

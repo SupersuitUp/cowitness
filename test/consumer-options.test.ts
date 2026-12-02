@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Person, Snap } from '../src/index.js'
 import { fakeFirestore } from './support/fake-firestore.js'
 import { optionsHome, optionsHostWith, type Told } from './consumer/lib/host-options.js'
+import { createNoticeSettings } from '../src/server/notices.js'
 
 // The consumer app's options host is the worked example an app copies, so what it does with an
 // announcement is held to the package's own rule: every recipient checked with mayHear.
@@ -15,7 +16,7 @@ const comment = { id: 'c1', by: 'b', text: 'hi', at: '2026-09-27T14:04:00Z' } as
 
 async function everyMoment(s: Snap<K>) {
   const told: Told[] = []
-  const host = optionsHostWith({ deliver: (t) => { told.push(t) } })
+  const host = optionsHostWith({ deliver: (t) => { told.push(t) }, hears: async (_kind, people) => people })
   await host.announce.shared('a', s)
   await host.announce.witnessed('b', s, 'hello')
   await host.announce.message('b', s, comment)
@@ -42,6 +43,19 @@ describe('the consumer options host tells people only what they may hear', () =>
   it('a hidden snap is told to no one but its author', async () => {
     const told = await everyMoment(snap({ hiddenAt: '2026-09-27T15:00:00Z' }))
     expect(told.every((t) => t.to === 'a')).toBe(true)
+  })
+})
+
+describe('the consumer options host heeds each person\'s notice switches', () => {
+  it('"someone witnessed my snap" reaches nobody who left it off, which is everyone at first', async () => {
+    const f = fakeFirestore()
+    f.seed('moments_notices', { c: { comment: false } })
+    const told: Told[] = []
+    const base = optionsHostWith({ deliver: (t) => { told.push(t) } })
+    const host = optionsHostWith({ deliver: (t) => { told.push(t) }, hears: (kind, people) => createNoticeSettings({ ...base, db: () => f.db as never }).hears(kind, people) })
+    await host.announce.witnessed('b', snap(), '')
+    await host.announce.message('a', snap(), comment)
+    expect(told).toEqual([{ to: 'b', what: 'message', snapId: 's1' }])
   })
 })
 

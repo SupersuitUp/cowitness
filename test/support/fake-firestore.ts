@@ -22,7 +22,8 @@ export function fakeFirestore() {
   const ref = (name: string, id: string): any => ({
     id, path: `${name}/${id}`, collectionName: name,
     get: async () => snapshot(name, id),
-    set: async (data: Data) => { coll(name).set(id, structuredClone(data)) },
+    // `merge` keeps the fields not named, as Firestore's set with { merge: true } does.
+    set: async (data: Data, opts?: { merge?: boolean }) => { coll(name).set(id, structuredClone(opts?.merge ? { ...(coll(name).get(id) ?? {}), ...data } : data)) },
     delete: async () => { coll(name).delete(id) },
     // Firestore's create-once: refused when the document exists. No await before the check, so two
     // overlapping callers can never both create.
@@ -43,6 +44,8 @@ export function fakeFirestore() {
       },
       get: async () => query(name, () => true).get(),
     }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    getAll: async (...refs: any[]) => refs.map((r) => snapshot(r.collectionName, r.id)),
     // Writes apply only when the callback returns, as a committed transaction's do.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     runTransaction: async <T>(fn: (tx: any) => Promise<T>): Promise<T> => {

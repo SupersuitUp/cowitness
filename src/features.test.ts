@@ -5,7 +5,7 @@ describe('resolveFeatures', () => {
   it('turns nothing on by default: each other, the double camera, the per-person streak', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-      streak: { kind: 'each-and-together' }, home: 'open', links: false,
+      streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
   })
@@ -52,7 +52,11 @@ describe('resolveFeatures', () => {
   })
   it('refuses an option name it does not know, naming it and listing the ones it does', () => {
     expect(() => resolveFeatures({ justus: true } as never)).toThrow(/justus/)
-    expect(() => resolveFeatures({ justus: true } as never)).toThrow(/witnessing, voiceSnaps, justUs, tags, doubleCamera, prompts, streak, home, links/)
+    expect(() => resolveFeatures({ justus: true } as never)).toThrow(/witnessing, voiceSnaps, justUs, tags, doubleCamera, prompts, streak, home, links, receipts/)
+  })
+  it('receipts are off by default, and only true or false', () => {
+    expect(resolveFeatures({ receipts: true }).receipts).toBe(true)
+    expect(() => resolveFeatures({ receipts: 'yes' as never })).toThrow(/receipts must be true or false/)
   })
   it('refuses a witnessing kind it does not know', () => {
     expect(() => resolveFeatures({ witnessing: 'everyone' as never })).toThrow(/witnessing/)

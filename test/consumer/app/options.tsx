@@ -1,6 +1,7 @@
 'use client'
 
-import { CaptureReminders, CowitnessHome, CowitnessProvider, LinkAccounts, VoiceNote, type ThreadSlotProps } from '@supersuit/cowitness/client'
+import { CaptureReminders, CowitnessHome, CowitnessProvider, LinkAccounts, NoticeSettings, VoiceNote, type ThreadSlotProps } from '@supersuit/cowitness/client'
+import { DEFAULT_NOTICES } from '@supersuit/cowitness'
 import { OPTIONS } from '../lib/options-features'
 
 const Thread = ({ comments }: ThreadSlotProps) => <ul>{(comments ?? []).map((c) => <li key={c.id}>{c.text}</li>)}</ul>
@@ -26,6 +27,7 @@ export function Options() {
       </CaptureReminders>
       <VoiceNote onRecorded={() => {}} />
       <LinkAccounts />
+      <NoticeSettings initial={{ kinds: ['shared', 'witnessed', 'reaction', 'comment', 'tagged'], settings: { ...DEFAULT_NOTICES } }} onSignOut={() => {}} />
     </CowitnessProvider>
   )
 }

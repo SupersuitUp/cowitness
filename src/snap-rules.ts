@@ -57,7 +57,7 @@ export function newSnap(m: Member, media: FiledMedia, caption: string, now: stri
 
 export function applySnapPatch(
   s: Snap, actor: Member, patch: SnapPatch,
-  opts: { now?: string; id?: string; ctx?: Circle; tags?: ReadonlySet<string>; maxTags?: number; justUs?: boolean } = {},
+  opts: { now?: string; id?: string; ctx?: Circle; tags?: ReadonlySet<string>; maxTags?: number; justUs?: boolean; receipts?: boolean } = {},
 ): Snap {
   const now = opts.now ?? new Date().toISOString()
   // A hidden snap belongs to the member who hid it until they bring it back.
@@ -93,6 +93,12 @@ export function applySnapPatch(
       let seen: Snap
       if (opts.ctx?.witnessing === 'audience') {
         if (!opts.ctx.witnesses.has(actor)) throw new RuleError('only someone who witnesses can witness', 403)
+        seen = s.witnessedBy?.[actor]
+          ? s
+          : { ...s, witnessedBy: { ...(s.witnessedBy ?? {}), [actor]: now }, witnessedAt: s.witnessedAt ?? now }
+      } else if (opts.receipts) {
+        // With receipts on, each person's first seen is kept too, so the person who shared it can
+        // be told who saw it and when. The first seen stays the queue and the receipt.
         seen = s.witnessedBy?.[actor]
           ? s
           : { ...s, witnessedBy: { ...(s.witnessedBy ?? {}), [actor]: now }, witnessedAt: s.witnessedAt ?? now }
