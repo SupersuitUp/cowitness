@@ -2,6 +2,22 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.3.14 (2026-12-02)
+
+- A new `receipts` option (#6). The snap page tells the person who shared it who witnessed it, each
+  with when, and shows everyone every reaction with who gave it, voice reactions included. In the
+  each-other kind it keeps each person's first seen in `witnessedBy` too, so three or more people
+  are each named. Off by default; with it off the page is as it was.
+- Who witnessed a snap now reaches its sharer only. Every snap the server sends a phone carries the
+  sharer's full `witnessedBy`, and anyone else's phone only their own seen.
+- Notice settings (#6): a new host part, `notices`, keeps each person's switch for each kind of
+  notice (a new snap, someone witnessed my snap, a reaction, a comment, being tagged). Every kind
+  starts on but "someone witnessed my snap"; an app can set its own defaults. New: `handlers.notices`,
+  `createNoticeSettings(host).hears(kind, people)` and `store.hears`, `noticeKindOf`, and the
+  `NoticeSettings` screen with Sign out.
+- The picture on a notice (#5): `store.noticeImage(snap)` signs a photo's thumbnail or a video's
+  poster for a push to show; `noticeImagePath(snap)` is the stored path.
+
 ## 0.3.13 (2026-12-01)
 
 - Linked apps, a new `links` option: a person links their account in one app built on Cowitness

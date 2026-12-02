@@ -176,10 +176,47 @@ so is an option turned on without the host part it needs.
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
+| `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
 whatever the options say later: with no circle to say who shares, it is its author's alone.
+
+### Notice settings and the picture on a notice
+
+Each person can switch each kind of notice on or off for themselves: a new snap (`shared`), someone
+witnessed my snap (`witnessed`), a reaction (`reaction`, a heart on a comment included), a comment
+(`comment`, a spoken reaction included) and being tagged (`tagged`, offered only where tags are on).
+Every kind starts on but `witnessed`, which starts off because the snap page says who saw it.
+
+```ts
+notices: { collection: 'notices', defaults: { reaction: false } },   // defaults: optional, this app's own
+```
+
+One record per person in `collection`, keyed by member. Mount `handlers.notices` (`GET`, `PATCH`) at
+`<api>/notices/route.ts`, draw `NoticeSettings` on the person's Settings page, and **before telling
+anyone, after `mayHear`, ask who wants it**:
+
+```ts
+import { mayHear, noticeKindOf } from '@supersuit/cowitness'
+import { createNoticeSettings } from '@supersuit/cowitness/server'
+
+const may = everyone.filter((p) => p !== actor && mayHear(snap, p, circle))
+const told = await createNoticeSettings(host).hears(noticeKindOf('reacted'), may)
+```
+
+`noticeKindOf` names the switch each announcement answers to (`message` and `spoken` are `comment`;
+`heart` and `reacted` are `reaction`). The store has the same as `store.hears(kind, people)`.
+
+`NoticeSettings({ initial, labels?, onSignOut?, children? })`: `initial` is
+`{ kinds: store.noticeKinds(), settings: await store.noticeSettings(me) }`; each tap saves at once and
+is put back if the save fails. `labels` words a kind the app's own way (`{ shared: 'A new moment' }`);
+`children` holds the app's own extras (its notification permission); `onSignOut` draws Sign out.
+
+A notice can show the snap it is about: `store.noticeImage(snap)` answers a signed URL for a photo's
+thumbnail or a video's poster, or null for a voice note (`noticeImagePath(snap)` is the stored path).
+Ask it only for a snap the recipient may hear about. Put it in the push as the notification's `image`
+where the browser shows one; a phone that does not shows the notice without it.
 
 ### Running reminders
 
@@ -204,9 +241,10 @@ before it is sent, so overlapping or repeated runs never send it twice. The app 
 | `.voice.POST` | `<api>/voice/route.ts`, with `export const maxDuration = 300` |
 | `.voiceTranscribe.POST` | `<api>/[id]/voice/transcribe/route.ts`, with `maxDuration = 300` |
 | `.prompts.GET`, `.prompts.PATCH` | `<api>/prompts/route.ts` |
+| `.notices.GET`, `.notices.PATCH` | `<api>/notices/route.ts` |
 
 Each file is `export const runtime = 'nodejs'` and one line such as `export const { GET, PATCH } = handlers.snap`.
-`photo`, `video`, `voice` and `prompts` are static segments beside `[id]`, which Next.js matches
+`photo`, `video`, `voice`, `prompts` and `notices` are static segments beside `[id]`, which Next.js matches
 first. The option routes answer 404 while their option is off.
 
 The voice upload ticket (`voiceUploadUrl`) answers `{ snapId, url, requiredHeaders }`, or
@@ -480,6 +518,10 @@ it is.
 - `LinkAccounts` is the page where a person links their accounts in other apps, one row per app in
   `links.apps`. Mount it on the page each linked app names as `page`. `useLinkedApps()` answers the
   person's apps, for an app that draws its own.
+- `SnapDetail`, with `receipts` on, draws "Witnessed" (each witness and when, for the person who
+  shared it only) and "Reactions" (each emoji with who gave it, and who left a voice reaction).
+- `NoticeSettings` is a person's Settings: the notice switches, the app's extras and Sign out. See
+  [Notice settings](#notice-settings-and-the-picture-on-a-notice).
 - `CaptureReminders` edits a person's own reminder times and "not today" against `<api>/prompts`.
   Its `initial` is `store.promptSettings(me)`, and its children are drawn inside it: put the app's
   own notification switch there, since a reminder is only as good as the permission to show it.

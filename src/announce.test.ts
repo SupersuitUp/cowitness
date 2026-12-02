@@ -26,6 +26,9 @@ describe('what a write tells the others', () => {
     expect(announcementOf('ana', snap({ witnessedAt: NOW }), { kind: 'witness', text: '  so good ' }, NOW)).toEqual({ kind: 'witnessed', firstWords: 'so good' })
     expect(announcementOf('ana', snap({ witnessedAt: NOW }), { kind: 'witness' }, NOW)).toEqual({ kind: 'witnessed', firstWords: '' })
     expect(announcementOf('ana', snap({ witnessedAt: '2026-09-29T00:00:00.000Z' }), { kind: 'witness' }, NOW)).toBeNull()
+    // With receipts on, a later person's own first seen is news too; seeing it again is not.
+    expect(announcementOf('cy', snap({ witnessedAt: '2026-09-29T00:00:00.000Z', witnessedBy: { ana: '2026-09-29T00:00:00.000Z', cy: NOW } }), { kind: 'witness' }, NOW)).toEqual({ kind: 'witnessed', firstWords: '' })
+    expect(announcementOf('ana', snap({ witnessedAt: '2026-09-29T00:00:00.000Z', witnessedBy: { ana: '2026-09-29T00:00:00.000Z', cy: NOW } }), { kind: 'witness' }, NOW)).toBeNull()
   })
   it('hiding and bringing back are never news', () => {
     expect(announcementOf('ben', snap({ hiddenAt: NOW }), { kind: 'hide' }, NOW)).toBeNull()

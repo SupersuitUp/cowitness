@@ -24,6 +24,8 @@ export interface CowitnessFeatures {
   home: HomeWindow
   /** false: this app shares with no other app. Otherwise this app's own id and the apps a person may link: a moment of their own can go to an app with `shareTo`, and an app with `shareFrom` can send theirs here. */
   links: Links | false
+  /** The snap page tells the person who shared it who witnessed it and when, and shows everyone every reaction with who gave it, spoken ones included. */
+  receipts: boolean
 }
 
 /**
@@ -37,7 +39,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false,
+  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -69,6 +71,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
     throw new Error('cowitness: streak.kind must be each-and-together or household')
   }
   if (out.links !== false) checkLinks(out.links)
+  if (typeof out.receipts !== 'boolean') throw new Error('cowitness: receipts must be true or false')
   return out
 }
 

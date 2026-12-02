@@ -1,10 +1,10 @@
 'use client'
-import { clientConfig } from './config.js'
+import { clientConfig, clientFeatures } from './config.js'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames } from '../types.js'
-import type { Comment, Recording, SnapView, SnapPatch } from '../types.js'
+import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
 import { formatWhen } from './format-when.js'
 import { noPosterBg } from './video-mark.js'
 import { HAIRLINE, INK, MUTED, SERIF } from './theme.js'
@@ -12,6 +12,8 @@ import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
+import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
+import { SectionLabel } from './section-label.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
 // reason would be meaningless once it is transcribing again, and an old startedAt would make it
@@ -53,6 +55,10 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
     else setShareNote(body?.error ?? 'Not shared. Try again.')
   }
   useEffect(() => { setWhen(formatWhen(snap.createdAt)) }, [snap.createdAt])
+  // Times are the phone's own, so they are drawn only once on the phone.
+  const [onPhone, setOnPhone] = useState(false)
+  useEffect(() => { setOnPhone(true) }, [])
+  const receipts = clientFeatures().receipts
 
   // Seeing it here is seeing it: witnessed once on open, quietly, so the person who shared it is
   // never left thinking it went unseen because it was opened outside a witness session. The ref
@@ -190,8 +196,8 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       <div className="mt-2 flex items-center justify-between">
         <p className="text-xs" style={{ color: MUTED }}>
           {mine ? 'You' : names[snap.by]}{when ? ` · ${when}` : ''}
-          {mine && snap.witnessedBy ? ` · Seen by ${seenOrder(snap.witnessedBy).map((k) => names[k] ?? k).join(', ')}` : ''}
-          {mine && !snap.witnessedBy && snap.witnessedAt ? ` · Witnessed by ${names[otherIn(names, me)]}` : ''}
+          {!receipts && mine && snap.witnessedBy ? ` · Seen by ${seenOrder(snap.witnessedBy).map((k) => names[k] ?? k).join(', ')}` : ''}
+          {!receipts && mine && !snap.witnessedBy && snap.witnessedAt ? ` · Witnessed by ${names[otherIn(names, me)]}` : ''}
         </p>
         {mine && (
           <button type="button" disabled={busy} onClick={() => setHidden(!hidden)} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
@@ -210,6 +216,8 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
         </div>
       )}
       {shareNote && <p aria-live="polite" className="mt-1 text-xs" style={{ color: MUTED }}>{shareNote}</p>}
+      {receipts && mine && <WhoWitnessed snap={snap} names={names} me={me} onPhone={onPhone} />}
+      {receipts && !hidden && <WhoReacted reactions={reactions} comments={comments} names={names} me={me} />}
       {retryNote && <p aria-live="polite" className="mt-2 text-xs" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
       {!hidden && clientConfig().renderThread({
@@ -220,6 +228,57 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
         onRetranscribe: (id) => { void retranscribe(id) },
       })}
     </div>
+  )
+}
+
+// The receipts option: who saw it, for the person who shared it alone (the server sends nobody
+// else the list), with when.
+function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: MemberNames; me: Member; onPhone: boolean }) {
+  const seen = seenList(snap, names)
+  const name = (k: string | null) => (k === null ? 'Someone' : k === me ? 'You' : names[k] ?? k)
+  return (
+    <section aria-label="Who witnessed it" className="mt-4">
+      <SectionLabel as="h2">Witnessed</SectionLabel>
+      {seen.length === 0
+        ? <p className="mt-1 text-sm" style={{ color: MUTED }}>Nobody yet</p>
+        : (
+          <ul className="mt-1">
+            {seen.map((e) => (
+              <li key={`${e.by ?? '?'}-${e.at}`} className="flex min-h-11 items-center justify-between gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: INK }}>{name(e.by)}</span>
+                <span className="text-xs" style={{ color: MUTED }}>{onPhone ? formatWhen(e.at) : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  )
+}
+
+// The receipts option: every reaction and who gave it, spoken ones included, for everyone.
+function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReaction[]; comments: Comment[] | undefined; names: MemberNames; me: Member }) {
+  const byEmoji = reactionsByEmoji(reactions)
+  const spoken = spokenBy(comments)
+  if (byEmoji.length === 0 && spoken.length === 0) return null
+  const who = (ks: string[]) => ks.map((k) => (k === me ? 'You' : names[k] ?? k)).join(', ')
+  return (
+    <section aria-label="Reactions" className="mt-4">
+      <SectionLabel as="h2">Reactions</SectionLabel>
+      <ul className="mt-1">
+        {byEmoji.map((r) => (
+          <li key={r.emoji} className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+            <span className="text-lg">{r.emoji}</span>
+            <span style={{ color: INK }}>{who(r.by)}</span>
+          </li>
+        ))}
+        {spoken.length > 0 && (
+          <li className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+            <span className="text-xs" style={{ color: MUTED }}>Voice</span>
+            <span style={{ color: INK }}>{who(spoken)}</span>
+          </li>
+        )}
+      </ul>
+    </section>
   )
 }
 

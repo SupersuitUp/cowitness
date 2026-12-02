@@ -5,5 +5,6 @@ import type { CowitnessFeatures } from '@supersuit/cowitness'
 export const OPTIONS: Partial<CowitnessFeatures> = {
   witnessing: 'audience', voiceSnaps: true, justUs: true, tags: true, doubleCamera: false, prompts: true,
   streak: { kind: 'household', timeZone: 'America/Los_Angeles', since: '2026-01-01', freeSkipsPerWeek: 1 },
+  receipts: true,
   links: { self: 'consumer', apps: [{ id: 'other', name: 'Other', api: 'https://other.example/api/moments', page: 'https://other.example/links', shareTo: true, shareFrom: true }] },
 }

@@ -19,6 +19,9 @@ import {
 } from '../voice-rules.js'
 import type { CowitnessSummary, MediaSnap, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
 import type { CowitnessHost } from './host.js'
+import { viewerCopy } from '../receipts.js'
+import { noticeImagePath } from '../notices.js'
+import { createNoticeSettings } from './notices.js'
 
 // Cowitness at the edge: read, call one rule, write. Every decision is in ../snap-rules.ts.
 // Moved from the app it was built in; what was that app's own (the database, the bucket, the
@@ -57,6 +60,7 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (f.links.apps.some((a) => a.shareFrom) && (!isFn(l.photoTicket) || !isFn(l.videoTicket))) missing.push('links.photoTicket() and links.videoTicket() (to receive from a linked app)')
     }
   }
+  if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }
 
@@ -145,7 +149,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   async function listSnaps(m: M): Promise<SnapView<M>[]> {
     const ctx = await circle()
-    return Promise.all(archiveOf(await readSnaps(), m, ctx).map(withUrls))
+    return Promise.all(archiveOf(await readSnaps(), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
   }
 
   // Everything the Cowitness home draws, from ONE read of the list.
@@ -155,7 +159,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const now = new Date()
     const home = homeOf(all, m, now, ctx)
     const shelf = shelfOf(all, m, now, ctx)
-    const [rows, queue] = await Promise.all([Promise.all(home.map(tileRow)), Promise.all(queueOf(all, m, ctx).map(withUrls))])
+    const [rows, queue] = await Promise.all([Promise.all(home.map(tileRow)), Promise.all(queueOf(all, m, ctx).map((s) => withUrls(viewerCopy(s, m))))])
     // A person who only witnesses has no streak, and an app with the streak off has none for anyone, so no rows for one are sent at all.
     const noStreak = features.streak === false || (ctx?.witnessing === 'audience' && !ctx.sharers.has(m))
     const streak = noStreak ? [] : archiveOf(all, m, ctx).map((s) => snapRow(s))
@@ -174,7 +178,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const doc = await snaps().doc(id).get()
     if (!doc.exists) return null
     const s = snapFrom(doc)
-    return canSeeSnap(s, m, ctx) ? withUrls(s) : null
+    return canSeeSnap(s, m, ctx) ? withUrls(viewerCopy(s, m)) : null
   }
 
   // Read-apply-write, shared by every mutation. `update` throws to refuse, or returns null to leave
@@ -201,13 +205,13 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
       // A hidden snap the caller cannot see answers exactly like one that does not exist.
       if (!canSeeSnap(s, m, ctx)) throw new RuleError('snap not found', 404)
       opts.before?.(s)
-      return applySnapPatch(s, m, patch, { now: opts.now, ctx, tags, maxTags, justUs: features.justUs }) as Snap<M>
+      return applySnapPatch(s, m, patch, { now: opts.now, ctx, tags, maxTags, justUs: features.justUs, receipts: features.receipts }) as Snap<M>
     })
   }
 
   async function listQueue(m: M): Promise<SnapView<M>[]> {
     const ctx = await circle()
-    return Promise.all(queueOf(await readSnaps(), m, ctx).map(withUrls))
+    return Promise.all(queueOf(await readSnaps(), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
   }
 
   async function cowitnessSummary(m: M, lastSeenAt: string): Promise<CowitnessSummary> {
@@ -543,11 +547,21 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   }
   const tagChoices = async (): Promise<TagChoice[]> => (features.tags ? host.tags!.list() : [])
 
+  // Each person's notice switches (host.notices), and who of some people wants a kind of notice.
+  const notices = createNoticeSettings<M>({ db: () => host.db(), notices: host.notices, features })
+  // The picture a notice about this snap may show, signed: a photo's thumbnail or a video's poster.
+  // Null for a voice note or a video with no poster. Ask it only for someone mayHear allows.
+  async function noticeImage(s: Snap<M>): Promise<string | null> {
+    const path = noticeImagePath(s)
+    return path ? host.media.signedUrl(path) : null
+  }
+
   return {
     features, whoAmI, tagChoices,
     finalizeSnapPhoto, finalizeSnapVideo, readSnaps, listSnaps, listCowitness, listWitnessed, getSnapView, patchSnap,
     listQueue, cowitnessSummary, reactionUploadUrl, attachReaction, reactionAudioUrl, transcribeReaction, retranscribeReaction,
     sendDuePrompts, promptSettings, savePromptSettings,
+    noticeSettings: notices.of, saveNoticeSettings: notices.save, noticeKinds: notices.kinds, hears: notices.hears, noticeImage,
     voiceUploadUrl, fileVoiceSnap, transcribeVoiceSnap, retranscribeVoiceSnap,
   }
 }

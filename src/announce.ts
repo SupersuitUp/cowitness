@@ -28,8 +28,8 @@ export function announcementOf<M extends string>(
   }
   if (patch.kind === 'witness') {
     // Only the request that set the stamp is news; the stamp is the route's `now`. In the audience
-    // kind each witness has their own.
-    const stamped = witnessing === 'audience' ? snap.witnessedBy?.[m] === now : snap.witnessedAt === now
+    // kind each witness has their own, and so does each person with receipts on.
+    const stamped = snap.witnessedBy?.[m] === now || (witnessing !== 'audience' && snap.witnessedAt === now)
     return stamped ? { kind: 'witnessed', firstWords: patch.text?.trim() ?? '' } : null
   }
   if (patch.kind === 'tag') return { kind: 'tagged', ids: snap.tags ?? [] }
