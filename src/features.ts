@@ -22,11 +22,22 @@ export interface CowitnessFeatures {
   streak: StreakRule | false
   /** open: the home holds what nobody has witnessed yet, and the shelf what has been. today: the home holds the last 24 hours, witnessed or not, and the shelf everything older. open-or-recent: the home holds everything unwitnessed and everything shared in the last 48 hours, and the shelf what is both witnessed and older. Nothing is ever deleted either way. */
   home: HomeWindow
+  /** false: this app shares with no other app. Otherwise this app's own id and the apps a person may link: a moment of their own can go to an app with `shareTo`, and an app with `shareFrom` can send theirs here. */
+  links: Links | false
 }
+
+/**
+ * One other app built on Cowitness that a person may link to this one. `api` is where that app
+ * mounted its handlers (its `<api>/links` routes sit under it), `page` the page its people link
+ * from. `shareTo`: people here can share their own moments there. `shareFrom`: people there can
+ * share theirs here, each with a key this app issues to them.
+ */
+export interface LinkedApp { id: string; name: string; api: string; page?: string; shareTo?: boolean; shareFrom?: boolean }
+export interface Links { self: string; apps: LinkedApp[] }
 
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open',
+  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -57,7 +68,33 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   } else if (out.streak.kind !== 'each-and-together') {
     throw new Error('cowitness: streak.kind must be each-and-together or household')
   }
+  if (out.links !== false) checkLinks(out.links)
   return out
+}
+
+const APP_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+// A key travels to `api`, so it is https; plain http only to this machine, for development.
+const safeApi = (v: unknown) => {
+  if (typeof v !== 'string') return false
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'))
+  } catch { return false }
+}
+function checkLinks(l: Links): void {
+  if (!l || typeof l !== 'object' || !Array.isArray(l.apps)) throw new Error('cowitness: links must be false or { self, apps }')
+  if (typeof l.self !== 'string' || !APP_ID.test(l.self)) throw new Error('cowitness: links.self must be a lowercase id (letters, digits, dashes)')
+  const seen = new Set<string>()
+  for (const a of l.apps) {
+    if (!a || typeof a.id !== 'string' || !APP_ID.test(a.id)) throw new Error('cowitness: each linked app needs a lowercase id (letters, digits, dashes)')
+    if (a.id === l.self) throw new Error(`cowitness: the linked app ${a.id} has this app's own id`)
+    if (seen.has(a.id)) throw new Error(`cowitness: the linked app ${a.id} is named twice`)
+    seen.add(a.id)
+    if (typeof a.name !== 'string' || !a.name.trim()) throw new Error(`cowitness: the linked app ${a.id} needs a name`)
+    if (!safeApi(a.api)) throw new Error(`cowitness: the linked app ${a.id} needs an https api address`)
+    if (a.page !== undefined && !safeApi(a.page)) throw new Error(`cowitness: the linked app ${a.id} needs an https page address`)
+    if (a.shareTo !== true && a.shareFrom !== true) throw new Error(`cowitness: the linked app ${a.id} needs shareTo or shareFrom`)
+  }
 }
 
 export type Role = 'shares' | 'witnesses' | 'both'

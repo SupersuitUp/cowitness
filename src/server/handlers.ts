@@ -10,9 +10,13 @@ import type { CowitnessHost } from './host.js'
 import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
+import { createCowitnessLinks } from './links.js'
 
 type IdParams = { params: Promise<{ id: string }> }
 type ReactionParams = { params: Promise<{ id: string; commentId: string }> }
+// An optional catch-all (`[[...part]]`): Next hands it as an array, or a lone string.
+type PartParams = { params: Promise<{ part?: string[] | string }> }
+const partsOf = async (ctx: PartParams) => { const p = (await ctx.params).part; return p === undefined ? [] : Array.isArray(p) ? p : [p] }
 
 // The handlers an app mounts at its own addresses, one line per route file. Moved from the route
 // files of the app it was built in (see scripts/port/task12.json). Each route file still declares its own segment
@@ -59,6 +63,31 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     quietly('shared', () => host.announce.shared(m, snap))
     const ids = snap.tags
     if (ids?.length && host.announce.tagged) quietly('tagged', () => host.announce.tagged!(m, snap, ids))
+  }
+
+  // Linked apps (the `links` option). Off: every link route answers 404, and a filing that names
+  // an app to also share to is filed as if it named none.
+  const transcribeSoon = (id: string) => {
+    if (host.transcription) after(async () => { try { await store.transcribeVoiceSnap(id) } catch (err) { console.error('voice snap transcription failed', err) } })
+  }
+  const linked = features.links
+    ? createCowitnessLinks(host, store, features.links, (m, snap, kind) => { filed(m, snap); if (kind === 'voice') transcribeSoon(snap.id) })
+    : null
+  const linksOn = () => {
+    if (!linked) throw new RuleError('not found', 404)
+    return linked
+  }
+  // "Also share to": the apps a filing names, shared after the response has gone, each on its own.
+  // A share that fails is logged and the moment stays filed here; its author can share it from the
+  // moment itself later.
+  const alsoShare = (m: M, snapId: string, body: unknown) => {
+    const names = (body as { alsoShareTo?: unknown } | null)?.alsoShareTo
+    if (!linked || !Array.isArray(names)) return
+    for (const to of new Set(names.filter((n): n is string => typeof n === 'string'))) {
+      after(async () => {
+        try { await linked.share(m, snapId, to) } catch (err) { try { host.log?.(`also sharing to ${to} failed`, err) } catch { /* dropped */ } }
+      })
+    }
   }
 
   return {
@@ -138,9 +167,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     photo: {
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
-        const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody(await req.json())
+        const body = await req.json()
+        const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody(body)
         const snap = await store.finalizeSnapPhoto(m, photoId, { caption, clientTakenAt, ...extra })
         filed(m, snap)
+        alsoShare(m, snap.id, body)
         return Response.json(snap)
       }),
     },
@@ -148,9 +179,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     video: {
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
-        const { photoId, caption, meta, ...extra } = parseSnapVideoBody(await req.json())
+        const body = await req.json()
+        const { photoId, caption, meta, ...extra } = parseSnapVideoBody(body)
         const snap = await store.finalizeSnapVideo(m, photoId, { caption, meta, ...extra })
         filed(m, snap)
+        alsoShare(m, snap.id, body)
         return Response.json(snap)
       }),
     },
@@ -236,12 +269,67 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     voice: {
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
-        const { snap, created } = await store.fileVoiceSnap(m, await req.json())
+        const body = await req.json()
+        const { alsoShareTo: _also, ...input } = (body ?? {}) as Record<string, unknown>
+        const { snap, created } = await store.fileVoiceSnap(m, input as Parameters<typeof store.fileVoiceSnap>[1])
         if (created) {
           filed(m, snap)
           if (host.transcription) after(async () => { try { await store.transcribeVoiceSnap(snap.id) } catch (err) { console.error('voice snap transcription failed', err) } })
+          alsoShare(m, snap.id, body)
         }
         return Response.json(snap)
+      }),
+    },
+    // Linked apps, mounted at `<api>/links/[[...part]]`. A signed-in person: GET `<api>/links` (their
+    // apps and whether each is linked), POST/DELETE `issue/<app>` (a key for an app that shares here;
+    // the key is answered once), POST/DELETE `hold/<app>` (keep, or drop, a key another app issued).
+    // The door, on a key and never a session: GET `door` (which app and which source the key is
+    // for), POST `door/ticket`, POST `door` (file one moment), DELETE `door` (revoke this key).
+    links: {
+      GET: (req: Request, ctx: PartParams) => handle(async () => {
+        const l = linksOn()
+        const p = await partsOf(ctx)
+        if (p.length === 0) return Response.json(await l.mine(await signedIn(req)))
+        if (p.length === 1 && p[0] === 'door') {
+          const c = await l.caller(req)
+          return Response.json({ app: features.links ? features.links.self : null, from: c.from })
+        }
+        throw new RuleError('not found', 404)
+      }),
+      POST: (req: Request, ctx: PartParams) => handle(async () => {
+        const l = linksOn()
+        const p = await partsOf(ctx)
+        if (p[0] === 'door' && p.length <= 2) {
+          const c = await l.caller(req)
+          const body = ((await req.json()) ?? {}) as Record<string, unknown>
+          if (p.length === 2 && p[1] === 'ticket') return Response.json(await l.doorTicket(c, body))
+          if (p.length === 1) return Response.json(await l.doorFile(c, body))
+          throw new RuleError('not found', 404)
+        }
+        if (p.length === 2 && p[0] === 'issue') return Response.json(await l.issue(await signedIn(req), p[1]))
+        if (p.length === 2 && p[0] === 'hold') {
+          const m = await signedIn(req)
+          const { key } = ((await req.json()) ?? {}) as { key?: unknown }
+          return Response.json(await l.hold(m, p[1], key))
+        }
+        throw new RuleError('not found', 404)
+      }),
+      DELETE: (req: Request, ctx: PartParams) => handle(async () => {
+        const l = linksOn()
+        const p = await partsOf(ctx)
+        if (p.length === 1 && p[0] === 'door') { await l.revokeLink((await l.caller(req)).linkId); return Response.json({ revoked: true }) }
+        if (p.length === 2 && p[0] === 'issue') return Response.json(await l.revokeIssued(await signedIn(req), p[1]))
+        if (p.length === 2 && p[0] === 'hold') return Response.json(await l.unhold(await signedIn(req), p[1]))
+        throw new RuleError('not found', 404)
+      }),
+    },
+    // Share one of the person's own moments into a linked app, once. Body: { to }. `<api>/[id]/share`.
+    share: {
+      POST: (req: Request, { params }: IdParams) => handle(async () => {
+        const l = linksOn()
+        const m = await signedIn(req)
+        const { to } = ((await req.json()) ?? {}) as { to?: unknown }
+        return Response.json(await l.share(m, (await params).id, to))
       }),
     },
     // Body: { language? }. Transcribes a voice snap again. No re-recording.

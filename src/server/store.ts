@@ -48,6 +48,15 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       for (const fn of ['people', 'save', 'nudge'] as const) if (!isFn(p[fn])) missing.push(`prompts.${fn}() (for capture reminders)`)
     }
   }
+  if (f.links) {
+    const l = host.links as Partial<NonNullable<CowitnessHost<M>['links']>> | undefined
+    if (!l || typeof l !== 'object') missing.push('links (for linked apps)')
+    else {
+      if (!isText(l.collection)) missing.push('links.collection (for linked apps)')
+      if (!isFn(l.isMember)) missing.push('links.isMember() (for linked apps)')
+      if (f.links.apps.some((a) => a.shareFrom) && (!isFn(l.photoTicket) || !isFn(l.videoTicket))) missing.push('links.photoTicket() and links.videoTicket() (to receive from a linked app)')
+    }
+  }
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { CaptureReminders, CowitnessHome, CowitnessProvider, VoiceNote, type ThreadSlotProps } from '@supersuit/cowitness/client'
+import { CaptureReminders, CowitnessHome, CowitnessProvider, LinkAccounts, VoiceNote, type ThreadSlotProps } from '@supersuit/cowitness/client'
 import { OPTIONS } from '../lib/options-features'
 
 const Thread = ({ comments }: ThreadSlotProps) => <ul>{(comments ?? []).map((c) => <li key={c.id}>{c.text}</li>)}</ul>
@@ -25,6 +25,7 @@ export function Options() {
         <label><input type="checkbox" /> Notifications</label>
       </CaptureReminders>
       <VoiceNote onRecorded={() => {}} />
+      <LinkAccounts />
     </CowitnessProvider>
   )
 }

@@ -23,8 +23,11 @@ export interface SnapOptions {
   extra?: SnapExtra
 }
 
-export interface SnapExtra { justUs?: boolean; tags?: string[] }
-const extraBody = (extra?: SnapExtra) => ({ ...(extra?.justUs ? { justUs: true } : {}), ...(extra?.tags?.length ? { tags: extra.tags } : {}) })
+export interface SnapExtra { justUs?: boolean; tags?: string[]; alsoShareTo?: string[] }
+const extraBody = (extra?: SnapExtra) => ({
+  ...(extra?.justUs ? { justUs: true } : {}), ...(extra?.tags?.length ? { tags: extra.tags } : {}),
+  ...(extra?.alsoShareTo?.length ? { alsoShareTo: extra.alsoShareTo } : {}),
+})
 
 // A second filing of the same id is refused when the first one landed (the ticket is claimed and
 // gone) or when the stored copy can never be filed. Each app's pipeline words that refusal its own

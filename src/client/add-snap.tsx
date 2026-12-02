@@ -16,6 +16,7 @@ import { VoiceNote } from './voice-note.js'
 import { sendVoiceSnap, voiceSnapKey } from './voice-snap.js'
 import { formatClock } from './recorder.js'
 import { forget, indexedDbVault, keepMeta, keepNoteId, memoryVault } from './recording-vault.js'
+import { sharesToAny, useLinkedApps } from './linked-apps.js'
 import { DANGER, HAIRLINE, INK, MUTED, ON_INK, PLACEHOLDER, SERIF } from './theme.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
@@ -23,12 +24,15 @@ import { DANGER, HAIRLINE, INK, MUTED, ON_INK, PLACEHOLDER, SERIF } from './them
 // and the sheet rises on the file, for an optional caption and Send. Each option the app turned on
 // adds its own piece (a voice note, "just us", a tag) and with every option off nothing is added.
 // "Just us" is offered only to a person the app says shares (`shares`), because the server refuses it
-// from anyone else.
+// from anyone else. With linked apps, each app the person has linked is offered as "Also share to",
+// unticked every time the sheet opens, and never beside "just us", which stays here.
 export function AddSnap({ tagChoices = [], languages, shares = false }: { tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean } = {}) {
   const router = useRouter()
   const f = clientFeatures()
   const [justUs, setJustUs] = useState(false)
   const [tag, setTag] = useState('')
+  const [also, setAlso] = useState<string[]>([])
+  const linkedTo = (useLinkedApps(sharesToAny()).apps ?? []).filter((a) => a.shareTo && a.sending)
   const [voice, setVoice] = useState<{ blob: Blob; durationSec: number; id: string } | null>(null)
   const [recording, setRecording] = useState(false)
   const [language, setLanguage] = useState('auto')
@@ -73,12 +77,12 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
     setFile(null); setCaption(''); setState('idle'); setProgress(0); sent.current = null; drawn.current = false
     if (voice && !heldForResend.current) void forget(indexedDbVault() ?? memoryVault(), voice.id).catch(() => {})
     heldForResend.current = false
-    setVoice(null); setJustUs(false); setTag('')
+    setVoice(null); setJustUs(false); setTag(''); setAlso([])
   }
 
   // A voice note is already held in the phone's vault; what was typed for it is kept beside it
   // before the send, so a send that fails is resent later as it was meant. Let go once filed.
-  const sendVoice = async (v: { blob: Blob; durationSec: number; id: string }, extra: { justUs?: boolean; tags?: string[] }) => {
+  const sendVoice = async (v: { blob: Blob; durationSec: number; id: string }, extra: { justUs?: boolean; tags?: string[]; alsoShareTo?: string[] }) => {
     const store = indexedDbVault() ?? memoryVault()
     const meta = { caption, language, ...extra }
     await keepMeta(store, v.id, meta)
@@ -89,7 +93,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
   const send = async () => {
     if ((!file && !voice) || state === 'sending') return
     setState('sending')
-    const extra = { ...(justUs ? { justUs: true } : {}), ...(tag ? { tags: [tag] } : {}) }
+    const extra = { ...(justUs ? { justUs: true } : {}), ...(tag ? { tags: [tag] } : {}), ...(also.length && !justUs ? { alsoShareTo: also } : {}) }
     try {
       if (voice) await sendVoice(voice, extra)
       else if (file) await postSnap(file, caption, {
@@ -185,12 +189,24 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
           />
           {f.justUs && shares && (
             <button
-              type="button" role="switch" aria-checked={justUs} aria-label="Just us" onClick={() => setJustUs(!justUs)}
+              type="button" role="switch" aria-checked={justUs} aria-label="Just us" onClick={() => { setJustUs(!justUs); setAlso([]) }}
               className="mt-3 flex h-11 w-full items-center justify-between text-sm" style={{ color: INK }}
             >
               <span>Just us</span><span style={{ color: MUTED }}>{justUs ? 'Only the people who share see this' : 'Off'}</span>
             </button>
           )}
+          {!justUs && linkedTo.map((a) => {
+            const on = also.includes(a.id)
+            return (
+              <button
+                key={a.id} type="button" role="switch" aria-checked={on} aria-label={`Also share to ${a.name}`}
+                onClick={() => setAlso(on ? also.filter((x) => x !== a.id) : [...also, a.id])}
+                className="mt-3 flex h-11 w-full items-center justify-between text-sm" style={{ color: INK }}
+              >
+                <span>Also share to {a.name}</span><span style={{ color: MUTED }}>{on ? 'Yes, under your name' : 'Off'}</span>
+              </button>
+            )
+          })}
           {f.tags && tagChoices.length > 0 && (
             <label className="mt-3 block text-sm" style={{ color: INK }}>
               Tag

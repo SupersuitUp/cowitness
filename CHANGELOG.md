@@ -2,6 +2,18 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.3.13 (2026-12-01)
+
+- Linked apps, a new `links` option: a person links their account in one app built on Cowitness
+  with their account in another, and shares a moment of their own into it under their own name.
+  The share sheet offers "Also share to <app>" (unticked every time it opens), and `SnapDetail`
+  offers "Share to <app>" on the person's own moment, then shows "Also in <app>". The receiving app
+  issues each person a key that can file only their moments (kept hashed), at a new door that
+  files once per source moment; the sharing app keeps the key on its server. New: the `links`
+  host part, `handlers.links` and `handlers.share`, the `LinkAccounts` screen, `useLinkedApps`,
+  and `sharedTo` on a snap. Off by default; with it off nothing changes. See the README,
+  "Linked apps".
+
 ## 0.3.12 (2026-11-30)
 
 - A new home option, `home: 'open-or-recent'`: the home keeps everything unwitnessed and

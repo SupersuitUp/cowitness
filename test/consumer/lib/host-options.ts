@@ -42,6 +42,7 @@ export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: (
     people,
     tags: { list: async () => [{ id: 't-first', label: 'First' }] },
     prompts: { collection: 'moments_prompts', timeZone: 'America/Los_Angeles', people: async () => [], save: async () => {}, nudge: () => {} },
+    links: { collection: 'moments_links', isMember: async (m) => PEOPLE.some((p) => p.key === m), photoTicket: refuse, videoTicket: refuse },
   }
 }
 
