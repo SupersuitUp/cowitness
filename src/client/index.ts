@@ -30,6 +30,7 @@ export {
 export { clientFeatures } from './config.js'
 export { VoiceNote } from './voice-note.js'
 export { VoiceMedia } from './voice-media.js'
+export { CaptionText } from './caption-text.js'
 export { CompactAudio } from './compact-audio.js'
 export { CaptureReminders } from './capture-reminders.js'
 export { LinkAccounts } from './link-accounts.js'

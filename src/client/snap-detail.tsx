@@ -10,6 +10,7 @@ import { noPosterBg } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
+import { CaptionText } from './caption-text.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
@@ -192,7 +193,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           : <img src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-[70dvh] w-full object-contain" />}
       </div>
       {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt })}
-      {snap.caption && <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }}>{snap.caption}</p>}
+      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
       {snap.justUs && <p className="mt-2 text-xs" style={{ color: MUTED }}>Just us</p>}
       {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
       <div className="mt-2 flex items-center justify-between">

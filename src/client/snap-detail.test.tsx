@@ -31,6 +31,11 @@ describe('SnapDetail', () => {
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
+  it('draws the caption\'s linked words as a link', () => {
+    render(<SnapDetail snap={snap({ caption: 'the gate is live', captionLinks: [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }] })} me="ana" names={NAMES} />)
+    expect(screen.getByRole('link', { name: 'the gate' })).toHaveAttribute('href', 'https://github.com/a/b/commit/a6938303d')
+  })
+
   it('plays a video inline with its own controls', () => {
     const { container } = render(<SnapDetail me="ana" names={NAMES} snap={snap({ kind: 'video', video: { path: 'p', posterPath: 'q', durationSec: 3, contentType: 'video/mp4' }, videoUrl: 'https://v/1', posterUrl: 'https://p/1' })} />)
     const video = container.querySelector('video')!

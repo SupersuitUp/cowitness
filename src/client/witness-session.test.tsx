@@ -36,6 +36,11 @@ describe('WitnessSession, typing only', () => {
     expect(screen.getByText('1 of 2')).toBeInTheDocument()
   })
 
+  it('draws the caption\'s linked words as a link', () => {
+    render(<WitnessSession queue={[snap('a', { caption: 'the gate is live', captionLinks: [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }] })]} me="ana" names={NAMES} onClose={() => {}} />)
+    expect(screen.getByRole('link', { name: 'the gate' })).toHaveAttribute('href', 'https://github.com/a/b/commit/a6938303d')
+  })
+
   it('says when the snap was taken, not when it was shared', () => {
     const { container } = render(<WitnessSession queue={[snap('a')]} me="ana" names={NAMES} onClose={() => {}} />)
     expect(container.querySelector('time')).toHaveAttribute('dateTime', '2026-09-27T14:03:00')
