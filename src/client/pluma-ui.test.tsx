@@ -26,7 +26,13 @@ describe('pluma moments on screen', () => {
     const renderPluma = vi.fn(() => <p>slot drawn</p>)
     const snap = { id: 'p', by: 'ana', caption: 'hi', kind: 'photo' as const, takenAt: 'x', width: 1, height: 1, paths: { original: 'o', display: 'd', thumb: 't' }, witnessedAt: null, hiddenAt: null, createdAt: '2026-12-03T09:12:00.000Z', origin: 'pluma' as const, extra: { key: 'k1', kind: 'dream' }, thumbUrl: 't', displayUrl: 'd' }
     render(<CowitnessProvider config={{ ...config, renderPluma }}><SnapDetail snap={snap} me="ben" names={{ ana: 'Ana', ben: 'Ben' }} /></CowitnessProvider>)
-    expect(screen.getByText('slot drawn')).toBeInTheDocument()
-    expect(renderPluma).toHaveBeenCalledWith(expect.objectContaining({ snapId: 'p', by: 'ana', me: 'ben', extra: { key: 'k1', kind: 'dream' } }))
+    expect(screen.getAllByText('slot drawn')).toHaveLength(2)
+    expect(renderPluma).toHaveBeenCalledWith(expect.objectContaining({ snapId: 'p', by: 'ana', me: 'ben', extra: { key: 'k1', kind: 'dream' }, place: 'over' }))
+    expect(renderPluma).toHaveBeenCalledWith(expect.objectContaining({ snapId: 'p', place: 'under' }))
+  })
+  it('a pluma snap with more pictures draws a carousel count', () => {
+    const snap = { id: 'p', by: 'ana', caption: 'hi', kind: 'photo' as const, takenAt: 'x', width: 1, height: 1, paths: { original: 'o', display: 'd', thumb: 't' }, witnessedAt: null, hiddenAt: null, createdAt: '2026-12-03T09:12:00.000Z', origin: 'pluma' as const, extra: { key: 'k1', kind: 'dream' }, thumbUrl: 't', displayUrl: 'd', more: [{ kind: 'photo' as const, thumbUrl: 't2', displayUrl: 'd2' }] }
+    render(<CowitnessProvider config={config}><SnapDetail snap={snap} me="ben" names={{ ana: 'Ana', ben: 'Ben' }} /></CowitnessProvider>)
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
   })
 })
