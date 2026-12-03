@@ -1,6 +1,7 @@
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
 import type { getStorage } from 'firebase-admin/storage'
 import type { CowitnessFeatures, Person } from '../features.js'
+import type { CaptionLink } from '../caption-links.js'
 import type { NoticePrefs } from '../notices.js'
 import type { Comment, FiledMedia, MediaPaths, PlumaExtra, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
 
@@ -8,7 +9,7 @@ import type { Comment, FiledMedia, MediaPaths, PlumaExtra, MediaSnap, MediaUrls,
 // dependency, and pnpm does not hoist it, so importing it directly would not resolve in every app.
 export type Bucket = ReturnType<ReturnType<typeof getStorage>['bucket']>
 
-export type PlumaCheckInput = { what: 'post'; caption: string; extra: PlumaExtra } | { what: 'reply'; text: string }
+export type PlumaCheckInput = { what: 'post'; caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra } | { what: 'reply'; text: string }
 /** One picture or clip of a Pluma post. A video carries its own duration, width and height. */
 export interface PlumaItem { kind: 'photo' | 'video'; photoId: string; clientTakenAt?: string; meta?: { durationSec: number; width: number; height: number; takenAt?: string } }
 /** What an app's check answers when it refuses: the status the door answers, and a word or the problems. */

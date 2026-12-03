@@ -3,11 +3,12 @@ import { after } from 'next/server'
 import { announcementOf } from '../announce.js'
 import { RuleError, isRuleError } from '../errors.js'
 import { DEFAULT_FEATURES } from '../features.js'
-import { isPluma, livePlumaByKey, validateExtra } from '../pluma-rules.js'
+import { validateCaptionLinks } from '../caption-links.js'
+import { isPluma, livePlumaByKey, parsePlumaItems, validateExtra } from '../pluma-rules.js'
 import { validateCaption, validateCommentId } from '../snap-rules.js'
 import { tagsToAnnounce } from '../tag-rules.js'
 import type { Snap, SnapPatch } from '../types.js'
-import type { CowitnessHost } from './host.js'
+import type { CowitnessHost, PlumaRefusal } from './host.js'
 import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
@@ -152,32 +153,49 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
           }),
         },
         // A member's Pluma files a moment (Pluma posts). The app's own key check says which member; the origin is this
-        // door's, never the body's. The app's check runs before the upload is claimed, so a refused post files nothing.
-        pluma: {
-          file: {
-            POST: (req: Request) => handle(async () => {
-              if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
-              const m = await host.pluma.member(req)
-              if (!m) throw new RuleError('agent key required', 401)
-              const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; extra?: unknown }
-              const extra = validateExtra(b.extra)
-              const caption = validateCaption(b.caption)
-              const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
-              if (had) return Response.json({ id: had.id, same: true })
-              const refused = await host.pluma.check(m, { what: 'post', caption, extra })
-              if (refused) return Response.json({ ...(refused.refused ? { refused: refused.refused } : {}), ...(refused.problems ? { problems: refused.problems } : {}) }, { status: refused.status })
-              if (b.kind === 'photo') {
-                const { photoId, clientTakenAt } = parseSnapPhotoBody({ photoId: b.photoId, caption, clientTakenAt: b.clientTakenAt })
-                return Response.json({ id: (await store.filePlumaPhoto(m, photoId, { caption, clientTakenAt, extra })).id }, { status: 201 })
-              }
-              if (b.kind === 'video') {
-                const { photoId, meta } = parseSnapVideoBody({ photoId: b.photoId, caption, takenAt: b.clientTakenAt, ...(b.meta ?? {}) })
-                return Response.json({ id: (await store.filePlumaVideo(m, photoId, { caption, meta, extra })).id }, { status: 201 })
-              }
-              throw new RuleError('kind must be photo or video', 400)
-            }),
-          },
-        },
+        // door's, never the body's. The check runs before the upload is claimed when the Mac calls the check door first,
+        // and again here before anything is filed, so a refused post files nothing.
+        pluma: (() => {
+          const front = async (req: Request) => {
+            if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
+            const m = await host.pluma.member(req)
+            if (!m) throw new RuleError('agent key required', 401)
+            const b = ((await req.json()) ?? {}) as Record<string, unknown>
+            const extra = validateExtra(b.extra)
+            const caption = validateCaption(b.caption)
+            if (b.captionLinks !== undefined && typeof b.caption === 'string' && b.caption !== caption) throw new RuleError('captionLinks need a trimmed caption', 400)
+            const captionLinks = validateCaptionLinks(caption, b.captionLinks)
+            const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
+            return { m, b, extra, caption, captionLinks, had }
+          }
+          const refusal = (r: PlumaRefusal) => Response.json({ ...(r.refused ? { refused: r.refused } : {}), ...(r.problems ? { problems: r.problems } : {}) }, { status: r.status })
+          return {
+            check: {
+              POST: (req: Request) => handle(async () => {
+                const { m, extra, caption, captionLinks, had } = await front(req)
+                if (had) return Response.json({ id: had.id, same: true })
+                const refused = await host.pluma!.check(m, { what: 'post', caption, captionLinks, extra })
+                return refused ? refusal(refused) : Response.json({ ok: true })
+              }),
+            },
+            file: {
+              POST: (req: Request) => handle(async () => {
+                const { m, b, extra, caption, captionLinks, had } = await front(req)
+                const items = parsePlumaItems(b)
+                // A body that sends `items` and a top-level clientTakenAt: the time belongs to the main (first) item.
+                if (b.items !== undefined && typeof b.clientTakenAt === 'string') {
+                  const main = items[0]
+                  if (main.kind === 'photo') main.clientTakenAt ??= b.clientTakenAt
+                  else if (main.meta) main.meta.takenAt ??= b.clientTakenAt
+                }
+                if (had) return Response.json({ id: had.id, same: true })
+                const refused = await host.pluma!.check(m, { what: 'post', caption, captionLinks, extra })
+                if (refused) return refusal(refused)
+                return Response.json({ id: (await store.filePlumaPost(m, items, { caption, captionLinks, extra })).id }, { status: 201 })
+              }),
+            },
+          }
+        })(),
         snap: {
           GET: (req: Request, { params }: IdParams) => handle(async () => {
             // Only the agent member's own snap, and only its witness state: another member's snap,
