@@ -76,7 +76,7 @@ describe('reading with the streak switched off', () => {
 
 describe('pluma moments in a store', () => {
   it('stay out of the streak rows, the queue and the waiting count, and appear on the home', async () => {
-    const { f, store } = setup({ features: { plumaPosts: true } })
+    const { f, store } = setup({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
     f.seed('snaps', { pm: stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' }) })
     const home = await store.listCowitness('ana')
     expect(home.rows.map((r) => r.id)).toContain('pm')
@@ -90,7 +90,7 @@ describe('pluma moments in a store', () => {
 describe('who sees a pluma moment', () => {
   const pm = stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' })
   const seeded = (features?: Parameters<typeof fakeHost>[0]['features']) => {
-    const { f, store } = setup({ features, pluma: { viewers: async () => ['ben'] } })
+    const { f, store } = setup({ features, pluma: { member: async () => 'ana', check: async () => null, viewers: async () => ['ben'] } })
     f.seed('snaps', { pm })
     return store
   }
