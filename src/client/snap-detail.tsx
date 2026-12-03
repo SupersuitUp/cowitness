@@ -185,7 +185,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
 
   return (
     <div className="px-4">
-      <div className="relative overflow-hidden rounded-2xl" style={{ backgroundColor: HAIRLINE }}>
+      <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
         {snap.more?.length
           ? <MediaCarousel snap={snap} label={`Snap from ${names[snap.by]}`} />
           : snap.kind === 'voice'
