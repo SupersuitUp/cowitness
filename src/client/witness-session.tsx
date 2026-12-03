@@ -20,6 +20,7 @@ import {
 } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { VoiceMedia } from './voice-media.js'
+import { CaptionText } from './caption-text.js'
 import { EmojiReactions } from './discussion-controls.js'
 
 interface Props {
@@ -373,7 +374,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
               : <img key={snap.id} src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-full max-w-full object-contain" />}
           </div>
           <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-            {snap.caption && <p className="mb-1 whitespace-pre-wrap text-[17px] leading-snug" style={{ fontFamily: SERIF }}>{snap.caption}</p>}
+            {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mb-1 whitespace-pre-wrap text-[17px] leading-snug" style={{ fontFamily: SERIF }} />}
             <SnapTime at={snap.takenAt} />
             <div className="mt-3"><EmojiReactions me={me} names={names} marks={reactions[snap.id] ?? []} busy={reacting || saving}
               accent="#ffffff" hairline="#ffffff40" anyEmoji onToggle={(emoji, value) => { void react(emoji, value) }} /></div>

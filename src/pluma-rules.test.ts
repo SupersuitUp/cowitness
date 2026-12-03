@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answered, isPluma, livePlumaByKey, personMoments, plumaOf, sameFiling, validateExtra, visibleMoments } from './pluma-rules.js'
+import { answered, isPluma, livePlumaByKey, parsePlumaItems, personMoments, plumaOf, sameFiling, validateExtra, visibleMoments } from './pluma-rules.js'
 import { newSnap, queueOf } from './snap-rules.js'
 import type { Snap } from './types.js'
 
@@ -53,5 +53,30 @@ describe('pluma moments', () => {
     const loop: Record<string, unknown> = { key: 'k' }
     loop.self = loop
     expect(() => validateExtra(loop)).toThrow(/stored/)
+  })
+})
+
+describe('parsePlumaItems', () => {
+  it('reads 1 to 10 items, and an old single body as one item', () => {
+    expect(parsePlumaItems({ items: [{ kind: 'photo', photoId: 'a' }, { kind: 'video', photoId: 'b', meta: { durationSec: 4, width: 390, height: 844 } }] }))
+      .toEqual([{ kind: 'photo', photoId: 'a' }, { kind: 'video', photoId: 'b', meta: { durationSec: 4, width: 390, height: 844 } }])
+    expect(parsePlumaItems({ kind: 'photo', photoId: 'a', clientTakenAt: '2026-12-03T10:00:00.000Z' })).toEqual([{ kind: 'photo', photoId: 'a', clientTakenAt: '2026-12-03T10:00:00.000Z' }])
+  })
+  it('refuses no items, more than ten, a bad kind, a video with no meta, and a repeated photoId', () => {
+    expect(() => parsePlumaItems({ items: [] })).toThrow(/1 to 10/)
+    expect(() => parsePlumaItems({ items: Array.from({ length: 11 }, (_, i) => ({ kind: 'photo', photoId: `p${i}` })) })).toThrow(/1 to 10/)
+    expect(() => parsePlumaItems({ items: [{ kind: 'voice', photoId: 'a' }] })).toThrow(/photo or video/)
+    expect(() => parsePlumaItems({ items: [{ kind: 'video', photoId: 'a' }] })).toThrow(/durationSec/)
+    expect(() => parsePlumaItems({ items: [{ kind: 'photo', photoId: 'a' }, { kind: 'photo', photoId: 'a' }] })).toThrow(/once/)
+  })
+})
+
+describe('sameFiling with links', () => {
+  it('is not the same filing when the links differ', () => {
+    const l = [{ start: 0, end: 3, url: 'https://x.test/a' }]
+    const s = { caption: 'abc', extra: { key: 'k' }, captionLinks: l }
+    expect(sameFiling(s, 'abc', { key: 'k' }, l)).toBe(true)
+    expect(sameFiling(s, 'abc', { key: 'k' }, [])).toBe(false)
+    expect(sameFiling({ caption: 'abc', extra: { key: 'k' } }, 'abc', { key: 'k' })).toBe(true)
   })
 })

@@ -1,3 +1,4 @@
+import type { CaptionLink } from './caption-links.js'
 // Cowitness's records. Every field is exactly as the app it was built in stores it, so an app moving onto this package reads and writes its existing records unchanged.
 // `M` is the app's member key, stored in `by` and in hearts, and never renamed.
 export type Member = string
@@ -38,6 +39,13 @@ export interface FiledMedia {
   paths: { original: string; display: string; thumb: string }
   video?: VideoInfo
 }
+// One extra picture or clip filed on a post: the same pipeline output as the main one, without its own record.
+export interface MediaPaths {
+  kind: MediaKind; width: number; height: number
+  paths: { original: string; display: string; thumb: string }
+  video?: VideoInfo
+}
+export interface MoreUrls { kind: MediaKind; thumbUrl: string | null; displayUrl: string | null; posterUrl?: string | null; videoUrl?: string }
 // One photo, video or voice note one person shared to be witnessed. `witnessedAt` is the queue, the
 // tile count and the receipt in one field. Nothing is ever deleted: whoever shared it can hide it.
 // The optional fields are written only by an app that turned their option on: `justUs` (always
@@ -46,9 +54,13 @@ export interface FiledMedia {
 // into by its author, when, and its id there).
 export interface Snap<M extends string = string> {
   id: string; by: M; caption: string
+  // Ranges of the caption that open a page; written by a door that checked them
+  captionLinks?: CaptionLink[]
   kind: SnapKind; takenAt: string; width: number; height: number
   paths: { original: string; display: string; thumb: string }
   video?: VideoInfo
+  /** More pictures and clips on the same snap (up to 9); the main paths stay the first picture. Filed by the app's pipeline. */
+  more?: MediaPaths[]
   voice?: VoiceInfo
   witnessedAt: string | null
   witnessedBy?: Partial<Record<M, string>>
@@ -74,8 +86,10 @@ export interface MediaUrls {
   posterUrl?: string | null; videoUrl?: string
   streamUrl?: string; chapters?: ChapterUrl[]
   audioUrl?: string
+  more?: MoreUrls[]
 }
-export type SnapView<M extends string = string> = Snap<M> & MediaUrls
+// `more` in a view is the signed urls of the extra pictures, never the stored paths.
+export type SnapView<M extends string = string> = Omit<Snap<M>, 'more'> & MediaUrls
 export type SnapPatch =
   | { kind: 'comment'; text: string; images?: CommentImage[] }
   | { kind: 'comment-heart'; commentId: string; value: boolean }

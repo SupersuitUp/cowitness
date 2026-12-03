@@ -1,14 +1,17 @@
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
 import type { getStorage } from 'firebase-admin/storage'
 import type { CowitnessFeatures, Person } from '../features.js'
+import type { CaptionLink } from '../caption-links.js'
 import type { NoticePrefs } from '../notices.js'
-import type { Comment, FiledMedia, PlumaExtra, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
+import type { Comment, FiledMedia, MediaPaths, PlumaExtra, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
 
 // The bucket type comes from firebase-admin's own surface: @google-cloud/storage is its transitive
 // dependency, and pnpm does not hoist it, so importing it directly would not resolve in every app.
 export type Bucket = ReturnType<ReturnType<typeof getStorage>['bucket']>
 
-export type PlumaCheckInput = { what: 'post'; caption: string; extra: PlumaExtra } | { what: 'reply'; text: string }
+export type PlumaCheckInput = { what: 'post'; caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra } | { what: 'reply'; text: string }
+/** One picture or clip of a Pluma post. A video carries its own duration, width and height. */
+export interface PlumaItem { kind: 'photo' | 'video'; photoId: string; clientTakenAt?: string; meta?: { durationSec: number; width: number; height: number; takenAt?: string } }
 /** What an app's check answers when it refuses: the status the door answers, and a word or the problems. */
 export interface PlumaRefusal { status: 409 | 422 | 503; refused?: string; problems?: string[] }
 
@@ -64,6 +67,12 @@ export interface CowitnessHost<M extends string> {
     filePhoto(m: M, photoId: string, clientTakenAt: string | undefined, into: Destination<M>): Promise<Omit<Snap<M>, 'id'>>
     /** The app's video pipeline, filing an uploaded video into `into`. The same three duties as `filePhoto`. */
     fileVideo(m: M, photoId: string, meta: { durationSec: number; width: number; height: number; takenAt?: string }, into: Destination<M>): Promise<Omit<Snap<M>, 'id'>>
+    /**
+     * Optional: files each extra upload of a Pluma post WITHOUT creating any record. The same ticket checks as
+     * `filePhoto`/`fileVideo` (issued to `m`, claimed once) and the copies written. Throws refusals `isRefusal` recognises.
+     * Without it the app files one picture a post.
+     */
+    fileMore?(m: M, items: PlumaItem[]): Promise<MediaPaths[]>
   }
   /**
    * The four moments. The app decides what each becomes; Cowitness never sends a push itself. Each

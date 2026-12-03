@@ -33,7 +33,7 @@ describe('the pluma door', () => {
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: 'x', extra }))
     expect(r.status).toBe(409)
     expect(await r.json()).toEqual({ refused: 'not-on' })
-    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'x', extra })
+    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'x', captionLinks: [], extra })
     expect(host.media.filePhoto).not.toHaveBeenCalled()
     check.mockResolvedValue({ status: 503, problems: ['the do-not-contact list is not set, so nothing is posted'] })
     expect((await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph2', caption: 'x', extra }))).status).toBe(503)
@@ -59,7 +59,7 @@ describe('the pluma door', () => {
     const { h } = setup()
     await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: 'a', extra }))
     expect(check).toHaveBeenCalledTimes(1)
-    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'a', extra })
+    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'a', captionLinks: [], extra })
     await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph2', caption: 'a', extra }))
     expect(check).toHaveBeenCalledTimes(1)
   })
@@ -83,5 +83,64 @@ describe('the pluma door', () => {
   })
   it('an app that turns the lane on without its check fails when it starts', () => {
     expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true } }).host)).toThrow(/pluma.check/)
+  })
+})
+
+const checkReq = (body: unknown) => new Request('https://app.example.com/api/snaps/agent/pluma/check', { method: 'POST', body: JSON.stringify(body) })
+const L = [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }]
+describe('the pluma door with items and links', () => {
+  it('files a carousel with its links in one snap', async () => {
+    const { f, host, h } = setup()
+    const r = await h.agent.pluma.file.POST(post({ items: [{ kind: 'photo', photoId: 'ph1' }, { kind: 'photo', photoId: 'ph2' }], caption: 'the gate is live', captionLinks: L, extra }))
+    expect(r.status).toBe(201)
+    expect(f.raw('snaps', 'ph1')).toMatchObject({ captionLinks: L, more: [{ kind: 'photo' }] })
+    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'the gate is live', captionLinks: L, extra })
+    expect(host.media.fileMore).toHaveBeenCalledTimes(1)
+  })
+  it('applies a top-level clientTakenAt to the main item when items are sent', async () => {
+    const { f, host, h } = setup()
+    const at = '2026-12-03T10:00:00.000Z'
+    await h.agent.pluma.file.POST(post({ items: [{ kind: 'photo', photoId: 'ph1' }, { kind: 'photo', photoId: 'ph2' }], caption: 'a', clientTakenAt: at, extra }))
+    expect((host.media.filePhoto as any).mock.calls[0][2]).toBe(at)
+    expect(f.raw('snaps', 'ph1')).toBeTruthy()
+  })
+  it('refuses bad links before the check and before any filing', async () => {
+    const { host, h } = setup()
+    const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: 'abc', captionLinks: [{ start: 0, end: 3, url: 'http://x.y' }], extra }))
+    expect(r.status).toBe(400)
+    expect(check).not.toHaveBeenCalled()
+    expect(host.media.filePhoto).not.toHaveBeenCalled()
+    expect((await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: ' abc', captionLinks: L, extra }))).status).toBe(400)
+  })
+  it('the check door runs the app check and files nothing', async () => {
+    const { host, h } = setup()
+    expect(await (await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra }))).json()).toEqual({ ok: true })
+    check.mockResolvedValue({ status: 422, problems: ['names "a6938303d" outside a link to its proof'] })
+    const r = await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra }))
+    expect(r.status).toBe(422)
+    expect(host.media.filePhoto).not.toHaveBeenCalled()
+    expect(host.media.fileMore).not.toHaveBeenCalled()
+  })
+  it('the check door answers same for a key already filed, and 404 when the lane is off', async () => {
+    const { h } = setup()
+    await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: 'a', extra }))
+    expect(await (await h.agent.pluma.check.POST(checkReq({ caption: 'a', extra }))).json()).toEqual({ id: 'ph1', same: true })
+    expect((await setup(false).h.agent.pluma.check.POST(checkReq({ caption: 'a', extra }))).status).toBe(404)
+  })
+  it('an old video body keeps its clientTakenAt as meta.takenAt', async () => {
+    const { host, h } = setup()
+    await h.agent.pluma.file.POST(post({ kind: 'video', photoId: 'v1', caption: 'c', clientTakenAt: '2026-12-03T10:00:00', meta: { durationSec: 5, width: 640, height: 480 }, extra }))
+    expect((host.media.fileVideo as any).mock.calls[0][2]).toMatchObject({ takenAt: '2026-12-03T10:00:00' })
+  })
+  it('checks each video meta: a Z time and a non-integer width are 400', async () => {
+    const { host, h } = setup()
+    const v = (meta: unknown) => post({ items: [{ kind: 'video', photoId: 'v1', meta }], caption: 'c', extra })
+    expect((await h.agent.pluma.file.POST(v({ durationSec: 5, width: 640, height: 480, takenAt: '2026-12-03T10:00:00.000Z' }))).status).toBe(400)
+    expect((await h.agent.pluma.file.POST(v({ durationSec: 5, width: 640.5, height: 480 }))).status).toBe(400)
+    expect(host.media.fileVideo).not.toHaveBeenCalled()
+  })
+  it('an explicit empty captionLinks does not refuse an untrimmed caption', async () => {
+    const { h } = setup()
+    expect((await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: ' abc ', captionLinks: [], extra }))).status).toBe(201)
   })
 })

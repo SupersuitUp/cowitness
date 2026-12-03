@@ -21,7 +21,9 @@ export interface ThreadSlotProps {
 }
 
 /** What a Pluma post's slot is given: the app draws its kind, proofs and picture source from `extra`. */
-export interface PlumaSlotProps { snapId: string; by: string; me: string; names: MemberNames; extra: PlumaExtra; at: string }
+export interface PlumaSlotProps { snapId: string; by: string; me: string; names: MemberNames; extra: PlumaExtra; at: string
+  /** 'over' is drawn inside the media box at the top-left; 'under' is drawn under the caption. */
+  place: 'over' | 'under' }
 
 export interface CowitnessClientConfig {
   /** Where the app mounted the snap handlers; a snap is <apiBase>/<id>. */

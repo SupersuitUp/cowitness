@@ -2,6 +2,24 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.5.0 (2026-12-03)
+
+- Caption links. A snap's caption can carry linked words (`captionLinks`). A shape rule checks each link, and the
+  detail page and the witness session draw the linked words so they open their page.
+- Carousels on one snap. A snap can hold more pictures and clips (`more`, filed with `media.fileMore`). `MediaCarousel`
+  draws them, and the first item still leads.
+- The pluma door takes several items (`items`, up to ten) and `captionLinks`, and files the extras first.
+- A new check door answers before any upload, so a refused filing never leaves media behind.
+- `PlumaSlotProps.place` says where the slot draws: `'over'` or `'under'`.
+- A clip plays once on tap. A clip with no poster draws a dark tile. The play glyph takes the theme's `pluma` colour.
+- **Breaking:** `PlumaCheckInput` gains `captionLinks`. An app's `check` that builds its own input type may need a change.
+- **Breaking:** `SnapView` is now `Omit<Snap,'more'> & MediaUrls`. A view's `more` holds signed URLs, so code that
+  passes a `SnapView` where a `Snap` is expected may need a change.
+- **Breaking:** the slot is now called twice, with `place: 'over'` (inside the media box, top-left) and
+  `place: 'under'` (under the caption). An app slot that ignores `place` draws twice.
+- **Breaking:** the pluma door checks each video item's meta (whole-number dims, local taken time), as the single
+  video door did.
+
 ## 0.4.1 (2026-12-03)
 
 - A new `plumaPosts` option, off by default. With it on, a member's Pluma files a moment through the pluma door

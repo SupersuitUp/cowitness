@@ -25,7 +25,10 @@ export function fakeHost(opts: { collection?: string; prefix?: string; transcrip
     ...(opts.pluma ? { pluma: opts.pluma } : {}),
     storage: { bucket: () => b.bucket, prefix: opts.prefix ?? 'p/' },
     media: {
-      urls: vi.fn(async (s) => ({ thumbUrl: s.paths.thumb ? `signed:${s.paths.thumb}` : null, displayUrl: s.paths.display ? `signed:${s.paths.display}` : null })),
+      urls: vi.fn(async (s) => ({
+        thumbUrl: s.paths.thumb ? `signed:${s.paths.thumb}` : null, displayUrl: s.paths.display ? `signed:${s.paths.display}` : null,
+        ...(s.more ? { more: s.more.map((x) => ({ kind: x.kind, thumbUrl: `signed:${x.paths.thumb}`, displayUrl: `signed:${x.paths.display}` })) } : {}),
+      })),
       signedUrl: vi.fn(async (path: string) => `signed:${path}`),
       filePhoto: vi.fn(async (_m, _id, _t, into) => { const data = into.record(PHOTO); await into.ref.set(data); return data }),
       fileVideo: vi.fn(async (_m, _id, meta, into) => {
@@ -33,6 +36,7 @@ export function fakeHost(opts: { collection?: string; prefix?: string; transcrip
         await into.ref.set(data)
         return data
       }),
+      fileMore: vi.fn(async (_m, items) => items.map((it: { kind: 'photo' | 'video'; photoId: string }) => ({ kind: it.kind, width: 390, height: 844, paths: { original: `p/original/${it.photoId}.jpg`, display: `p/display/${it.photoId}.jpg`, thumb: `p/thumb/${it.photoId}.jpg` } }))),
     },
     announce: { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() },
     ...(opts.transcription === null ? {} : { transcription: opts.transcription ?? { languages: ['en', 'fr'], transcribe: vi.fn(async () => 'hello there') } }),

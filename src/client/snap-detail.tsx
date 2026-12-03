@@ -10,6 +10,8 @@ import { noPosterBg } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
+import { CaptionText } from './caption-text.js'
+import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
@@ -183,16 +185,23 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
 
   return (
     <div className="px-4">
-      <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: HAIRLINE }}>
-        {snap.kind === 'voice'
+      <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
+        {snap.more?.length
+          ? <MediaCarousel snap={snap} label={`Snap from ${names[snap.by]}`} />
+          : snap.kind === 'voice'
           ? <VoiceMedia snap={snap} me={me} />
           : snap.kind === 'video'
           ? <SnapVideo snap={snap} label={`Snap from ${names[snap.by]}`} />
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
           : <img src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-[70dvh] w-full object-contain" />}
+        {snap.origin === 'pluma' && snap.extra && (
+          <div className="pointer-events-none absolute left-3 top-3">
+            {clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'over' })}
+          </div>
+        )}
       </div>
-      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt })}
-      {snap.caption && <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }}>{snap.caption}</p>}
+      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
+      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'under' })}
       {snap.justUs && <p className="mt-2 text-xs" style={{ color: MUTED }}>Just us</p>}
       {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
       <div className="mt-2 flex items-center justify-between">
