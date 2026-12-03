@@ -7,7 +7,7 @@ import type { Member, MemberNames } from '../types.js'
 import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
 import { formatWhen } from './format-when.js'
 import { noPosterBg } from './video-mark.js'
-import { HAIRLINE, INK, MUTED, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
@@ -30,6 +30,7 @@ function startTranscribing(rec: Recording, now: string): Recording {
 // With linked apps, the person who shared it can share it into each app they linked, once, and
 // everyone sees "Also in <app>" once it is there.
 export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string> }) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const router = useRouter()
   const [comments, setComments] = useState<Comment[] | undefined>(snap.comments)
   const [reactions, setReactions] = useState(snap.reactions ?? [])
@@ -234,6 +235,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
 // The receipts option: who saw it, for the person who shared it alone (the server sends nobody
 // else the list), with when.
 function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: MemberNames; me: Member; onPhone: boolean }) {
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const seen = seenList(snap, names)
   const name = (k: string | null) => (k === null ? 'Someone' : k === me ? 'You' : names[k] ?? k)
   return (
@@ -257,6 +259,7 @@ function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: Mem
 
 // The receipts option: every reaction and who gave it, spoken ones included, for everyone.
 function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReaction[]; comments: Comment[] | undefined; names: MemberNames; me: Member }) {
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const byEmoji = reactionsByEmoji(reactions)
   const spoken = spokenBy(comments)
   if (byEmoji.length === 0 && spoken.length === 0) return null
@@ -287,6 +290,7 @@ const seenOrder = (by: Partial<Record<string, string>>) =>
   Object.entries(by).filter((e): e is [string, string] => typeof e[1] === 'string').sort((a, b) => a[1].localeCompare(b[1])).map(([k]) => k)
 
 function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
+  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   // Leaving the page must not leave the sound playing.
   useEffect(() => { const el = ref.current; return () => { el?.pause() } }, [])
@@ -294,7 +298,7 @@ function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
     <video
       ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
       playsInline controls preload="metadata" className="max-h-[70dvh] w-full"
-      style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg() }}
+      style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
     />
   )
 }

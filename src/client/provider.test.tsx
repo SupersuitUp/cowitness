@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { CowitnessProvider } from './provider.js'
 import { SnapsArchive } from './snaps-archive.js'
 import { clientConfig, configure } from './config.js'
-import { DEFAULT_THEME, INK, setTheme } from './theme.js'
+import { DiscussionSend } from './discussion-controls.js'
 import type { SnapRow } from '../format.js'
 
 const kept = clientConfig()
@@ -14,13 +14,13 @@ const row: SnapRow = {
 }
 
 describe('CowitnessProvider', () => {
-  afterEach(() => { configure(kept); setTheme(DEFAULT_THEME) })
+  afterEach(() => { configure(kept) })
 
   it('configures Cowitness and its look before anything under it draws', () => {
-    render(<CowitnessProvider config={{ ...kept, pageBase: '/moments' }} theme={{ ink: '#202020' }}><p>inside</p></CowitnessProvider>)
+    render(<CowitnessProvider config={{ ...kept, pageBase: '/moments' }} theme={{ ink: '#202020' }}><p>inside</p><DiscussionSend busy={false} canSend onSend={() => {}} /></CowitnessProvider>)
     expect(screen.getByText('inside')).toBeInTheDocument()
     expect(clientConfig().pageBase).toBe('/moments')
-    expect(INK).toBe('#202020')
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveStyle({ backgroundColor: 'rgb(32, 32, 32)' })
   })
 
   it('links every snap to wherever the app keeps its pages', () => {

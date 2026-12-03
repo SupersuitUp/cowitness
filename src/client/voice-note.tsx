@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AUDIO_BITS_PER_SECOND, MIC_CONSTRAINTS, RECORD_MAX_SEC, formatClock, pickMimeType } from './recorder.js'
 import { beginRecording, endRecording, forget, indexedDbVault, keepChunk, memoryVault, newRecordingId } from './recording-vault.js'
 import { voiceSnapKey } from './voice-snap.js'
-import { ACCENT, HAIRLINE, INK, MUTED, ON_INK, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // One big button: tap to record, tap to stop. Every second of sound goes into the phone's own vault
 // as it is made, under the id it will be filed with, so a dropped connection or a closed app never
@@ -18,6 +18,7 @@ import { ACCENT, HAIRLINE, INK, MUTED, ON_INK, SERIF } from './theme.js'
 export function VoiceNote({ onRecorded, onCancel, vaultKey = voiceSnapKey, maxSec = RECORD_MAX_SEC }: {
   onRecorded(rec: { blob: Blob; durationSec: number; id: string }): void; onCancel?(): void; vaultKey?: (id: string) => string; maxSec?: number
 }) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, onInk: ON_INK, accent: ACCENT } = useCowitnessTheme()
   const [state, setState] = useState<'idle' | 'recording' | 'failed'>('idle')
   const [sec, setSec] = useState(0)
   const rec = useRef<{ r: MediaRecorder; stream: MediaStream; id: string; started: number; chunks: Blob[] } | null>(null)

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useHistoryLayer, withLayer } from './history-layer.js'
-import { BG, INK, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 interface Props {
   title: string
@@ -14,6 +14,7 @@ interface Props {
 
 // A warm sheet that rises from the bottom over whatever is open, the viewer included.
 export function BottomSheet({ title, onClose, locked = false, children }: Props) {
+  const { serif: SERIF, bg: BG, ink: INK } = useCowitnessTheme()
   const closeRef = useRef<HTMLButtonElement>(null)
   const state = useRef({ locked, onClose })
   state.current = { locked, onClose }

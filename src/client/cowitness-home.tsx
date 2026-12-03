@@ -18,7 +18,7 @@ import { sendHeld } from './reaction-send.js'
 import { sendHeldVoiceSnaps } from './voice-snap.js'
 import { clientFeatures } from './config.js'
 import { indexedDbVault, memoryVault } from './recording-vault.js'
-import { ACCENT, MUTED, ON_INK, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // Inside Cowitness: Witness (N) at the top when anything is waiting, then Add a snap, then what
 // is still open. Witnessed snaps live on their own shelf, one link away (with the `home: 'today'`
@@ -34,6 +34,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   can?: { share: boolean; witness: boolean }; tagChoices?: TagChoice[]; languages?: readonly string[]
   timeZone?: StreakZones
 }) {
+  const { serif: SERIF, muted: MUTED, onInk: ON_INK, accent: ACCENT } = useCowitnessTheme()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   // A held voice note the server refused for good is let go; the person is told once, in one line.

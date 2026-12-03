@@ -1,16 +1,17 @@
 import { formatDuration } from './format-duration.js'
-import { INK } from './theme.js'
+import { DEFAULT_THEME, useCowitnessTheme } from './theme.js'
 
 // INK at 90%: the tile a video shows when there is no poster frame to draw. A hex ink keeps the
 // hex-alpha form it always had (the options-off golden holds it to 0.1.3); any other ink, such as a
 // CSS variable for a theme that follows the phone's light and dark, goes through color-mix, because
 // hex digits appended to "var(--ink)" are not a colour and the tile drew no background at all.
-// A function, because INK is the app's and is only known once the app has set it.
-export const noPosterBg = () => (/^#[0-9a-fA-F]{6}$/.test(INK) ? `${INK}e6` : `color-mix(in srgb, ${INK} 90%, transparent)`)
+// The ink is passed in: it is the look in force where the tile renders (useCowitnessTheme().ink).
+export const noPosterBg = (ink: string = DEFAULT_THEME.ink) => (/^#[0-9a-fA-F]{6}$/.test(ink) ? `${ink}e6` : `color-mix(in srgb, ${ink} 90%, transparent)`)
 
 /** The dark stand-in for a video with no poster. Fills its (relative) parent. */
 export function NoPoster() {
-  return <div data-testid="video-no-poster" className="absolute inset-0" style={{ backgroundColor: noPosterBg() }} />
+  const { ink } = useCowitnessTheme()
+  return <div data-testid="video-no-poster" className="absolute inset-0" style={{ backgroundColor: noPosterBg(ink) }} />
 }
 
 // What marks a tile as a video: a play glyph in the middle and the length in the

@@ -7,7 +7,7 @@ import type { Member, MemberNames } from '../types.js'
 import type { SnapRow } from '../format.js'
 import { groupByDayOf } from './group-by-day.js'
 import { NoPoster, VideoMark } from './video-mark.js'
-import { HAIRLINE, INK, MUTED, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 
 // Everything either of you shared, forever, newest first, grouped by the day it was shared.
@@ -17,6 +17,7 @@ import { SectionLabel } from './section-label.js'
 // With options on, a voice snap's tile is its first words, a "just us" snap is marked, and a tagged
 // snap names its tags; a row without those fields draws exactly what it always drew.
 export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add a snap from your day.', tagLabels }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string> }) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const [now] = useState(() => new Date())
   if (rows.length === 0) {
     return <p className="px-6 py-12 text-center text-[17px]" style={{ color: MUTED, fontFamily: SERIF }}>{empty}</p>

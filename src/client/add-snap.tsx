@@ -17,7 +17,7 @@ import { sendVoiceSnap, voiceSnapKey } from './voice-snap.js'
 import { formatClock } from './recorder.js'
 import { forget, indexedDbVault, keepMeta, keepNoteId, memoryVault } from './recording-vault.js'
 import { sharesToAny, useLinkedApps } from './linked-apps.js'
-import { DANGER, HAIRLINE, INK, MUTED, ON_INK, PLACEHOLDER, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
 // opens the library; both happen inside the tap, or iOS refuses them. Either one ends as a file,
@@ -27,6 +27,7 @@ import { DANGER, HAIRLINE, INK, MUTED, ON_INK, PLACEHOLDER, SERIF } from './them
 // from anyone else. With linked apps, each app the person has linked is offered as "Also share to",
 // unticked every time the sheet opens, and never beside "just us", which stays here.
 export function AddSnap({ tagChoices = [], languages, shares = false }: { tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean } = {}) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, onInk: ON_INK, danger: DANGER, placeholder: PLACEHOLDER } = useCowitnessTheme()
   const router = useRouter()
   const f = clientFeatures()
   const [justUs, setJustUs] = useState(false)

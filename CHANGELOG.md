@@ -2,6 +2,24 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.4.0 (2026-12-03)
+
+- The look now travels by React context. `CowitnessProvider` hands its `theme`
+  down to the parts in its tree and no longer writes module variables while it renders. Before,
+  on a Next.js server (one process for every request) the first page to render the provider left
+  its look set for every later request, so a page drawing Cowitness parts without a provider drew
+  that app's look on the server and the defaults in a fresh browser: a hydration mismatch, and on
+  a server holding several apps, one app's look in another (found 2026-12-03 on an inspo board).
+- **Breaking:** a part drawn outside any provider now always draws `DEFAULT_THEME`. An app that
+  relied on the old leak, drawing a part outside its provider and getting its own look only
+  because another screen had rendered first, wraps that part in the provider or passes colours.
+- A provider's `theme` is laid over `DEFAULT_THEME`, never over another provider's look.
+- New: `useCowitnessTheme()` returns the look in force where a component renders.
+- `setTheme()` is deprecated and kept for existing callers: in a browser it sets the look parts
+  draw outside a provider; on a server it is ignored, with a warning, because a server's module
+  is shared by every request. Use the provider's `theme`.
+- `SnapCamera` edges the selfie in the `bg` of the look it renders under.
+
 ## 0.3.14 (2026-12-02)
 
 - A new `receipts` option (#6). The snap page tells the person who shared it who witnessed it, each

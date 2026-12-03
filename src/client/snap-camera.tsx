@@ -7,6 +7,7 @@ import { browserCamera, frameThumb, grabAndClose, openStream, playing, type Came
 import { quarterTurnsFrom, readTilt, screenAngle, turnFrame } from './upright.js'
 import { drawCameras, drawWithScreen, encodeSnap, frameFrom, freeCanvas, previewUrl, snapFile } from './snap-compose.js'
 import { clamp, cropFrame, hardwareZoomer, pinchZoom, zoomLabel, zoomRange, zoomSteps, type ZoomRange } from './zoom.js'
+import { useCowitnessTheme } from './theme.js'
 
 interface Props {
   /** The front camera, asked for inside the tap: a phone grants one only there. */
@@ -37,6 +38,7 @@ const STEPS: Array<{ key: Stage; label: string }> = [
 // It produces a file and nothing else. The caption, Send and every retry stay in the sheet the
 // picker opens, so a snap taken here and one chosen from the library travel the identical path.
 export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props) {
+  const { bg: edge } = useCowitnessTheme()
   const video = useRef<HTMLVideoElement>(null)
   const cam = useRef<Camera | null>(null)
   const selfie = useRef<Frame | null>(null)
@@ -139,7 +141,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
         return
       }
       // drawCameras releases both frames, so the selfie is spent by the time this returns.
-      composed.current = drawCameras({ back: frame, front: selfie.current })
+      composed.current = drawCameras({ back: frame, front: selfie.current }, edge)
       selfie.current = null
       setPreview(previewUrl(composed.current))
       setRange(null)

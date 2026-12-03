@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { drawCameras, drawWithScreen, encodeSnap, previewUrl, snapFile } from './snap-compose.js'
 import { INSET_RADIUS, coverSource, insetRect, panelLayout } from './snap-frames.js'
 import type { Frame } from './dual-camera.js'
+import { DEFAULT_THEME } from './theme.js'
 
 // jsdom has no 2d context and no JPEG encoder, so both are stood in for; what is under test is
 // what gets drawn where, what gets let go of, and how many times the pixels are encoded.
@@ -68,6 +69,16 @@ describe('composing', () => {
     const before = ops.slice(0, i).map((o) => [o.op, ...o.args])
     expect(before).toContainEqual(['translate', box.x * 2 + box.width, 0])
     expect(before).toContainEqual(['scale', -1, 1])
+  })
+
+  it('edges the selfie in the colour it is given, the theme\'s bg where the camera renders', () => {
+    drawCameras({ back: frame(1080, 1920, 'back'), front: frame(720, 1280, 'front') }, '#0f0e0d')
+    expect(ops.filter((o) => o.op === 'strokeStyle').map((o) => o.args[0])).toEqual(['#0f0e0d'])
+  })
+
+  it('edges the selfie in the default bg when no colour is given', () => {
+    drawCameras({ back: frame(1080, 1920, 'back'), front: frame(720, 1280, 'front') })
+    expect(ops.filter((o) => o.op === 'strokeStyle').map((o) => o.args[0])).toEqual([DEFAULT_THEME.bg])
   })
 
   it('draws the back frame alone when there is no selfie', () => {

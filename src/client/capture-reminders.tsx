@@ -3,11 +3,12 @@
 import { useState, type ReactNode } from 'react'
 import type { PromptSettings } from '../types.js'
 import { clientConfig } from './config.js'
-import { HAIRLINE, INK, MUTED, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // A person's own reminder times, and "Not today". The app's own notification switch goes inside,
 // because reminders reach nobody until notifications are on.
 export function CaptureReminders({ initial, children }: { initial: PromptSettings & { today: string }; children?: ReactNode }) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const [s, setS] = useState<PromptSettings>({ times: initial.times, snoozedUntil: initial.snoozedUntil })
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(initial.times.join(', '))

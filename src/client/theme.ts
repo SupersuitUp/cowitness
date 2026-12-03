@@ -1,7 +1,11 @@
-// The look Cowitness draws with, handed in by the app. Live bindings: a component reads INK when
-// it renders, and the canvas that composes a double-camera snap reads BG when it draws, so
-// setTheme() before the first render is all an app does. The names are the constants the screens
-// were written against in the app they came from, so the moved code is unchanged.
+import { createContext, useContext } from 'react'
+
+// The look Cowitness draws with, handed in by the app through <CowitnessProvider theme>. It travels
+// by React context, never by module variables: a Next.js server is one process serving every
+// request, so a look kept in a module stayed set for every later request once any page rendered the
+// provider (found as a hydration mismatch on a page drawing Cowitness parts with no provider,
+// and on a server holding several apps, one app's look in another). A part outside any provider
+// draws DEFAULT_THEME.
 export interface ThemeTokens {
   serif: string; bg: string
   /** Must be #rrggbb: a video with no poster is drawn in ink at 90% (an alpha suffix). */
@@ -19,28 +23,34 @@ export const DEFAULT_THEME: ThemeTokens = {
   accent: '#d94c63', accentTint: '#fbe9ec', danger: '#a33a3a', accentSoft: '#f3a3a3', placeholder: '#b5aba2',
 }
 
-export let SERIF = DEFAULT_THEME.serif
-export let BG = DEFAULT_THEME.bg
-export let INK = DEFAULT_THEME.ink
-export let MUTED = DEFAULT_THEME.muted
-export let HAIRLINE = DEFAULT_THEME.hairline
-export let ON_INK = DEFAULT_THEME.onInk
-export let ACCENT = DEFAULT_THEME.accent
-export let ACCENT_TINT = DEFAULT_THEME.accentTint
-export let DANGER = DEFAULT_THEME.danger
-export let ACCENT_SOFT = DEFAULT_THEME.accentSoft
-export let PLACEHOLDER = DEFAULT_THEME.placeholder
+/** The full look a provider hands down: its tokens over the defaults, never over another request's. */
+export const resolveTheme = (t?: Partial<ThemeTokens>): ThemeTokens => (t ? { ...DEFAULT_THEME, ...t } : DEFAULT_THEME)
 
+export const CowitnessThemeContext = createContext<ThemeTokens | null>(null)
+
+// Only setTheme writes this, and only in a browser, where one module instance is one person's page.
+let browserFallback: ThemeTokens = DEFAULT_THEME
+let warnedOnServer = false
+
+/** The look in force where a part renders: the nearest provider's, else the defaults. */
+export function useCowitnessTheme(): ThemeTokens {
+  return useContext(CowitnessThemeContext) ?? browserFallback
+}
+
+/**
+ * @deprecated Pass `theme` to `<CowitnessProvider>` instead, which carries it by React context.
+ * Kept for existing callers: in a browser it sets the look parts draw OUTSIDE any provider. On a
+ * server it does nothing (and warns once), because a server's module is shared by every request
+ * and a look kept there would leak into the next one. A part outside a provider therefore renders
+ * the defaults on the server; call it only for client-only parts, or use the provider.
+ */
 export function setTheme(t: Partial<ThemeTokens>): void {
-  if (t.serif !== undefined) SERIF = t.serif
-  if (t.bg !== undefined) BG = t.bg
-  if (t.ink !== undefined) INK = t.ink
-  if (t.muted !== undefined) MUTED = t.muted
-  if (t.hairline !== undefined) HAIRLINE = t.hairline
-  if (t.onInk !== undefined) ON_INK = t.onInk
-  if (t.accent !== undefined) ACCENT = t.accent
-  if (t.accentTint !== undefined) ACCENT_TINT = t.accentTint
-  if (t.danger !== undefined) DANGER = t.danger
-  if (t.accentSoft !== undefined) ACCENT_SOFT = t.accentSoft
-  if (t.placeholder !== undefined) PLACEHOLDER = t.placeholder
+  if (typeof window === 'undefined') {
+    if (!warnedOnServer) {
+      warnedOnServer = true
+      console.warn('Cowitness: setTheme() is ignored on the server, where it would leak one request\'s look into the next. Pass theme to <CowitnessProvider> instead.')
+    }
+    return
+  }
+  browserFallback = { ...browserFallback, ...t }
 }
