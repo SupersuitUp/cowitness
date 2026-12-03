@@ -355,6 +355,9 @@
     "src/client/streak-strip.tsx",
     "src/client/streak-strip.test.tsx",
     "src/client/witness-session.tsx",
-    "src/client/witness-session.test.tsx"
+    "src/client/witness-session.test.tsx",
+    "src/client/bottom-sheet.tsx",
+    "src/client/section-label.tsx",
+    "src/client/section-label.test.tsx"
   ]
 }

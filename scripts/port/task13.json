@@ -455,6 +455,8 @@
     "src/client/reaction-send.ts",
     "src/client/reaction-send.test.ts",
     "src/client/witness-flow.ts",
-    "src/client/witness-flow.test.ts"
+    "src/client/witness-flow.test.ts",
+    "src/client/snap-compose.ts",
+    "src/client/snap-compose.test.ts"
   ]
 }

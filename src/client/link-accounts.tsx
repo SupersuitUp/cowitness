@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { clientConfig, clientFeatures } from './config.js'
 import { useLinkedApps, type MyLinkedApp } from './linked-apps.js'
-import { HAIRLINE, INK, MUTED, ON_INK } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // Where a person links their account here with their account in another app, once. Each linked app
 // is one row, by the way moments go:
@@ -18,6 +18,7 @@ import { HAIRLINE, INK, MUTED, ON_INK } from './theme.js'
 const HANDOFF = /^#cowitness-link=([a-z0-9-]+):(\S+)$/
 
 export function LinkAccounts() {
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, onInk: ON_INK } = useCowitnessTheme()
   const links = clientFeatures().links
   const api = clientConfig().apiBase
   const { apps, reload } = useLinkedApps(links !== false)

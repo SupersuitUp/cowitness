@@ -1,7 +1,7 @@
 import { JPEG_QUALITY, decodeFrame } from './reencode.js'
 import { INSET_RADIUS, coverSource, frameSize, insetRect, panelLayout, type Rect } from './snap-frames.js'
 import type { Frame, Shot } from './dual-camera.js'
-import { BG } from './theme.js'
+import { DEFAULT_THEME } from './theme.js'
 
 /** The cream edge that separates the selfie from whatever it sits on, as a share of its width. */
 const EDGE = 0.02
@@ -11,7 +11,8 @@ const EDGE = 0.02
 // read back loses detail that never comes back: composing the cameras, then decoding that to add a
 // screenshot, then handing the result to an upload path that re-encodes it, is three generations
 // of loss on the same pixels. The canvas carries them losslessly between the steps instead.
-export function drawCameras(shot: Omit<Shot, 'screen'>): HTMLCanvasElement {
+// `edge` is the theme's bg where the camera renders (useCowitnessTheme().bg), drawn round the selfie.
+export function drawCameras(shot: Omit<Shot, 'screen'>, edge: string = DEFAULT_THEME.bg): HTMLCanvasElement {
   const size = frameSize(shot.back)
   const canvas = document.createElement('canvas')
   canvas.width = size.width
@@ -20,7 +21,7 @@ export function drawCameras(shot: Omit<Shot, 'screen'>): HTMLCanvasElement {
   const whole: Rect = { x: 0, y: 0, width: size.width, height: size.height }
   try {
     cover(ctx, shot.back, whole)
-    if (shot.front) drawInset(ctx, shot.front, whole)
+    if (shot.front) drawInset(ctx, shot.front, whole, edge)
   } finally {
     shot.back.release()
     shot.front?.release()
@@ -87,7 +88,7 @@ function cover(ctx: CanvasRenderingContext2D, frame: Frame, into: Rect): void {
 
 // The selfie sits in the corner of the CAMERA panel rather than of the composed frame, so a
 // screenshot beside it does not push it into the middle of the picture.
-function drawInset(ctx: CanvasRenderingContext2D, front: Frame, panel: Rect): void {
+function drawInset(ctx: CanvasRenderingContext2D, front: Frame, panel: Rect, edge: string): void {
   const inset = insetRect(panel, front)
   const box: Rect = { ...inset, x: panel.x + inset.x, y: panel.y + inset.y }
   const radius = Math.round(box.width * INSET_RADIUS)
@@ -106,7 +107,7 @@ function drawInset(ctx: CanvasRenderingContext2D, front: Frame, panel: Rect): vo
   ctx.beginPath()
   path(ctx, box, radius)
   ctx.lineWidth = Math.max(2, Math.round(box.width * EDGE))
-  ctx.strokeStyle = BG
+  ctx.strokeStyle = edge
   ctx.stroke()
   ctx.restore()
 }

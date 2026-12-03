@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import type { NoticeKind, NoticePrefs } from '../notices.js'
 import { clientConfig } from './config.js'
-import { ACCENT, HAIRLINE, INK, MUTED } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // What each switch is called, unless the app words it its own way (a "moment" rather than a "snap").
 export const NOTICE_LABELS: Readonly<Record<NoticeKind, string>> = Object.freeze({
@@ -24,6 +24,7 @@ export function NoticeSettings({ initial, labels, onSignOut, children }: {
   onSignOut?: () => void | Promise<void>
   children?: ReactNode
 }) {
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, accent: ACCENT } = useCowitnessTheme()
   const [settings, setSettings] = useState<NoticePrefs>(initial.settings)
   const [saving, setSaving] = useState<NoticeKind | null>(null)
   const [failed, setFailed] = useState(false)

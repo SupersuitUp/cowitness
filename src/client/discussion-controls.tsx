@@ -2,10 +2,11 @@
 
 import { useState, type CSSProperties, type TextareaHTMLAttributes } from 'react'
 import { DISCUSSION_EMOJIS, isSingleEmoji } from '../discussion.js'
-import { INK, ON_INK, SERIF, HAIRLINE, ACCENT } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 
 // Controlled components: the host retains permissions, transport, attachments and notifications.
 export function DiscussionInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { ink: INK, serif: SERIF, hairline: HAIRLINE } = useCowitnessTheme()
   return <textarea rows={2} {...props}
     className={props.className ?? 'w-full resize-none rounded-2xl bg-white/70 px-4 py-3 text-[17px] leading-relaxed'}
     style={{ color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ...props.style, fontSize: '17px', minHeight: '44px' }} />
@@ -14,6 +15,7 @@ export function DiscussionInput(props: TextareaHTMLAttributes<HTMLTextAreaElemen
 export function DiscussionSend({ busy, canSend, onSend, style }: {
   busy: boolean; canSend: boolean; onSend(): void; style?: CSSProperties
 }) {
+  const { ink: INK, onInk: ON_INK } = useCowitnessTheme()
   return <button type="button" disabled={busy || !canSend} onClick={onSend}
     className="rounded-full px-5 text-sm font-medium disabled:opacity-40"
     style={{ backgroundColor: INK, color: ON_INK, ...style, minHeight: 44 }}>{busy ? 'Sending' : 'Send'}</button>
@@ -30,9 +32,12 @@ function lastGrapheme(text: string): string {
 // A + that becomes a field for the phone's own emoji keyboard and hands back exactly one emoji.
 // Exported so a host with its own reaction row (a game, a card) gets the same pick without
 // rebuilding it; anything typed that is not one emoji is ignored.
-export function EmojiFreePick({ onPick, busy, style, accent = ACCENT, hairline = HAIRLINE, label = 'Add any emoji' }: {
+export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairline: hairlineProp, label = 'Add any emoji' }: {
   onPick(emoji: string): void; busy?: boolean; style?: CSSProperties; accent?: string; hairline?: string; label?: string
 }) {
+  const theme = useCowitnessTheme()
+  const accent = accentProp ?? theme.accent
+  const hairline = hairlineProp ?? theme.hairline
   const [picking, setPicking] = useState(false)
   const [draft, setDraft] = useState('')
   const close = () => { setPicking(false); setDraft('') }
@@ -56,11 +61,14 @@ export function EmojiFreePick({ onPick, busy, style, accent = ACCENT, hairline =
 // free pick: a + that opens the phone's own emoji keyboard and accepts one emoji (us-template#7).
 // It is opt-in because a host whose server still checks the six would refuse the pick; turn it on
 // once the host validates with isSingleEmoji.
-export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji, onToggle, style, accent = ACCENT, hairline = HAIRLINE }: {
+export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji, onToggle, style, accent: accentProp, hairline: hairlineProp }: {
   me: string; names: Record<string, string>; marks: { by: string; emoji: string }[];
   busy?: boolean; existingOnly?: boolean; anyEmoji?: boolean; onToggle(emoji: string, value: boolean): void; style?: CSSProperties
   accent?: string; hairline?: string
 }) {
+  const theme = useCowitnessTheme()
+  const accent = accentProp ?? theme.accent
+  const hairline = hairlineProp ?? theme.hairline
   const quick = DISCUSSION_EMOJIS as readonly string[]
   const extras = [...new Set(marks.map((r) => r.emoji))].filter((e) => !quick.includes(e) && isSingleEmoji(e))
   return <div className="flex flex-wrap gap-1" role="group" aria-label={existingOnly ? 'Reactions' : 'Choose a reaction'}>

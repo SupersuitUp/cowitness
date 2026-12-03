@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import type { SnapView } from '../types.js'
 import { mayRetranscribeVoice } from '../voice-rules.js'
 import { clientConfig } from './config.js'
-import { INK, MUTED, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { CompactAudio } from './compact-audio.js'
 
 // A voice snap: the recording, and its words under it once they arrive. Transcribing it again is
 // offered exactly where the server would allow it: its author at any time but a live run, anyone
 // else only a run that failed or stalled. With no `me`, only those last two.
 export function VoiceMedia({ snap, me = '', tone = 'light' }: { snap: SnapView; me?: string; tone?: 'light' | 'dark' }) {
+  const { serif: SERIF, ink: INK, muted: MUTED } = useCowitnessTheme()
   const [voice, setVoice] = useState(snap.voice)
   useEffect(() => {
     if (voice?.status !== 'transcribing') return

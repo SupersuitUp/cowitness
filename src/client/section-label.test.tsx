@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { SectionLabel, SECTION_LABEL } from './section-label.js'
-import { MUTED } from './theme.js'
+import { DEFAULT_THEME } from './theme.js'
 
 const APP = join(__dirname, '..')
 const files = (d: string): string[] => readdirSync(d).flatMap((n) => {
@@ -22,6 +22,6 @@ describe('one section label', () => {
     render(<SectionLabel as="h3" className="mt-3">Live links</SectionLabel>)
     const el = screen.getByRole('heading', { level: 3, name: 'Live links' })
     expect(el.className).toBe(`mt-3 ${SECTION_LABEL}`)
-    expect(el).toHaveStyle({ color: MUTED })
+    expect(el).toHaveStyle({ color: DEFAULT_THEME.muted })
   })
 })

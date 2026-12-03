@@ -31,6 +31,8 @@ import { cropFrame } from './zoom.js'
 import { readTilt, screenAngle, turnFrame } from './upright.js'
 import { browserCamera, frameThumb, grabAndClose, openStream } from './dual-camera.js'
 import { drawCameras, drawWithScreen, encodeSnap, frameFrom, freeCanvas, previewUrl, snapFile } from './snap-compose.js'
+import { CowitnessProvider } from './provider.js'
+import { clientConfig } from './config.js'
 
 const aStream = () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream
 const aFrame = (name: string) => ({ image: name as unknown as CanvasImageSource, width: 4, height: 3, release: vi.fn() })
@@ -130,6 +132,16 @@ describe('SnapCamera', () => {
     expect(encodeSnap).toHaveBeenCalledTimes(1)
     expect(encodeSnap).toHaveBeenCalledWith(cameraCanvas)
     expect(p.onCapture).toHaveBeenCalledWith(composed)
+  })
+
+  it('edges the selfie in the bg of the look it renders under', async () => {
+    await act(async () => {
+      render(<CowitnessProvider config={clientConfig()} theme={{ bg: '#fdf6ec' }}><SnapCamera stream={Promise.resolve(aStream())} {...props()} /></CowitnessProvider>)
+    })
+    await press('Take the selfie')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
+    await press('Take the snap')
+    expect(vi.mocked(drawCameras).mock.calls.at(-1)![1]).toBe('#fdf6ec')
   })
 
   it('cannot be fired twice while a frame is being taken', async () => {

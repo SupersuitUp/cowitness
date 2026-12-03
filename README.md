@@ -446,7 +446,18 @@ on upload and filing, including account changes mid-send. Scoped retry leaves le
 recordings held for recovery rather than attributing them to whoever next signs in. The optional
 member parameter preserves the legacy helper API for existing hosts; new callers should pass it.
 
-**Theme: every token.** A token left out keeps a neutral default.
+**Theme: every token.** A token left out keeps a neutral default (`DEFAULT_THEME`).
+
+The look travels by React context, so it reaches only the parts drawn inside the provider's tree.
+A Cowitness part drawn outside any provider (a `DiscussionInput` on a page of the app's own, say)
+draws the defaults, on the server and in the browser alike, so the page hydrates cleanly and one
+request's look never reaches another. To give such a part the app's look, wrap it in the provider,
+or pass its colours as props where it takes them (`EmojiReactions`, `EmojiFreePick`, `style`). An
+app's own component can read the look in force with `useCowitnessTheme()`.
+
+`setTheme()` is deprecated. It used to be how the provider set the look, in module variables a
+server shares across every request. It now only sets, in a browser, the look parts draw outside a
+provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessProvider` instead.
 
 | Token | What it colours |
 |---|---|

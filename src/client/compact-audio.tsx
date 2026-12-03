@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { INK, MUTED, HAIRLINE, ACCENT } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { formatClock } from './recorder.js'
 
 /** Audio is an optional companion to the transcript, with usable touch and keyboard controls. */
 export function CompactAudio({ src, label, durationSec = 0, tone = 'light' }: {
   src: string; label: string; durationSec?: number; tone?: 'light' | 'dark'
 }) {
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, accent: ACCENT } = useCowitnessTheme()
   const ref = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(0)

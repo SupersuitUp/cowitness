@@ -5,12 +5,13 @@ import type { Member, MemberNames } from '../types.js'
 import type { SnapRow } from '../format.js'
 import { householdStreakOf, streaksOf, zonedStreaksOf, type Streak, type StreakZones } from '../streak.js'
 import { clientFeatures } from './config.js'
-import { ACCENT_TINT, HAIRLINE, INK, MUTED, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { otherIn } from './people.js'
 
 const streakWord = (n: number) => `${n}-day streak`
 
 function Pill({ label, s }: { label: string; s: Streak }) {
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, accentTint: ACCENT_TINT } = useCowitnessTheme()
   return (
     <li className="flex-1 rounded-2xl px-3 py-2 text-center" style={{ backgroundColor: s.count > 0 ? ACCENT_TINT : HAIRLINE }}>
       <span className="block text-2xl" style={{ color: INK, fontFamily: SERIF, fontWeight: 500, opacity: s.count > 0 && !s.postedToday ? 0.55 : 1 }}>
@@ -39,6 +40,7 @@ function Pill({ label, s }: { label: string; s: Streak }) {
 const listOf = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows: SnapRow[]; me: Member; names: MemberNames; shares?: boolean; timeZone?: StreakZones }) {
+  const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
   const rule = clientFeatures().streak
   const [now, setNow] = useState<Date | null>(null)
   useEffect(() => setNow(new Date()), [])

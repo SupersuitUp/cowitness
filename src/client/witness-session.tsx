@@ -18,7 +18,7 @@ import { reactionKey, sendHeld, sendReaction } from './reaction-send.js'
 import {
   beginRecording, endRecording, forget, indexedDbVault, keepChunk, memoryVault, newRecordingId, type VaultStore,
 } from './recording-vault.js'
-import { ACCENT, ACCENT_SOFT, SERIF } from './theme.js'
+import { useCowitnessTheme } from './theme.js'
 import { VoiceMedia } from './voice-media.js'
 import { EmojiReactions } from './discussion-controls.js'
 
@@ -51,6 +51,7 @@ const STOP_GIVE_UP_MS = 3000
 // phone chunk by chunk as it is made. Next sends it in the background when something was said
 // and lets it go when nothing was; the witness itself never waits on the upload.
 export function WitnessSession({ queue, me, names, onClose, mic, listen, onRequestVoice }: Props) {
+  const { serif: SERIF, accent: ACCENT, accentSoft: ACCENT_SOFT } = useCowitnessTheme()
   // The queue as it was when the session opened. A router.refresh() underneath would drop the
   // snaps just witnessed and shift every index, so the session walks its own copy.
   const [items] = useState(() => queue)
@@ -429,6 +430,7 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // It carries the phone's own controls, so a witness can pause and seek back as on a snap's own
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
 function WitnessVideo({ snap, label }: { snap: SnapView; label: string }) {
+  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
   useEffect(() => {
@@ -443,7 +445,7 @@ function WitnessVideo({ snap, label }: { snap: SnapView; label: string }) {
       <video
         ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
         playsInline controls preload="auto" className="max-h-full max-w-full"
-        style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg() }}
+        style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
       />
       {blocked && (
         <button type="button" onClick={() => { setBlocked(false); void ref.current?.play() }} className="absolute inset-0 flex items-center justify-center text-lg">
