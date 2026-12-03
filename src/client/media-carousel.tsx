@@ -1,7 +1,8 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SnapView } from '../types.js'
 import { useCowitnessTheme } from './theme.js'
+import { noPosterBg } from './video-mark.js'
 
 type Item = { kind: string; displayUrl: string | null; posterUrl?: string | null; videoUrl?: string }
 
@@ -9,16 +10,20 @@ type Item = { kind: string; displayUrl: string | null; posterUrl?: string | null
 // plays it in place, with its own controls from then on.
 function Clip({ item, label }: { item: Item; label: string }) {
   const [playing, setPlaying] = useState(false)
+  const { ink, pluma } = useCowitnessTheme()
+  const ref = useRef<HTMLVideoElement>(null)
+  // Played once, when the tap turns controls on; a later re-render never restarts a paused clip.
+  useEffect(() => { if (playing) void ref.current?.play?.()?.catch?.(() => undefined) }, [playing])
   return (
     <div className="relative">
       <video
-        src={item.videoUrl} poster={item.posterUrl ?? undefined} controls={playing} playsInline preload="none"
+        ref={ref} src={item.videoUrl} poster={item.posterUrl ?? undefined} controls={playing} playsInline preload="none"
         className="max-h-[70dvh] w-full object-contain" aria-label={label}
-        ref={(el) => { if (el && playing) void el.play?.()?.catch?.(() => undefined) }}
+        style={{ backgroundColor: item.posterUrl ? undefined : noPosterBg(ink) }}
       />
       {!playing && (
         <button type="button" aria-label="Play" onClick={() => setPlaying(true)} className="absolute inset-0 flex items-center justify-center">
-          <span className="flex items-center justify-center rounded-full text-2xl" style={{ width: 64, height: 64, backgroundColor: 'rgba(250,247,242,.9)', color: '#22324A', paddingLeft: 4 }}>▶</span>
+          <span className="flex items-center justify-center rounded-full text-2xl" style={{ width: 64, height: 64, backgroundColor: 'rgba(250,247,242,.9)', color: pluma, paddingLeft: 4 }}>▶</span>
         </button>
       )}
     </div>
