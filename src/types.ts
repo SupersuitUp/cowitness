@@ -1,3 +1,4 @@
+import type { CaptionLink } from './caption-links.js'
 // Cowitness's records. Every field is exactly as the app it was built in stores it, so an app moving onto this package reads and writes its existing records unchanged.
 // `M` is the app's member key, stored in `by` and in hearts, and never renamed.
 export type Member = string
@@ -46,6 +47,8 @@ export interface FiledMedia {
 // into by its author, when, and its id there).
 export interface Snap<M extends string = string> {
   id: string; by: M; caption: string
+  // Ranges of the caption that open a page; written by a door that checked them
+  captionLinks?: CaptionLink[]
   kind: SnapKind; takenAt: string; width: number; height: number
   paths: { original: string; display: string; thumb: string }
   video?: VideoInfo
