@@ -121,7 +121,7 @@ describe('the receiving app issues a link key', () => {
     expect(status).toBe(200)
     expect(body.key).toMatch(/^cwl1_[A-Za-z0-9]{20}_[A-Za-z0-9_-]{43}$/)
     const everything = JSON.stringify(family.f.all('links'))
-    expect(everything).not.toContain(body.key.split('_')[2])
+    expect(everything).not.toContain(body.key.split('_').slice(2).join('_'))
     const who = await door('GET', '', body.key)
     expect(who).toEqual({ status: 200, body: { app: 'family', from: 'couple' } })
   })
