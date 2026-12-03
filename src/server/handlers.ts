@@ -4,6 +4,7 @@ import { announcementOf } from '../announce.js'
 import { RuleError, isRuleError } from '../errors.js'
 import { DEFAULT_FEATURES } from '../features.js'
 import { validateCaptionLinks } from '../caption-links.js'
+import { localTakenAt, validateVideoDims } from '../shared-rules.js'
 import { isPluma, livePlumaByKey, parsePlumaItems, validateExtra } from '../pluma-rules.js'
 import { validateCaption, validateCommentId } from '../snap-rules.js'
 import { tagsToAnnounce } from '../tag-rules.js'
@@ -163,7 +164,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             const b = ((await req.json()) ?? {}) as Record<string, unknown>
             const extra = validateExtra(b.extra)
             const caption = validateCaption(b.caption)
-            if (b.captionLinks !== undefined && typeof b.caption === 'string' && b.caption !== caption) throw new RuleError('captionLinks need a trimmed caption', 400)
+            if (Array.isArray(b.captionLinks) && b.captionLinks.length > 0 && typeof b.caption === 'string' && b.caption !== caption) throw new RuleError('captionLinks need a trimmed caption', 400)
             const captionLinks = validateCaptionLinks(caption, b.captionLinks)
             const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
             return { m, b, extra, caption, captionLinks, had }
@@ -182,11 +183,17 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               POST: (req: Request) => handle(async () => {
                 const { m, b, extra, caption, captionLinks, had } = await front(req)
                 const items = parsePlumaItems(b)
-                // A body that sends `items` and a top-level clientTakenAt: the time belongs to the main (first) item.
-                if (b.items !== undefined && typeof b.clientTakenAt === 'string') {
+                // The top-level clientTakenAt (either body shape) belongs to the main (first) item.
+                if (typeof b.clientTakenAt === 'string') {
                   const main = items[0]
-                  if (main.kind === 'photo') main.clientTakenAt ??= b.clientTakenAt
-                  else if (main.meta) main.meta.takenAt ??= b.clientTakenAt
+                  main.clientTakenAt ??= b.clientTakenAt
+                }
+                // Each video's meta is checked as the person's own video door checks it (in the door, after parsePlumaItems).
+                for (const it of items) {
+                  if (it.kind !== 'video' || !it.meta) continue
+                  const dims = validateVideoDims(it.meta)
+                  const takenAt = localTakenAt(it.meta.takenAt ?? it.clientTakenAt)
+                  it.meta = { ...dims, ...(takenAt ? { takenAt } : {}) }
                 }
                 if (had) return Response.json({ id: had.id, same: true })
                 const refused = await host.pluma!.check(m, { what: 'post', caption, captionLinks, extra })

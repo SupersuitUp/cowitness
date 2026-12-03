@@ -127,4 +127,20 @@ describe('the pluma door with items and links', () => {
     expect(await (await h.agent.pluma.check.POST(checkReq({ caption: 'a', extra }))).json()).toEqual({ id: 'ph1', same: true })
     expect((await setup(false).h.agent.pluma.check.POST(checkReq({ caption: 'a', extra }))).status).toBe(404)
   })
+  it('an old video body keeps its clientTakenAt as meta.takenAt', async () => {
+    const { host, h } = setup()
+    await h.agent.pluma.file.POST(post({ kind: 'video', photoId: 'v1', caption: 'c', clientTakenAt: '2026-12-03T10:00:00', meta: { durationSec: 5, width: 640, height: 480 }, extra }))
+    expect((host.media.fileVideo as any).mock.calls[0][2]).toMatchObject({ takenAt: '2026-12-03T10:00:00' })
+  })
+  it('checks each video meta: a Z time and a non-integer width are 400', async () => {
+    const { host, h } = setup()
+    const v = (meta: unknown) => post({ items: [{ kind: 'video', photoId: 'v1', meta }], caption: 'c', extra })
+    expect((await h.agent.pluma.file.POST(v({ durationSec: 5, width: 640, height: 480, takenAt: '2026-12-03T10:00:00.000Z' }))).status).toBe(400)
+    expect((await h.agent.pluma.file.POST(v({ durationSec: 5, width: 640.5, height: 480 }))).status).toBe(400)
+    expect(host.media.fileVideo).not.toHaveBeenCalled()
+  })
+  it('an explicit empty captionLinks does not refuse an untrimmed caption', async () => {
+    const { h } = setup()
+    expect((await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: ' abc ', captionLinks: [], extra }))).status).toBe(201)
+  })
 })
