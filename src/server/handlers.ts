@@ -3,7 +3,8 @@ import { after } from 'next/server'
 import { announcementOf } from '../announce.js'
 import { RuleError, isRuleError } from '../errors.js'
 import { DEFAULT_FEATURES } from '../features.js'
-import { validateCommentId } from '../snap-rules.js'
+import { isPluma, livePlumaByKey, validateExtra } from '../pluma-rules.js'
+import { validateCaption, validateCommentId } from '../snap-rules.js'
 import { tagsToAnnounce } from '../tag-rules.js'
 import type { Snap, SnapPatch } from '../types.js'
 import type { CowitnessHost } from './host.js'
@@ -49,6 +50,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   const tell = (m: M, snap: Snap<M>, patch: SnapPatch, now: string, before?: Snap<M>) => {
     const a = announcementOf(m, snap, patch, now, features.witnessing)
     if (!a) return
+    if (a.kind === 'witnessed' && isPluma(snap)) return
     if (a.kind === 'message') quietly('message', () => host.announce.message(m, snap, a.comment))
     else if (a.kind === 'heart') quietly('heart', () => host.announce.heart(m, snap, a.comment))
     else if (a.kind === 'reaction' && host.announce.reacted && !before?.reactions?.some((r) => r.by === m && r.emoji === a.emoji)) quietly('reaction', () => host.announce.reacted!(m, snap, a.emoji))
@@ -61,6 +63,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   }
   // A snap filed with tags is announced as tagged too, after it is announced as shared.
   const filed = (m: M, snap: Snap<M>) => {
+    if (isPluma(snap)) return
     quietly('shared', () => host.announce.shared(m, snap))
     const ids = snap.tags
     if (ids?.length && host.announce.tagged) quietly('tagged', () => host.announce.tagged!(m, snap, ids))
@@ -147,6 +150,33 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             }
             throw new RuleError('kind must be photo, video or voice', 400)
           }),
+        },
+        // A member's Pluma files a moment (Pluma posts). The app's own key check says which member; the origin is this
+        // door's, never the body's. The app's check runs before the upload is claimed, so a refused post files nothing.
+        pluma: {
+          file: {
+            POST: (req: Request) => handle(async () => {
+              if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
+              const m = await host.pluma.member(req)
+              if (!m) throw new RuleError('agent key required', 401)
+              const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; extra?: unknown }
+              const extra = validateExtra(b.extra)
+              const caption = validateCaption(b.caption)
+              const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
+              if (had) return Response.json({ id: had.id, same: true })
+              const refused = await host.pluma.check(m, { what: 'post', caption, extra })
+              if (refused) return Response.json({ ...(refused.refused ? { refused: refused.refused } : {}), ...(refused.problems ? { problems: refused.problems } : {}) }, { status: refused.status })
+              if (b.kind === 'photo') {
+                const { photoId, clientTakenAt } = parseSnapPhotoBody({ photoId: b.photoId, caption, clientTakenAt: b.clientTakenAt })
+                return Response.json({ id: (await store.filePlumaPhoto(m, photoId, { caption, clientTakenAt, extra })).id }, { status: 201 })
+              }
+              if (b.kind === 'video') {
+                const { photoId, meta } = parseSnapVideoBody({ photoId: b.photoId, caption, takenAt: b.clientTakenAt, ...(b.meta ?? {}) })
+                return Response.json({ id: (await store.filePlumaVideo(m, photoId, { caption, meta, extra })).id }, { status: 201 })
+              }
+              throw new RuleError('kind must be photo or video', 400)
+            }),
+          },
         },
         snap: {
           GET: (req: Request, { params }: IdParams) => handle(async () => {

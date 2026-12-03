@@ -17,7 +17,7 @@ import {
   VOICE_UPLOADER_KEY, assertMayRetranscribeVoice, failVoiceTranscript, isVoiceRun, markVoiceTranscribing, newVoiceSnap, setVoiceTranscript,
   validateClientId, voiceSnapPath, voiceSnapPaths,
 } from '../voice-rules.js'
-import type { CowitnessSummary, MediaSnap, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
+import type { CowitnessSummary, MediaSnap, PlumaExtra, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
 import type { CowitnessHost } from './host.js'
 import { viewerCopy } from '../receipts.js'
 import { noticeImagePath } from '../notices.js'
@@ -61,6 +61,7 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (f.links.apps.some((a) => a.shareFrom) && (!isFn(l.photoTicket) || !isFn(l.videoTicket))) missing.push('links.photoTicket() and links.videoTicket() (to receive from a linked app)')
     }
   }
+  if (f.plumaPosts && (!isFn(host.pluma?.member) || !isFn(host.pluma?.check))) missing.push('pluma.member() and pluma.check() (for pluma posts)')
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }
@@ -144,6 +145,20 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const extra = await filingExtras(m, input)
     const ref = snaps().doc(photoId)
     const data = await host.media.fileVideo(m, photoId, input.meta, { ref, record: (media) => newSnap(m, media, caption, nowIso(), extra) as Omit<Snap<M>, 'id'> })
+    return { id: photoId, ...data }
+  }
+
+  // A pluma moment: the app's own pipeline, exactly as a person's share, with the origin set here. No "just us", no tags.
+  async function filePlumaPhoto(m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; extra: PlumaExtra }): Promise<Snap<M>> {
+    const caption = validateCaption(input.caption)
+    const ref = snaps().doc(photoId)
+    const data = await host.media.filePhoto(m, photoId, input.clientTakenAt, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { origin: 'pluma', plumaExtra: input.extra }) as Omit<Snap<M>, 'id'> })
+    return { id: photoId, ...data }
+  }
+  async function filePlumaVideo(m: M, photoId: string, input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; extra: PlumaExtra }): Promise<Snap<M>> {
+    const caption = validateCaption(input.caption)
+    const ref = snaps().doc(photoId)
+    const data = await host.media.fileVideo(m, photoId, input.meta, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { origin: 'pluma', plumaExtra: input.extra }) as Omit<Snap<M>, 'id'> })
     return { id: photoId, ...data }
   }
 
@@ -568,7 +583,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   return {
     features, whoAmI, tagChoices,
-    finalizeSnapPhoto, finalizeSnapVideo, readSnaps, listSnaps, listCowitness, listWitnessed, getSnapView, patchSnap,
+    finalizeSnapPhoto, finalizeSnapVideo, filePlumaPhoto, filePlumaVideo, readSnaps, listSnaps, listCowitness, listWitnessed, getSnapView, patchSnap,
     listQueue, cowitnessSummary, reactionUploadUrl, attachReaction, reactionAudioUrl, transcribeReaction, retranscribeReaction,
     sendDuePrompts, promptSettings, savePromptSettings,
     noticeSettings: notices.of, saveNoticeSettings: notices.save, noticeKinds: notices.kinds, hears: notices.hears, noticeImage,
