@@ -26,6 +26,8 @@ export interface CowitnessFeatures {
   links: Links | false
   /** The snap page tells the person who shared it who witnessed it and when, and shows everyone every reaction with who gave it, spoken ones included. */
   receipts: boolean
+  /** A member's Pluma can file moments through the app's pluma door (host.pluma). Off: the door answers 404. */
+  plumaPosts: boolean
 }
 
 /**
@@ -39,7 +41,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false,
+  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -72,6 +74,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   }
   if (out.links !== false) checkLinks(out.links)
   if (typeof out.receipts !== 'boolean') throw new Error('cowitness: receipts must be true or false')
+  if (typeof out.plumaPosts !== 'boolean') throw new Error('cowitness: plumaPosts must be true or false')
   return out
 }
 

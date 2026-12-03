@@ -250,6 +250,7 @@ export function createCowitnessLinks<M extends string>(
     if (!doc.exists) throw new RuleError('not found', 404)
     const snap = { id: doc.id, ...(doc.data() as Omit<Snap<M>, 'id'>) } as Snap<M>
     if (snap.by !== m) throw new RuleError('only your own moments can be shared', 403)
+    if (snap.origin === 'pluma') throw new RuleError('a Pluma post stays here', 403)
     if (snap.justUs) throw new RuleError('a "just us" moment stays here', 403)
     if (snap.hiddenAt) throw new RuleError('bring it back before sharing it', 403)
     if (snap.sharedTo?.[app.id]) throw new RuleError(`already in ${app.name}`, 409)

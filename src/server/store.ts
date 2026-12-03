@@ -22,6 +22,7 @@ import type { CowitnessHost } from './host.js'
 import { viewerCopy } from '../receipts.js'
 import { noticeImagePath } from '../notices.js'
 import { createNoticeSettings } from './notices.js'
+import { personMoments, visibleMoments } from '../pluma-rules.js'
 
 // Cowitness at the edge: read, call one rule, write. Every decision is in ../snap-rules.ts.
 // Moved from the app it was built in; what was that app's own (the database, the bucket, the
@@ -107,6 +108,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   const tagSet = async (): Promise<ReadonlySet<string> | undefined> =>
     (features.tags ? new Set((await host.tags!.list()).map((t) => t.id)) : undefined)
   const maxTags = host.tags?.max ?? TAGS_MAX_DEFAULT
+  // Who sees pluma moments: the app's viewers when it names them, else everyone who sees the app. Read once per call.
+  const plumaViewers = async (): Promise<ReadonlySet<string> | undefined> =>
+    (features.plumaPosts && host.pluma?.viewers ? new Set(await host.pluma.viewers()) : undefined)
+  const seen = async (m: M): Promise<Snap<M>[]> => visibleMoments(await readSnaps(), m, await plumaViewers())
   // What a filing carries beyond its media, checked before the app's pipeline is touched.
   async function filingExtras(m: M, input: { justUs?: unknown; tags?: unknown }): Promise<{ justUs?: true; tags?: string[] }> {
     const ctx = await circle()
@@ -149,26 +154,26 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   async function listSnaps(m: M): Promise<SnapView<M>[]> {
     const ctx = await circle()
-    return Promise.all(archiveOf(await readSnaps(), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
+    return Promise.all(archiveOf(await seen(m), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
   }
 
   // Everything the Cowitness home draws, from ONE read of the list.
   async function listCowitness(m: M): Promise<{ rows: SnapRow[]; streak: SnapRow[]; witnessed: number; queue: SnapView<M>[] }> {
     const ctx = await circle()
-    const all = await readSnaps()
+    const all = await seen(m)
     const now = new Date()
     const home = homeOf(all, m, now, ctx)
     const shelf = shelfOf(all, m, now, ctx)
     const [rows, queue] = await Promise.all([Promise.all(home.map(tileRow)), Promise.all(queueOf(all, m, ctx).map((s) => withUrls(viewerCopy(s, m))))])
     // A person who only witnesses has no streak, and an app with the streak off has none for anyone, so no rows for one are sent at all.
     const noStreak = features.streak === false || (ctx?.witnessing === 'audience' && !ctx.sharers.has(m))
-    const streak = noStreak ? [] : archiveOf(all, m, ctx).map((s) => snapRow(s))
+    const streak = noStreak ? [] : archiveOf(personMoments(all), m, ctx).map((s) => snapRow(s))
     return { rows, queue, streak, witnessed: shelf.length }
   }
 
   async function listWitnessed(m: M): Promise<SnapRow[]> {
     const ctx = await circle()
-    const all = await readSnaps()
+    const all = await seen(m)
     // The shelf is whatever the home is not: witnessed snaps, or with the home as the last day, older ones.
     return Promise.all(shelfOf(all, m, new Date(), ctx).map(tileRow))
   }
@@ -178,6 +183,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const doc = await snaps().doc(id).get()
     if (!doc.exists) return null
     const s = snapFrom(doc)
+    if (visibleMoments([s], m, await plumaViewers()).length === 0) return null
     return canSeeSnap(s, m, ctx) ? withUrls(viewerCopy(s, m)) : null
   }
 
@@ -201,7 +207,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   async function patchSnap(m: M, id: string, patch: SnapPatch, opts: { now?: string; before?: (s: Snap<M>) => void } = {}): Promise<Snap<M>> {
     const ctx = await circle()
     const tags = patch.kind === 'tag' ? await tagSet() : undefined
+    const viewers = await plumaViewers()
     return rewrite(id, (s) => {
+      if (visibleMoments([s], m, viewers).length === 0) throw new RuleError('snap not found', 404)
       // A hidden snap the caller cannot see answers exactly like one that does not exist.
       if (!canSeeSnap(s, m, ctx)) throw new RuleError('snap not found', 404)
       opts.before?.(s)
@@ -211,12 +219,12 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   async function listQueue(m: M): Promise<SnapView<M>[]> {
     const ctx = await circle()
-    return Promise.all(queueOf(await readSnaps(), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
+    return Promise.all(queueOf(await seen(m), m, ctx).map((s) => withUrls(viewerCopy(s, m))))
   }
 
   async function cowitnessSummary(m: M, lastSeenAt: string): Promise<CowitnessSummary> {
     const ctx = await circle()
-    const all = await readSnaps()
+    const all = await seen(m)
     const cover = coverOf(all, m, ctx)
     const coverUrl = cover ? await host.media.signedUrl(cover.paths.thumb) : null
     return cowitnessTile(all, m, lastSeenAt, coverUrl, ctx)
@@ -227,6 +235,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const doc = await snaps().doc(id).get()
     if (!doc.exists) throw new RuleError('snap not found', 404)
     const s = snapFrom(doc)
+    if (visibleMoments([s], m, await plumaViewers()).length === 0) throw new RuleError('snap not found', 404)
     if (!canSeeSnap(s, m, ctx)) throw new RuleError('snap not found', 404)
     return s
   }

@@ -11,6 +11,7 @@ export interface SnapRow {
   justUs?: true; tags?: string[]
   // A voice snap's words; empty while they are still to come.
   words?: string
+  origin?: 'pluma'
 }
 
 // `thumbUrl` is passed in rather than read off a SnapView, so a caller signs only the one image
@@ -22,6 +23,7 @@ export function snapRow(s: Snap, thumbUrl: string | null = null): SnapRow {
     durationSec: s.kind === 'video' && s.video ? s.video.durationSec : s.kind === 'voice' && s.voice ? s.voice.durationSec : null,
     createdAt: s.createdAt, witnessedAt: s.witnessedAt, hidden: s.hiddenAt !== null,
     ...(s.justUs ? { justUs: true as const } : {}), ...(s.tags?.length ? { tags: s.tags } : {}),
+    ...(s.origin === 'pluma' ? { origin: 'pluma' as const } : {}),
     ...(s.kind === 'voice' ? { words: s.voice?.text ?? '' } : {}),
   }
 }

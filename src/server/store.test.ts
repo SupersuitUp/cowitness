@@ -74,6 +74,19 @@ describe('reading with the streak switched off', () => {
   })
 })
 
+describe('pluma moments in a store', () => {
+  it('stay out of the streak rows, the queue and the waiting count, and appear on the home', async () => {
+    const { f, store } = setup({ features: { plumaPosts: true } })
+    f.seed('snaps', { pm: stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' }) })
+    const home = await store.listCowitness('ana')
+    expect(home.rows.map((r) => r.id)).toContain('pm')
+    expect(home.rows.find((r) => r.id === 'pm')?.origin).toBe('pluma')
+    expect(home.streak.map((r) => r.id)).not.toContain('pm')
+    expect(home.queue.map((s) => s.id)).not.toContain('pm')
+    expect((await store.cowitnessSummary('ana', '2026-09-01T00:00:00.000Z')).waiting).toBe(1)
+  })
+})
+
 describe('reading with the home as the last day', () => {
   afterEach(() => { vi.useRealTimers() })
   it('the home shows the last 24 hours whoever witnessed them, and the shelf holds everything older, deleted never', async () => {

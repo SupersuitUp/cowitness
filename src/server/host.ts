@@ -89,6 +89,8 @@ export interface CowitnessHost<M extends string> {
     /** Optional: a snap's tags were set. `ids` is the full list now on the snap. */
     tagged?(m: M, s: Snap<M>, ids: string[]): void
   }
+  /** Optional: the app's pluma door. Task 2 completes it; the store reads only `viewers`. */
+  pluma?: { viewers?(): Promise<readonly string[]> }
   /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly
    * one member, through this app's own upload pipeline. Without it the agent routes answer 401.
