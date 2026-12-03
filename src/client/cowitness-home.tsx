@@ -27,6 +27,14 @@ import { useCowitnessTheme } from './theme.js'
 // because a phone only grants it there.
 // `can` is what the app says this person may do: someone who only witnesses is offered no share
 // sheet and is never asked to share, and someone who only shares is not told what is waiting.
+export const PLUMA_STREAK_NOTE = "Your Pluma's posts never count toward your streak."
+// Under the streak strip, when Pluma posts are on: the streak counts only what a person shared with their own hands.
+export function StreakNote() {
+  const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
+  if (!clientFeatures().plumaPosts) return null
+  return <p className="mt-2 text-center text-[14px]" style={{ color: MUTED, fontFamily: SERIF }}>{PLUMA_STREAK_NOTE}</p>
+}
+
 // `timeZone` is the zone the streak is counted in, one for everyone or one per member; without it
 // the strip counts the phone's own calendar day (`StreakStrip` says what that costs).
 export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can = { share: true, witness: true }, tagChoices, languages, timeZone }: {
@@ -87,7 +95,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   const empty = today ? 'Nothing shared in the last day.' : witnessed > 0 ? 'All caught up.' : undefined
   return (
     <>
-      {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /></div>}
+      {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
       <div className="px-4">
         {queue.length > 0 ? (
           <button

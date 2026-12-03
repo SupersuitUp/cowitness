@@ -5,9 +5,13 @@ describe('resolveFeatures', () => {
   it('turns nothing on by default: each other, the double camera, the per-person streak', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-      streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false,
+      streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
+  })
+  it('refuses a plumaPosts that is not true or false', () => {
+    expect(resolveFeatures({ plumaPosts: true }).plumaPosts).toBe(true)
+    expect(() => resolveFeatures({ plumaPosts: 'yes' as unknown as boolean })).toThrow(/plumaPosts/)
   })
   it('links are off by default, and on names this app and each linked app with the way moments go', () => {
     const links = {

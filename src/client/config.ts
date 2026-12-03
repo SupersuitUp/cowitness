@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Comment, MemberNames, EmojiReaction } from '../types.js'
+import type { Comment, MemberNames, EmojiReaction, PlumaExtra } from '../types.js'
 import { resolveFeatures, type CowitnessFeatures } from '../features.js'
 
 // What a snap's conversation slot is given. The app draws the conversation itself, so a snap's
@@ -20,6 +20,9 @@ export interface ThreadSlotProps {
   onRetranscribe(commentId: string): void
 }
 
+/** What a Pluma post's slot is given: the app draws its kind, proofs and picture source from `extra`. */
+export interface PlumaSlotProps { snapId: string; by: string; me: string; names: MemberNames; extra: PlumaExtra; at: string }
+
 export interface CowitnessClientConfig {
   /** Where the app mounted the snap handlers; a snap is <apiBase>/<id>. */
   apiBase: string
@@ -32,6 +35,8 @@ export interface CowitnessClientConfig {
   vaultName: string
   /** Draws the conversation under a snap. */
   renderThread(props: ThreadSlotProps): ReactNode
+  /** Draws what a Pluma post carries beyond a moment (Pluma posts). Absent: a Pluma post shows as its picture and caption. */
+  renderPluma?(props: PlumaSlotProps): ReactNode
   /** Which options are on, the same value the app gives its host. Absent: none. */
   features?: Partial<CowitnessFeatures>
 }

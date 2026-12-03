@@ -58,6 +58,12 @@ export interface Snap<M extends string = string> {
   comments?: Comment<M>[]
   reactions?: EmojiReaction<M>[]
   sharedTo?: Record<string, { at: string; id: string }>
+  /** Written only by the pluma door: a member's Pluma filed it. Absent: a person shared it. Never read from a request. */
+  origin?: 'pluma'
+  /** A pluma moment's own data (its kind, key, proofs, picture source). The package stores it and reads only `key`. */
+  extra?: PlumaExtra
+  /** A pluma moment replaced by a newer one under the same key. Nobody sees it; nothing is deleted. */
+  supersededBy?: string
   createdAt: string
 }
 // A snap the app's media pipeline made, which is the only kind its media.urls is ever handed.
@@ -84,3 +90,6 @@ export interface CowitnessSummary { count: number; coverUrl: string | null; hasN
 export interface PromptSettings { times: string[]; snoozedUntil: string | null }
 export interface PromptPerson<M extends string = string> extends PromptSettings { key: M }
 export interface TagChoice { id: string; label: string }
+
+export type PlumaOf<M extends string> = `${M}:pluma`
+export type PlumaExtra = Record<string, unknown> & { key: string }

@@ -3,5 +3,5 @@ export { askPeopleOnce, createCowitnessStore, type CowitnessStore } from './stor
 export { createCowitnessHandlers, type CowitnessHandlers } from './handlers.js'
 export { parseSnapPhotoBody, parseSnapVideoBody, parseSnapPatch } from './parse.js'
 export { handle } from './http.js'
-export type { Bucket, CowitnessHost, Destination } from './host.js'
+export type { Bucket, CowitnessHost, Destination, PlumaCheckInput, PlumaRefusal } from './host.js'
 export { createNoticeSettings, type NoticeSettings } from './notices.js'

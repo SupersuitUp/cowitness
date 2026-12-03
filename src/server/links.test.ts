@@ -343,3 +343,14 @@ describe('"Also share to" on the share sheet', () => {
     expect(sent).toEqual([])
   })
 })
+
+describe('sharing a Pluma post', () => {
+  it('is refused with 403 before any link is looked at, and nothing leaves', async () => {
+    const net = vi.fn()
+    const app = makeApp({ self: 'couple', links: [familyApp], people: ['ana'], net: () => net as unknown as typeof fetch })
+    app.f.seed('snaps', { pm: { by: 'ana', caption: '', kind: 'photo', takenAt: 't', width: 3, height: 4, paths: { original: 'o', display: 'd', thumb: 't' }, witnessedAt: null, hiddenAt: null, createdAt: '2026-12-03T08:00:00.000Z', origin: 'pluma', extra: { key: 'k1' } } })
+    const res = await app.share('pm', 'family')
+    expect(res.status).toBe(403)
+    expect(net).not.toHaveBeenCalled()
+  })
+})

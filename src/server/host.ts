@@ -2,11 +2,15 @@ import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
 import type { getStorage } from 'firebase-admin/storage'
 import type { CowitnessFeatures, Person } from '../features.js'
 import type { NoticePrefs } from '../notices.js'
-import type { Comment, FiledMedia, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
+import type { Comment, FiledMedia, PlumaExtra, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
 
 // The bucket type comes from firebase-admin's own surface: @google-cloud/storage is its transitive
 // dependency, and pnpm does not hoist it, so importing it directly would not resolve in every app.
 export type Bucket = ReturnType<ReturnType<typeof getStorage>['bucket']>
+
+export type PlumaCheckInput = { what: 'post'; caption: string; extra: PlumaExtra } | { what: 'reply'; text: string }
+/** What an app's check answers when it refuses: the status the door answers, and a word or the problems. */
+export interface PlumaRefusal { status: 409 | 422 | 503; refused?: string; problems?: string[] }
 
 // Where the app's upload pipeline files a snap: the record's reference, and how to build the
 // record from what the pipeline produced.
@@ -88,6 +92,20 @@ export interface CowitnessHost<M extends string> {
     spoken?(m: M, s: Snap<M>, c: Comment<M>): void
     /** Optional: a snap's tags were set. `ids` is the full list now on the snap. */
     tagged?(m: M, s: Snap<M>, ids: string[]): void
+  }
+  /**
+   * Required when the `plumaPosts` option is on. A member's Pluma files moments as that member through the pluma door,
+   * with `origin: 'pluma'` set here, never by the request. `member` is the app's own key check for that door. `check`
+   * runs before any media is filed and before any reply is saved; a refusal is answered as it is. `viewers` names who
+   * sees pluma moments (absent: everyone who sees the app). `settings` and `saveSettings` are the app's own switches,
+   * opaque here, read and written through the door so the Pluma never needs a second one.
+   */
+  pluma?: {
+    member(req: Request): Promise<M | null>
+    check(m: M, input: PlumaCheckInput): Promise<PlumaRefusal | null>
+    viewers?(): Promise<readonly M[]>
+    settings?(m: M): Promise<unknown>
+    saveSettings?(m: M, body: unknown): Promise<unknown>
   }
   /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly
