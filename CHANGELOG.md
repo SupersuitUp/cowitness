@@ -2,6 +2,19 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.4.1 (2026-12-03)
+
+- A new `plumaPosts` option, off by default. With it on, a member's Pluma files a moment through the pluma door
+  (`handlers.agent.pluma.file`), mounted under the agent route, with the app's own key check (`host.pluma.member`).
+  The server sets `origin: 'pluma'`; a request never can. `extra` holds the app's own data, stored as sent, with a
+  `key` the door uses to answer a repeat as `{ same: true }`.
+- `host.pluma.check` runs before any media is filed, and its refusal is the door's answer.
+- A pluma moment never counts toward a streak, never waits in the witness queue or its count, announces nothing when
+  filed or opened, and is never shared to a linked app (403).
+- `host.pluma.viewers` names who sees pluma moments; absent, everyone who sees the app does.
+- On screen: a navy ring and feather on a pluma tile, "<member>'s pluma" under it, a note under the streak strip, and
+  a `renderPluma` slot on the moment's page. New theme tokens `pluma` and `onPluma`.
+
 ## 0.4.0 (2026-12-03)
 
 - The look now travels by React context. `CowitnessProvider` hands its `theme`

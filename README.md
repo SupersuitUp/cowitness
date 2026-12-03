@@ -226,6 +226,23 @@ minutes is enough: a slot stays due for an hour, and each one is claimed in `pro
 before it is sent, so overlapping or repeated runs never send it twice. The app decides in
 `prompts.nudge(m, slotKey)` what a reminder becomes, usually a push.
 
+## Pluma posts
+
+`plumaPosts: true` (in `host.features`, off by default) lets a member's Pluma file a moment of its own
+into the feature. The moment is filed through the pluma door, `handlers.agent.pluma.file`, mounted under
+the agent route. The app's own key check decides who may file (`host.pluma.member`), and
+`host.pluma.check` runs before any media is filed; its refusal is the door's answer. The server sets
+`origin: 'pluma'` itself, so a request never can. `extra` holds the app's own data, stored as sent, and
+a `key` makes a repeat answer `{ same: true }` rather than filing twice.
+
+A pluma moment never counts toward a streak, never waits in the witness queue or its count, announces
+nothing when filed or opened, and is never shared to a linked app (403). `host.pluma.viewers` names who
+sees pluma moments; left out, everyone who sees the app does.
+
+On screen, a pluma tile has a navy ring and a feather, with "<member>'s pluma" under it, and the streak
+strip has a note beside it. The moment's page has a `renderPluma` slot. The
+theme has two new tokens, `pluma` and `onPluma`.
+
 ## Mounting the handlers
 
 | `createCowitnessHandlers(host)` | Route file (segment config stays in the file) |
