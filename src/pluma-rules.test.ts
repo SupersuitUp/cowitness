@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answered, isPluma, livePlumaByKey, personMoments, plumaOf, sameFiling, validateExtra, visibleMoments } from './pluma-rules.js'
-import { queueOf } from './snap-rules.js'
+import { newSnap, queueOf } from './snap-rules.js'
 import type { Snap } from './types.js'
 
 const snap = (id: string, by: string, o: Partial<Snap> = {}): Snap => ({
@@ -43,5 +43,15 @@ describe('pluma moments', () => {
     expect(sameFiling(p1, 'new words', { key: 'k1', kind: 'shipped' })).toBe(false)
     expect(answered(p1)).toBe(false)
     expect(answered({ ...p1, reactions: [{ by: 'ben', emoji: '🔥', at: 'x' }] })).toBe(true)
+  })
+  it('files origin and extra through newSnap, and only when asked', () => {
+    const media = { kind: 'photo' as const, takenAt: 't', width: 1, height: 1, paths: { original: 'o', display: 'd', thumb: 't' } }
+    expect(newSnap('ana', media, 'c', 'now', { origin: 'pluma', plumaExtra: { key: 'k1' } })).toMatchObject({ origin: 'pluma', extra: { key: 'k1' } })
+    expect(newSnap('ana', media, 'c', 'now')).not.toHaveProperty('origin')
+  })
+  it('turns data that cannot be stored into a 400, not a crash', () => {
+    const loop: Record<string, unknown> = { key: 'k' }
+    loop.self = loop
+    expect(() => validateExtra(loop)).toThrow(/stored/)
   })
 })

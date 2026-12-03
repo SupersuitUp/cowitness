@@ -13,7 +13,7 @@ export const PHOTO: FiledMedia = {
 
 // A whole host, every part a stand-in: the app's pipeline files media into the record the store
 // hands it, signing is visible in the URL, and the transcriber says 'hello there'.
-export function fakeHost(opts: { collection?: string; prefix?: string; transcription?: CowitnessHost<M>['transcription'] | null; isRefusal?: CowitnessHost<M>['isRefusal']; features?: CowitnessHost<M>['features'] } = {}) {
+export function fakeHost(opts: { collection?: string; prefix?: string; transcription?: CowitnessHost<M>['transcription'] | null; isRefusal?: CowitnessHost<M>['isRefusal']; features?: CowitnessHost<M>['features']; pluma?: CowitnessHost<M>['pluma'] } = {}) {
   const f = fakeFirestore()
   const b = fakeBucket()
   const host: CowitnessHost<M> = {
@@ -22,6 +22,7 @@ export function fakeHost(opts: { collection?: string; prefix?: string; transcrip
     collection: opts.collection ?? 'snaps',
     ...(opts.isRefusal ? { isRefusal: opts.isRefusal } : {}),
     ...(opts.features ? { features: opts.features } : {}),
+    ...(opts.pluma ? { pluma: opts.pluma } : {}),
     storage: { bucket: () => b.bucket, prefix: opts.prefix ?? 'p/' },
     media: {
       urls: vi.fn(async (s) => ({ thumbUrl: s.paths.thumb ? `signed:${s.paths.thumb}` : null, displayUrl: s.paths.display ? `signed:${s.paths.display}` : null })),

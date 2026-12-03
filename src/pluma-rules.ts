@@ -14,7 +14,9 @@ export function validateExtra(v: unknown): PlumaExtra {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new RuleError('extra must be an object', 400)
   const key = (v as { key?: unknown }).key
   if (typeof key !== 'string' || !PLUMA_KEY.test(key)) throw new RuleError('extra.key is letters, numbers, dashes and underscores, at most 64', 400)
-  if (Buffer.byteLength(JSON.stringify(v)) > PLUMA_EXTRA_MAX_BYTES) throw new RuleError(`extra must be at most ${PLUMA_EXTRA_MAX_BYTES} bytes`, 400)
+  let json: string
+  try { json = JSON.stringify(v) } catch { throw new RuleError('extra must be plain data that can be stored', 400) }
+  if (new TextEncoder().encode(json).length > PLUMA_EXTRA_MAX_BYTES) throw new RuleError(`extra must be at most ${PLUMA_EXTRA_MAX_BYTES} bytes`, 400)
   return v as PlumaExtra
 }
 

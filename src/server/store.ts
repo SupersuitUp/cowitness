@@ -108,9 +108,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   const tagSet = async (): Promise<ReadonlySet<string> | undefined> =>
     (features.tags ? new Set((await host.tags!.list()).map((t) => t.id)) : undefined)
   const maxTags = host.tags?.max ?? TAGS_MAX_DEFAULT
-  // Who sees pluma moments: the app's viewers when it names them, else everyone who sees the app. Read once per call.
+  // Who sees pluma moments: the app's viewers whenever it names them (whether or not the feature is on, so a switched-off
+  // app never widens who can see a stored one), else everyone who sees the app. Read once per call.
   const plumaViewers = async (): Promise<ReadonlySet<string> | undefined> =>
-    (features.plumaPosts && host.pluma?.viewers ? new Set(await host.pluma.viewers()) : undefined)
+    (host.pluma?.viewers ? new Set(await host.pluma.viewers()) : undefined)
   const seen = async (m: M): Promise<Snap<M>[]> => visibleMoments(await readSnaps(), m, await plumaViewers())
   // What a filing carries beyond its media, checked before the app's pipeline is touched.
   async function filingExtras(m: M, input: { justUs?: unknown; tags?: unknown }): Promise<{ justUs?: true; tags?: string[] }> {

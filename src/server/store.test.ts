@@ -87,6 +87,28 @@ describe('pluma moments in a store', () => {
   })
 })
 
+describe('who sees a pluma moment', () => {
+  const pm = stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' })
+  const seeded = (features?: Parameters<typeof fakeHost>[0]['features']) => {
+    const { f, store } = setup({ features, pluma: { viewers: async () => ['ben'] } })
+    f.seed('snaps', { pm })
+    return store
+  }
+  it('answers a non-viewer 404 on the snap page, the reaction ticket and a patch, exactly as for a missing snap', async () => {
+    const store = seeded({ plumaPosts: true })
+    expect(await store.getSnapView('ana', 'pm')).toBeNull()
+    expect(await store.getSnapView('ana', 'nope')).toBeNull()
+    await expect(store.reactionUploadUrl('ana', 'pm', { contentType: 'audio/mp4', size: 99, durationSec: 4, commentId: 'r-abcdefgh' })).rejects.toMatchObject({ status: 404, message: 'snap not found' })
+    await expect(store.patchSnap('ana', 'pm', { kind: 'comment', text: 'hi' })).rejects.toMatchObject({ status: 404, message: 'snap not found' })
+    expect(await store.getSnapView('ben', 'pm')).not.toBeNull()
+  })
+  it('keeps it from a non-viewer even when the feature is off', async () => {
+    const store = seeded()
+    expect(await store.getSnapView('ana', 'pm')).toBeNull()
+    expect((await store.listCowitness('ana')).rows.map((r) => r.id)).not.toContain('pm')
+  })
+})
+
 describe('reading with the home as the last day', () => {
   afterEach(() => { vi.useRealTimers() })
   it('the home shows the last 24 hours whoever witnessed them, and the shelf holds everything older, deleted never', async () => {
