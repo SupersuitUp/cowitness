@@ -16,11 +16,14 @@ export interface ThemeTokens {
   accentSoft: string
   /** The colour of the hint text inside an empty field. */
   placeholder: string
+  /** The ring and badge of a Pluma post (Pluma posts), and the text on the badge. */
+  pluma: string; onPluma: string
 }
 
 export const DEFAULT_THEME: ThemeTokens = {
   serif: 'Georgia, serif', bg: '#ffffff', ink: '#1a1a1a', muted: '#767676', hairline: '#ececec', onInk: '#ffffff',
   accent: '#d94c63', accentTint: '#fbe9ec', danger: '#a33a3a', accentSoft: '#f3a3a3', placeholder: '#b5aba2',
+  pluma: '#22324A', onPluma: '#F3EDE3',
 }
 
 /** The full look a provider hands down: its tokens over the defaults, never over another request's. */

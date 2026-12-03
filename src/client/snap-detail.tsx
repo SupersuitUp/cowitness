@@ -66,7 +66,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   // keeps a re-render (or React's double effect in development) from sending it twice.
   const witnessedOnOpen = useRef(false)
   useEffect(() => {
-    if (witnessedOnOpen.current || !witnessesOnOpen(snap, me)) return
+    if (witnessedOnOpen.current || snap.origin === 'pluma' || !witnessesOnOpen(snap, me)) return
     witnessedOnOpen.current = true
     void fetch(`${clientConfig().apiBase}/${snap.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(witnessPatch('')),
@@ -191,6 +191,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
           : <img src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-[70dvh] w-full object-contain" />}
       </div>
+      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt })}
       {snap.caption && <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }}>{snap.caption}</p>}
       {snap.justUs && <p className="mt-2 text-xs" style={{ color: MUTED }}>Just us</p>}
       {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
