@@ -322,3 +322,27 @@ describe('a host must supply what its options need', () => {
     expect(createCowitnessStore(fakeHost().host).features.witnessing).toBe('each-other')
   })
 })
+
+describe('filePlumaPost', () => {
+  const vid = { durationSec: 4, width: 390, height: 844 }
+  it('files the extras first, then the main picture with more and its links, in one record', async () => {
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
+    const store = createCowitnessStore(host)
+    const links = [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }]
+    const s = await store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }, { kind: 'video', photoId: 'p3', meta: vid }],
+      { caption: 'the gate is live', captionLinks: links, extra: { key: 'k1' } })
+    expect(host.media.fileMore).toHaveBeenCalledWith('ana', [{ kind: 'photo', photoId: 'p2' }, { kind: 'video', photoId: 'p3', meta: vid }])
+    expect(f.raw('snaps', 'p1')).toMatchObject({ origin: 'pluma', captionLinks: links, more: [{ kind: 'photo' }, { kind: 'video' }] })
+    expect(s.id).toBe('p1')
+    expect((await store.getSnapView('ana', 'p1'))?.more).toHaveLength(2)
+  })
+  it('files no record when an extra fails, and refuses several items when the app has no fileMore', async () => {
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
+    ;(host.media.fileMore as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new RuleError('upload not found or expired', 400))
+    const store = createCowitnessStore(host)
+    await expect(store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })).rejects.toThrow(/expired/)
+    expect(f.raw('snaps', 'p1')).toBeUndefined()
+    delete (host.media as { fileMore?: unknown }).fileMore
+    await expect(store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })).rejects.toThrow(/one picture a post/)
+  })
+})

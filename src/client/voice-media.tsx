@@ -35,7 +35,7 @@ export function VoiceMedia({ snap, me = '', tone = 'light' }: { snap: SnapView; 
     if (res?.ok) setVoice(((await res.json()) as SnapView).voice)
     else setVoice((v) => (v ? { ...v, status: 'failed', reason: 'the request did not reach the server' } : v))
   }
-  const offer = mayRetranscribeVoice({ ...snap, voice }, me, new Date().toISOString())
+  const offer = mayRetranscribeVoice({ ...snap, more: undefined, voice }, me, new Date().toISOString())
   const again = (label: string) => offer ? <>{' '}<button type="button" onClick={retry} className="underline underline-offset-2">{label}</button></> : null
   return (
     <figure className="px-4 py-6">
