@@ -263,6 +263,18 @@ describe('a pluma key at the agent ticket door', () => {
     expect(f.raw('snaps', photoId)).toMatchObject({ by: 'ana', origin: 'pluma' })
     expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'video', contentType: 'video/mp4', size: 9 }, key))).status).toBe(200)
   })
+  it('a paired Mac whose member has switched posting off gets no photo or video ticket (409 not-on)', async () => {
+    const { host, h: base, key } = await paired()
+    const h = withAgent(host)
+    expect((await base.pluma.settings.POST(json('pluma/settings', { posting: false }))).status).toBe(200)
+    for (const b of [{ kind: 'photo' }, { kind: 'video', contentType: 'video/mp4', size: 9 }]) {
+      const r = await h.agent.ticket.POST(json('agent/ticket', b, key))
+      expect(r.status).toBe(409)
+      expect(await r.json()).toEqual({ refused: 'not-on' })
+    }
+    expect(host.agent!.photoTicket).not.toHaveBeenCalled()
+    expect(host.agent!.videoTicket).not.toHaveBeenCalled()
+  })
   it('the same key is 401 for a voice ticket, at the agent file door and at the agent snap door', async () => {
     const { host, key } = await paired()
     const h = withAgent(host)
@@ -314,10 +326,10 @@ describe('the pair read', () => {
   const read = (h: ReturnType<typeof setup>['h'], code: string) => h.pluma.pair.GET(bare(`pluma/pair?code=${encodeURIComponent(code)}`))
   it('names the Mac of a live code to an allowed signed-in member, before the yes', async () => {
     const { h } = setup()
-    const s = await started(h, 'Gary MacBook')
+    const s = await started(h, 'Studio MacBook')
     const r = await read(h, s.userCode)
     expect(r.status).toBe(200)
-    expect(await r.json()).toEqual({ mac: 'Gary MacBook' })
+    expect(await r.json()).toEqual({ mac: 'Studio MacBook' })
   })
   it('is 404 for an unknown, approved or expired code, and for a member outside members; 403 with no session', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

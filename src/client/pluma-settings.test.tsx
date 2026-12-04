@@ -66,14 +66,14 @@ describe('PlumaSettings', () => {
   })
 
   it('with a pairing code the sheet opens on load with the code and the Mac, and the yes sends the pair', async () => {
-    const mac = { id: 'k1', mac: 'Gary MacBook', createdAt: '2026-12-03T10:00:00.000Z' }
+    const mac = { id: 'k1', mac: 'Studio MacBook', createdAt: '2026-12-03T10:00:00.000Z' }
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
-      init?.method === 'POST' ? json({ ...initial({ posting: { on: true, at: 'now' }, macs: [mac] }), paired: { mac: 'Gary MacBook' } }) : json({ mac: 'Gary MacBook' }))
+      init?.method === 'POST' ? json({ ...initial({ posting: { on: true, at: 'now' }, macs: [mac] }), paired: { mac: 'Studio MacBook' } }) : json({ mac: 'Studio MacBook' }))
     render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
     expect(await screen.findByText('K7Q-4MX')).toBeInTheDocument()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/pluma/pair?code=K7Q-4MX')
     expect(screen.getByText('Check this matches the code on your Mac')).toBeInTheDocument()
-    expect(await screen.findByText('Connect Gary MacBook')).toBeInTheDocument()
+    expect(await screen.findByText('Connect Studio MacBook')).toBeInTheDocument()
     expect(screen.getByText(WORDS.label)).toBeInTheDocument() // the sheet; the row says it only once posting is on
     expect(screen.getAllByText(WORDS.line)).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: WORDS.yes }))
@@ -81,7 +81,7 @@ describe('PlumaSettings', () => {
     expect(JSON.parse((sent('POST')[0][1] as RequestInit).body as string)).toEqual({ posting: true, consent: WORDS.label, pair: 'K7Q-4MX' })
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.queryByText('Check this matches the code on your Mac')).toBeNull()
-    expect(screen.getByText('Gary MacBook')).toBeInTheDocument()
+    expect(screen.getByText('Studio MacBook')).toBeInTheDocument()
     expect(screen.getByText(/^Connected Dec/)).toBeInTheDocument()
   })
 
@@ -114,22 +114,22 @@ describe('PlumaSettings', () => {
   it('after the yes it says Connecting, re-reads until the real Mac appears, and never invents an id', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      const real = { id: 'cwp-real-id', mac: 'Gary MacBook', createdAt: '2026-12-03T10:00:00.000Z' }
+      const real = { id: 'cwp-real-id', mac: 'Studio MacBook', createdAt: '2026-12-03T10:00:00.000Z' }
       let gets = 0
       fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-        if (url === '/api/pluma/pair?code=K7Q-4MX') return json({ mac: 'Gary MacBook' })
-        if (init?.method === 'POST') return json({ ...initial({ posting: { on: true, at: 'now' } }), paired: { mac: 'Gary MacBook' } })
+        if (url === '/api/pluma/pair?code=K7Q-4MX') return json({ mac: 'Studio MacBook' })
+        if (init?.method === 'POST') return json({ ...initial({ posting: { on: true, at: 'now' } }), paired: { mac: 'Studio MacBook' } })
         gets += 1
         return json(initial({ posting: { on: true, at: 'now' }, macs: gets >= 2 ? [real] : [] }))
       })
       render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
       fireEvent.click(await screen.findByRole('button', { name: WORDS.yes }))
-      expect(await screen.findByText('Connecting Gary MacBook...')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Remove Gary MacBook' })).toBeNull()
+      expect(await screen.findByText('Connecting Studio MacBook...')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Remove Studio MacBook' })).toBeNull()
       await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
-      expect(screen.getByText('Connecting Gary MacBook...')).toBeInTheDocument()
+      expect(screen.getByText('Connecting Studio MacBook...')).toBeInTheDocument()
       await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
-      expect(await screen.findByRole('button', { name: 'Remove Gary MacBook' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Remove Studio MacBook' })).toBeInTheDocument()
       expect(screen.queryByText(/Connecting/)).toBeNull()
       expect(screen.getByText('Connected')).toBeInTheDocument()
     } finally { vi.useRealTimers() }

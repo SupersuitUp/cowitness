@@ -178,6 +178,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown }
               if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('agent key required', 401)
               if (!host.agent) throw new RuleError('this app takes no uploads from a Mac (host.agent is not set)', 404)
+              // Posting off means no upload either: the same 409 not-on the post door gives, before any ticket is issued.
+              if (!(await readSwitches(host, pk.m)).posting.on) return Response.json({ refused: 'not-on' }, { status: 409 })
               if (b.kind === 'photo') { const t = await host.agent.photoTicket(pk.m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
               return Response.json(await host.agent.videoTicket(pk.m, { contentType: b.contentType, size: b.size }))
             }
