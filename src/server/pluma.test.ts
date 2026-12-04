@@ -9,15 +9,16 @@ import { PLUMA_CAPTION_MAX } from '../snap-rules.js'
 
 const check = vi.fn<(m: string, input: unknown) => Promise<PlumaRefusal | null>>()
 const plumaMember = vi.fn(async (_r: Request) => 'ana' as const)
-// These tests are about the door; its own proof-of-work check has its own block below (and src/pluma/post-check.test.ts).
-function setup(plumaPosts = true, pluma: Record<string, unknown> = { proofOfWork: false }) {
+// These tests are about the door; its own check has its own block below (and src/pluma/post-check.test.ts).
+function setup(plumaPosts = true, pluma: Record<string, unknown> = { env: DNC_ENV, proof: 'picture' }) {
   const { host, f } = fakeHost({ features: { plumaPosts }, pluma: { member: plumaMember, check, ...pluma } as never })
   host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
   const store = createCowitnessStore(host)
   return { host, f, h: createCowitnessHandlers(host, store) }
 }
 const post = (body: unknown) => new Request('https://app.example.com/api/snaps/agent/pluma', { method: 'POST', body: JSON.stringify(body) })
-const extra = { key: 'k1', kind: 'shipped', proofs: [{ n: 1, url: 'https://github.com/a/b/commit/a6938303d' }] }
+const DNC_ENV = { PLUMA_DNC_HASHES: dncHash('zed quill') }
+const extra = { key: 'k1', kind: 'shipped' }
 
 beforeEach(() => { vi.clearAllMocks(); check.mockResolvedValue(null); plumaMember.mockResolvedValue('ana') })
 
@@ -90,14 +91,15 @@ describe('the pluma door', () => {
 })
 
 const checkReq = (body: unknown) => new Request('https://app.example.com/api/snaps/agent/pluma/check', { method: 'POST', body: JSON.stringify(body) })
+const gh = { key: 'k1', kind: 'shipped', proofs: [{ url: 'https://github.com/a/b/commit/a6938303d', repo: 'b', ref: 'a6938303d' }] }
 const L = [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }]
 describe('the pluma door with items and links', () => {
   it('files a carousel with its links in one snap', async () => {
-    const { f, host, h } = setup()
-    const r = await h.agent.pluma.file.POST(post({ items: [{ kind: 'photo', photoId: 'ph1' }, { kind: 'photo', photoId: 'ph2' }], caption: 'the gate is live', captionLinks: L, extra }))
+    const { f, host, h } = setup(true, { env: DNC_ENV, proof: 'github' })
+    const r = await h.agent.pluma.file.POST(post({ items: [{ kind: 'photo', photoId: 'ph1' }, { kind: 'photo', photoId: 'ph2' }], caption: 'the gate is live', captionLinks: L, extra: gh }))
     expect(r.status).toBe(201)
     expect(f.raw('snaps', 'ph1')).toMatchObject({ captionLinks: L, more: [{ kind: 'photo' }] })
-    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'the gate is live', captionLinks: L, extra })
+    expect(check).toHaveBeenCalledWith('ana', { what: 'post', caption: 'the gate is live', captionLinks: L, extra: gh })
     expect(host.media.fileMore).toHaveBeenCalledTimes(1)
   })
   it('applies a top-level clientTakenAt to the main item when items are sent', async () => {
@@ -116,10 +118,10 @@ describe('the pluma door with items and links', () => {
     expect((await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', caption: ' abc', captionLinks: L, extra }))).status).toBe(400)
   })
   it('the check door runs the app check and files nothing', async () => {
-    const { host, h } = setup()
-    expect(await (await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra }))).json()).toEqual({ ok: true })
+    const { host, h } = setup(true, { env: DNC_ENV, proof: 'github' })
+    expect(await (await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra: gh }))).json()).toEqual({ ok: true })
     check.mockResolvedValue({ status: 422, problems: ['names "a6938303d" outside a link to its proof'] })
-    const r = await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra }))
+    const r = await h.agent.pluma.check.POST(checkReq({ caption: 'the gate', captionLinks: L, extra: gh }))
     expect(r.status).toBe(422)
     expect(host.media.filePhoto).not.toHaveBeenCalled()
     expect(host.media.fileMore).not.toHaveBeenCalled()
@@ -148,20 +150,48 @@ describe('the pluma door with items and links', () => {
   })
 })
 
-describe("the pluma door's own check (proof of work)", () => {
+describe("the pluma door's own check (picture proof, and the check that cannot be turned off)", () => {
+  it('files a post with no proofs under proof: picture (201)', async () => {
+    const { h, f } = setup(true, { env: DNC_ENV, proof: 'picture' })
+    const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'pp1', caption: 'I freed myself from the Monday pass', extra: { key: 'kp', kind: 'freed' } }))
+    expect(r.status).toBe(201)
+    expect(f.raw('snaps', 'pp1')).toMatchObject({ origin: 'pluma' })
+  })
+  it('the check door takes the item count from itemCount', async () => {
+    const { h } = setup(true, { env: DNC_ENV, proof: 'picture' })
+    const body = { caption: 'a plain line', extra: { key: 'kq', kind: 'freed' } }
+    expect((await h.agent.pluma.check.POST(post({ ...body, itemCount: 0 }))).status).toBe(422)
+    expect((await h.agent.pluma.check.POST(post(body))).status).toBe(200)
+  })
+  it('a host that sets nothing still refuses a do-not-contact name, and answers 503 with no list', async () => {
+    const { h, host } = setup(true, { env: DNC_ENV, proof: undefined })
+    const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'pn1', caption: 'met zed quill', extra }))
+    expect(r.status).toBe(422)
+    const off = setup(true, { env: {}, proof: 'picture' })
+    expect((await off.h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'pn2', caption: 'plain', extra: { key: 'kz', kind: 'freed' } }))).status).toBe(503)
+    expect(host.media.filePhoto).not.toHaveBeenCalled()
+  })
+  it('proofOfWork no longer exists on the host type', () => {
+    // @ts-expect-error proofOfWork was removed: the do-not-contact check cannot be turned off
+    const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, proofOfWork: false }
+    expect(bad).toBeTruthy()
+  })
+})
+
+describe("the pluma door's own check (proof of work, github proof)", () => {
   const U = 'https://github.com/Acme/widgets/commit/a6938303d'
   const good = { key: 'k9', kind: 'shipped', proofs: [{ url: U, repo: 'widgets', ref: 'a6938303d' }] }
   const env = { PLUMA_DNC_HASHES: dncHash('zed quill') }
   const linked = (caption: string, words: string) => [{ start: caption.indexOf(words), end: caption.indexOf(words) + words.length, url: U }]
   it('files a clean post whose linked words open its proof, after the app check passed', async () => {
-    const { h, f } = setup(true, { env })
+    const { h, f } = setup(true, { env, proof: 'github' })
     const caption = 'the gate is live'
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'p1', caption, captionLinks: linked(caption, 'the gate'), extra: good }))
     expect(r.status).toBe(201)
     expect(f.raw('snaps', 'p1')).toMatchObject({ origin: 'pluma', caption })
   })
   it('answers 503 and files nothing while the do-not-contact list is not set', async () => {
-    const { h, host } = setup(true, { env: {} })
+    const { h, host } = setup(true, { env: {}, proof: 'github' })
     const caption = 'the gate is live'
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'p1', caption, captionLinks: linked(caption, 'the gate'), extra: good }))
     expect(r.status).toBe(503)
@@ -169,7 +199,7 @@ describe("the pluma door's own check (proof of work)", () => {
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
   it('refuses a listed name and an unlinked commit hash, at the check door and the file door', async () => {
-    const { h, host } = setup(true, { env })
+    const { h, host } = setup(true, { env, proof: 'github' })
     const named = 'met zed quill at the gate'
     expect((await h.agent.pluma.check.POST(post({ caption: named, captionLinks: linked(named, 'the gate'), extra: good }))).status).toBe(422)
     const hash = 'the gate went in at a6938303d'
@@ -179,13 +209,13 @@ describe("the pluma door's own check (proof of work)", () => {
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
   it("answers the app's own refusal first, and runs no check of its own then", async () => {
-    const { h } = setup(true, { env: {} })
+    const { h } = setup(true, { env: {}, proof: 'github' })
     check.mockResolvedValue({ status: 409, refused: 'not-on' })
     const r = await h.agent.pluma.check.POST(post({ caption: 'x', extra: good }))
     expect(r.status).toBe(409)
   })
   it('takes a caption of up to 1,000 characters on a Pluma post, and refuses 1,001', async () => {
-    const { h } = setup()
+    const { h } = setup(true, { env, proof: 'picture' })
     const long = `the gate ${'w'.repeat(PLUMA_CAPTION_MAX - 9)}`
     expect(long).toHaveLength(PLUMA_CAPTION_MAX)
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'p3', caption: long, extra: good }))

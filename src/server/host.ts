@@ -106,21 +106,19 @@ export interface CowitnessHost<M extends string> {
    * Required when the `plumaPosts` option is on. A member's Pluma files moments as that member through the pluma door,
    * with `origin: 'pluma'` set here, never by the request. `member` is the app's own key check for that door. `check`
    * runs before any media is filed and before any reply is saved; a refusal is answered as it is. `viewers` names who
-   * sees pluma moments (absent: everyone who sees the app). `settings` and `saveSettings` are the app's own switches,
-   * opaque here, read and written through the door so the Pluma never needs a second one.
+   * sees pluma moments (absent: everyone who sees the app). `proof` is 'github' (default: the pinned-proof rule) or
+   * 'picture' (the post's picture is its proof: no hash, no link in the words).
    * After `check` passes a post, the door runs its own check (`@supersuit/cowitness/pluma`, plumaPostRefusal): the
    * do-not-contact list over every word it would store (PLUMA_DNC_HASHES, or PLUMABOOK_DNC_HASHES, read from `env`,
    * process.env when absent; unset is 503 and nothing is posted) and the proof rule over `extra.proofs`.
-   * `proofOfWork: false` turns that off, for an app whose Pluma posts claim no work.
+   * The do-not-contact check cannot be turned off.
    */
   pluma?: {
     member(req: Request): Promise<M | null>
-    check(m: M, input: PlumaCheckInput): Promise<PlumaRefusal | null>
-    proofOfWork?: boolean
+    check?(m: M, input: PlumaCheckInput): Promise<PlumaRefusal | null>
+    proof?: 'github' | 'picture'
     env?: Record<string, string | undefined>
     viewers?(): Promise<readonly M[]>
-    settings?(m: M): Promise<unknown>
-    saveSettings?(m: M, body: unknown): Promise<unknown>
   }
   /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly

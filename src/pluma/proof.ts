@@ -69,3 +69,13 @@ export function proofContext(named: unknown): { doNotContact: string[]; recordNa
   const list = (v: string[]) => [...new Set(v.map((s) => s.trim()).filter(Boolean))]
   return { doNotContact: [], recordNames: Array.isArray(named) ? list(named.filter((n): n is string => typeof n === 'string' && n.length <= 120).slice(0, 50)) : [] }
 }
+
+/** THE PICTURE RULE: under `proof: 'picture'` the post's picture is its proof, so it needs at least one item and its words
+ * carry no commit, issue number or link (the caption and the second line alike). An empty answer passes. */
+export function pictureProofProblems(post: { text: string; caption?: string; links?: CaptionLink[]; items: number }): string[] {
+  const out: string[] = []
+  if (!(post.items >= 1)) out.push('a post needs its picture')
+  const hashed = [...post.text.matchAll(HASH), ...(post.caption ?? '').matchAll(HASH)].length > 0
+  if ((post.links ?? []).length > 0 || hashed) out.push('the words carry no commit, issue number or link under picture proof')
+  return out
+}

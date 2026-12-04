@@ -171,19 +171,19 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             return { m, b, extra, caption, captionLinks, had }
           }
           // The app's own check first (its switches, its kinds), then the package's own: the do-not-contact list and the
-          // proof rule (src/pluma/post-check.ts), unless the app turned them off with `proofOfWork: false`.
-          const checked = async (m: Parameters<NonNullable<typeof host.pluma>['check']>[0], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }): Promise<PlumaRefusal | null> => {
-            const app = await host.pluma!.check(m, { what: 'post', ...input })
-            if (app || host.pluma!.proofOfWork === false) return app
-            return plumaPostRefusal(input, { env: host.pluma!.env })
+          // proof rule (src/pluma/post-check.ts, 'github' or 'picture'). The do-not-contact check always runs.
+          const checked = async (m: Parameters<NonNullable<NonNullable<typeof host.pluma>['check']>>[0], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }, items: number): Promise<PlumaRefusal | null> => {
+            const app = host.pluma!.check ? await host.pluma!.check(m, { what: 'post', ...input }) : null
+            if (app) return app
+            return plumaPostRefusal(input, { env: host.pluma!.env, proof: host.pluma!.proof ?? 'github', items })
           }
           const refusal = (r: PlumaRefusal) => Response.json({ ...(r.refused ? { refused: r.refused } : {}), ...(r.problems ? { problems: r.problems } : {}) }, { status: r.status })
           return {
             check: {
               POST: (req: Request) => handle(async () => {
-                const { m, extra, caption, captionLinks, had } = await front(req)
+                const { m, b, extra, caption, captionLinks, had } = await front(req)
                 if (had) return Response.json({ id: had.id, same: true })
-                const refused = await checked(m, { caption, captionLinks, extra })
+                const refused = await checked(m, { caption, captionLinks, extra }, Number(b.itemCount ?? 1))
                 return refused ? refusal(refused) : Response.json({ ok: true })
               }),
             },
@@ -204,7 +204,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
                   it.meta = { ...dims, ...(takenAt ? { takenAt } : {}) }
                 }
                 if (had) return Response.json({ id: had.id, same: true })
-                const refused = await checked(m, { caption, captionLinks, extra })
+                const refused = await checked(m, { caption, captionLinks, extra }, items.length)
                 if (refused) return refusal(refused)
                 return Response.json({ id: (await store.filePlumaPost(m, items, { caption, captionLinks, extra })).id }, { status: 201 })
               }),

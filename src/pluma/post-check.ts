@@ -1,12 +1,13 @@
 import type { CaptionLink } from '../caption-links.js'
-import { bareHashProblems, proofContext, proofProblems, type Proof } from './proof.js'
+import { bareHashProblems, pictureProofProblems, proofContext, proofProblems, type Proof } from './proof.js'
 import { wordsRefusal } from './words.js'
 
 // THE CHECK COWITNESS'S PLUMA DOOR RUNS ITSELF on a Pluma post, after the app's own check passed and before anything is
 // filed (it was @supersuit/plumabook's, run inside the app's own check, until PlumaBook was retired). In this order: the shape
 // of the proof fields in `extra`, the do-not-contact list over every word the post would store (unset: 503, nothing is
-// posted), then the proof rule (every record name, commit hash or issue number sits inside a link to a pinned proof) and
-// no commit or issue number in a repo name. Null when the post may be filed.
+// posted; this half runs under both proof kinds), then the proof rule (under 'github', every record name, commit hash or issue number sits inside a link to a pinned proof) and
+// no commit or issue number in a repo name; under 'picture', the post's picture is its proof, so it needs an item and
+// its words carry no commit, issue number or link. Null when the post may be filed.
 //
 // `extra` stays the app's own data; these are the only fields read from it: `kind`, `proofs`, `named` (the records the
 // Pluma says it named, which only makes the check stricter), `repos` and `caption` (a second line some apps keep).
@@ -46,9 +47,10 @@ function proofFields(extra: Record<string, unknown>): { kind: string; proofs: Pr
 
 export function plumaPostRefusal(
   input: { caption: string; captionLinks: CaptionLink[]; extra: Record<string, unknown> },
-  opts: { env?: Env } = {},
+  opts: { env?: Env; proof?: 'github' | 'picture'; items?: number } = {},
 ): PlumaWordsRefusal | null {
   const env = opts.env ?? process.env
+  const picture = opts.proof === 'picture'
   let f: ReturnType<typeof proofFields>
   try {
     if (!input.caption.trim()) throw new Error('a Pluma post says what happened in its caption')
@@ -56,6 +58,10 @@ export function plumaPostRefusal(
   } catch (err) { return { status: 422, problems: [(err as Error).message] } }
   const words = wordsRefusal([input.caption, f.second, ...leaves(input.extra), ...input.captionLinks.map((l) => l.url)].filter(Boolean), { env })
   if (words) return words
+  if (picture) {
+    const problems = pictureProofProblems({ text: input.caption, caption: f.second, links: input.captionLinks, items: opts.items ?? 1 })
+    return problems.length ? { status: 422, problems } : null
+  }
   const problems = [
     ...proofProblems({ kind: f.kind, text: input.caption, caption: f.second, proofs: f.proofs, links: input.captionLinks }, proofContext(input.extra.named)),
     ...f.proofs.flatMap((p) => bareHashProblems('proof repo', p.repo)),

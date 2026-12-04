@@ -57,6 +57,33 @@ describe('the check the pluma door runs on a post before anything is filed', () 
   })
 })
 
+describe('picture proof: the post\'s picture is its proof', () => {
+  const pic = (extra: Record<string, unknown>, caption = 'I freed myself from the Monday pass', links: Link[] = [], items = 1, e: Record<string, string | undefined> = env) =>
+    plumaPostRefusal({ caption, captionLinks: links, extra: { key: 'k1', kind: 'freed', ...extra } }, { env: e, proof: 'picture', items })
+  it('passes a finished post with no proofs, one item and a plain caption', () => {
+    expect(pic({})).toBeNull()
+    expect(pic({ proofs: [] })).toBeNull()
+  })
+  it('still shape-checks proofs when present, without applying the GitHub rule', () => {
+    expect(pic({ proofs: 'none' })).toMatchObject({ status: 422 })
+    expect(pic({ proofs: [proof] })).toBeNull()
+  })
+  it('refuses a commit, an issue number or any link in the words', () => {
+    const msg = 'the words carry no commit, issue number or link under picture proof'
+    expect(pic({}, 'done in a1b2c3d')).toEqual({ status: 422, problems: [msg] })
+    expect(pic({}, 'closed #12')).toEqual({ status: 422, problems: [msg] })
+    expect(pic({ caption: 'see #12' })).toEqual({ status: 422, problems: [msg] })
+    expect(pic({}, 'the gate is live', [{ start: 0, end: 8, url: U }])).toEqual({ status: 422, problems: [msg] })
+  })
+  it('refuses a post with no picture', () => {
+    expect(pic({}, 'the gate is live', [], 0)).toEqual({ status: 422, problems: ['a post needs its picture'] })
+  })
+  it('still runs the do-not-contact check: 422 for a listed name, 503 with no list', () => {
+    expect(pic({}, 'met zed quill')).toMatchObject({ status: 422 })
+    expect(pic({}, 'a gate went in', [], 1, {})).toMatchObject({ status: 503 })
+  })
+})
+
 describe("the check on a Pluma's reply", () => {
   it('passes plain words and refuses a listed name or a bare commit hash', () => {
     expect(plumaReplyRefusal('nice one', { env })).toBeNull()
