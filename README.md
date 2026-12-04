@@ -178,7 +178,7 @@ so is an option turned on without the host part it needs.
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
 | `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
-| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `member()` (`check()` is optional extra policy), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
+| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `member()`, `switches` and `collection` (`check()` is optional extra policy), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
 whatever the options say later: with no circle to say who shares, it is its author's alone.
@@ -235,6 +235,22 @@ the agent route. The app's own key check decides who may file (`host.pluma.membe
 `host.pluma.check`, when set, runs before any media is filed; its refusal is the door's answer. The server sets
 `origin: 'pluma'` itself, so a request never can. `extra` holds the app's own data, stored as sent, and
 a `key` makes a repeat answer `{ same: true }` rather than filing twice.
+
+**Switches and the default check.** `host.pluma.switches` holds each member's own switches: `kinds` (the kinds of post the
+app takes; each starts on), `words` (`label`, `line` and `yes`: the yes a member gives, and the exact `label` it must send as
+`consent`), and `postingDefault` (what an absent record means; `false` for a community, so a Pluma posts only after the
+member's own yes). `host.pluma.collection` is where they are kept, as `posting:<m>` and `kinds:<m>`; `switches.collections:
+{ posting, kinds }` keeps switches an app already stores instead (document `<m>` in each, shapes `{ member, on, at, said? }`
+and `{ author, kinds }`). Before any post is filed the door runs `defaultPlumaCheck`: posting off is 409 `not-on`, a kind the
+app does not list is 422, a kind switched off is 409 `kind-off`. Then `host.pluma.check` (optional, extra policy only), then
+the do-not-contact and proof check. `readSwitches(host, m)`, `changePlumaSettings(host, m, body)` and `defaultPlumaCheck(host,
+m, input)` are exported from `@supersuit/cowitness/server`.
+
+**The settings door.** `handlers.pluma.settings.GET` and `.POST` (mount both on one route) take the member's session only
+(`host.member`): an agent key or a pluma key is no session (403), and it is 404 while `plumaPosts` is off. GET answers `{
+posting, kinds, words, kindsList }`. POST takes one change and answers the same: `{ posting: false }` (off at once),
+`{ posting: true, consent }` (on only when `consent` is `words.label`, else 403; the record keeps it as `said`), or `{ kind,
+on }`. A Pluma can never switch its own posting on, because only the member's own session reaches this door.
 
 A pluma moment's caption may run to 1,000 characters (`PLUMA_CAPTION_MAX`); a person's snap stays at 500.
 

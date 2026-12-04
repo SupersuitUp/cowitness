@@ -14,6 +14,7 @@ import type { CowitnessHost, PlumaRefusal } from './host.js'
 import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
+import { changePlumaSettings, defaultPlumaCheck, readSwitches } from './pluma-switches.js'
 import { createCowitnessLinks } from './links.js'
 import { viewerCopy } from '../receipts.js'
 
@@ -97,7 +98,23 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     }
   }
 
+  // The member's own switches for their Pluma's posts. Session only: no agent key and no pluma key reaches it, so a
+  // Pluma can never switch its own posting on.
+  const settings = async (req: Request, change: boolean) => {
+    if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
+    const m = await signedIn(req)
+    if (change) await changePlumaSettings(host, m, ((await req.json()) ?? {}) as Record<string, unknown>)
+    const sw = await readSwitches(host, m)
+    return Response.json({ posting: sw.posting, kinds: sw.kinds, words: host.pluma.switches.words, kindsList: host.pluma.switches.kinds })
+  }
+
   return {
+    pluma: {
+      settings: {
+        GET: (req: Request) => handle(() => settings(req, false)),
+        POST: (req: Request) => handle(() => settings(req, true)),
+      },
+    },
     // The Mac posts a snap as one member (Broadcast). The app vouches for the request with its own
     // agent key through host.agent.member; the session is never read here. Filed and announced
     // exactly as the phone's own share, through the app's own upload pipeline.
@@ -170,9 +187,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
             return { m, b, extra, caption, captionLinks, had }
           }
-          // The app's own check first (its switches, its kinds), then the package's own: the do-not-contact list and the
+          // The package's default check first (the member's switches), then the app's own check, then the package's own: the do-not-contact list and the
           // proof rule (src/pluma/post-check.ts, 'github' or 'picture'). The do-not-contact check always runs.
           const checked = async (m: Parameters<NonNullable<NonNullable<typeof host.pluma>['check']>>[0], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }, items: number): Promise<PlumaRefusal | null> => {
+            const base = await defaultPlumaCheck(host, m, { what: 'post', ...input })
+            if (base) return base
             const app = host.pluma!.check ? await host.pluma!.check(m, { what: 'post', ...input }) : null
             if (app) return app
             return plumaPostRefusal(input, { env: host.pluma!.env, proof: host.pluma!.proof ?? 'github', items })

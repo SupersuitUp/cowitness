@@ -74,9 +74,10 @@ describe('reading with the streak switched off', () => {
   })
 })
 
+const SW = { kinds: ['shipped'], words: { label: 'l', line: 'n', yes: 'y' }, postingDefault: true }
 describe('pluma moments in a store', () => {
   it('stay out of the streak rows, the queue and the waiting count, and appear on the home', async () => {
-    const { f, store } = setup({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
+    const { f, store } = setup({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma' } })
     f.seed('snaps', { pm: stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' }) })
     const home = await store.listCowitness('ana')
     expect(home.rows.map((r) => r.id)).toContain('pm')
@@ -90,7 +91,7 @@ describe('pluma moments in a store', () => {
 describe('who sees a pluma moment', () => {
   const pm = stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' })
   const seeded = (features?: Parameters<typeof fakeHost>[0]['features']) => {
-    const { f, store } = setup({ features, pluma: { member: async () => 'ana', check: async () => null, viewers: async () => ['ben'] } })
+    const { f, store } = setup({ features, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma', viewers: async () => ['ben'] } })
     f.seed('snaps', { pm })
     return store
   }
@@ -326,7 +327,7 @@ describe('a host must supply what its options need', () => {
 describe('filePlumaPost', () => {
   const vid = { durationSec: 4, width: 390, height: 844 }
   it('files the extras first, then the main picture with more and its links, in one record', async () => {
-    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma' } })
     const store = createCowitnessStore(host)
     const links = [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }]
     const s = await store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }, { kind: 'video', photoId: 'p3', meta: vid }],
@@ -337,7 +338,7 @@ describe('filePlumaPost', () => {
     expect((await store.getSnapView('ana', 'p1'))?.more).toHaveLength(2)
   })
   it('files no record when an extra fails, and refuses several items when the app has no fileMore', async () => {
-    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null } })
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma' } })
     ;(host.media.fileMore as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new RuleError('upload not found or expired', 400))
     const store = createCowitnessStore(host)
     await expect(store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })).rejects.toThrow(/expired/)

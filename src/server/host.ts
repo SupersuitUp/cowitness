@@ -119,6 +119,22 @@ export interface CowitnessHost<M extends string> {
     proof?: 'github' | 'picture'
     env?: Record<string, string | undefined>
     viewers?(): Promise<readonly M[]>
+    /**
+     * The switches each member holds for their own Pluma's posts: posting (off until the member's own yes, unless
+     * `postingDefault` is true), and one switch for each of `kinds` (every kind starts on). `words` is the yes the member
+     * gives: `label` is what the yes must carry as `consent`, `line` and `yes` are drawn on the yes sheet. The package's
+     * default check (`defaultPlumaCheck`) reads them before `check` runs. `collections` keeps switches an app already
+     * stores (docs `<m>` in each, shapes `{ member, on, at, said? }` and `{ author, kinds }`); without it both live in
+     * `collection` as `posting:<m>` and `kinds:<m>`.
+     */
+    switches: {
+      kinds: readonly string[]
+      words: { label: string; line: string; yes: string }
+      postingDefault: boolean
+      collections?: { posting: string; kinds: string }
+    }
+    /** Where the switches are kept (and, later, pairing records), unless `switches.collections` names them. */
+    collection: string
   }
   /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly

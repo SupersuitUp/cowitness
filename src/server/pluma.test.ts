@@ -9,9 +9,10 @@ import { PLUMA_CAPTION_MAX } from '../snap-rules.js'
 
 const check = vi.fn<(m: string, input: unknown) => Promise<PlumaRefusal | null>>()
 const plumaMember = vi.fn(async (_r: Request) => 'ana' as const)
+const SWITCHES = { kinds: ['shipped', 'freed', 'codified'], words: { label: 'Your Pluma posts here', line: 'Only your wins.', yes: 'Yes, my Pluma posts' }, postingDefault: true }
 // These tests are about the door; its own check has its own block below (and src/pluma/post-check.test.ts).
 function setup(plumaPosts = true, pluma: Record<string, unknown> = { env: DNC_ENV, proof: 'picture' }) {
-  const { host, f } = fakeHost({ features: { plumaPosts }, pluma: { member: plumaMember, check, ...pluma } as never })
+  const { host, f } = fakeHost({ features: { plumaPosts }, pluma: { member: plumaMember, check, switches: SWITCHES, collection: 'pluma', ...pluma } as never })
   host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
   const store = createCowitnessStore(host)
   return { host, f, h: createCowitnessHandlers(host, store) }
@@ -172,7 +173,7 @@ describe("the pluma door's own check (picture proof, and the check that cannot b
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
   it('a host.pluma with no check builds the store and files a post (201)', async () => {
-    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: plumaMember, env: DNC_ENV, proof: 'picture' } as never })
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: plumaMember, switches: SWITCHES, collection: 'pluma', env: DNC_ENV, proof: 'picture' } as never })
     host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
     const h = createCowitnessHandlers(host, createCowitnessStore(host))
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'nc1', caption: 'a plain line', extra: { key: 'knc', kind: 'freed' } }))
@@ -181,7 +182,7 @@ describe("the pluma door's own check (picture proof, and the check that cannot b
   })
   it('proofOfWork no longer exists on the host type', () => {
     // @ts-expect-error proofOfWork was removed: the do-not-contact check cannot be turned off
-    const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, proofOfWork: false }
+    const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, switches: SWITCHES, collection: 'p', proofOfWork: false }
     expect(bad).toBeTruthy()
   })
 })

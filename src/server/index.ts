@@ -5,3 +5,4 @@ export { parseSnapPhotoBody, parseSnapVideoBody, parseSnapPatch } from './parse.
 export { handle } from './http.js'
 export type { Bucket, CowitnessHost, Destination, PlumaCheckInput, PlumaRefusal } from './host.js'
 export { createNoticeSettings, type NoticeSettings } from './notices.js'
+export { readSwitches, changePlumaSettings, defaultPlumaCheck, type Switches } from './pluma-switches.js'
