@@ -658,6 +658,11 @@ it is.
   shared it only) and "Reactions" (each emoji with who gave it, and who left a voice reaction).
 - `NoticeSettings` is a person's Settings: the notice switches, the app's extras and Sign out. See
   [Notice settings](#notice-settings-and-the-picture-on-a-notice).
+- `PlumaSettings({ api, pairApi, macsApi, initial, pair?, kindLabels? })` is the member's Pluma posts screen: the
+  "Pluma posts" switch, one switch for each kind, "Connected Macs" with Remove, and the yes sheet. `initial` is the answer
+  of `GET <api>` (`handlers.pluma.settings.GET`), drawn on the server; `pairApi` and `macsApi` are the pair read and the
+  Macs door. Pass `pair` from `?pair=` and the sheet opens on load with the code to check and the Mac's name; the yes
+  sends `{ posting: true, consent, pair }`. It draws nothing when `initial.allowed` is false.
 - `CaptureReminders` edits a person's own reminder times and "not today" against `<api>/prompts`.
   Its `initial` is `store.promptSettings(me)`, and its children are drawn inside it: put the app's
   own notification switch there, since a reminder is only as good as the permission to show it.
