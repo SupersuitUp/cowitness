@@ -530,6 +530,38 @@ describe('member keys', () => {
     await s.h.keys.macs.DELETE(json('keys/macs', { id: benKey.split('_')[1] }, undefined, 'DELETE'))
     expect((await connectedMembers(s.host)).map((x) => x.member)).toEqual(['ana'])
   })
+  it('assertHostFits refuses a keys.collection that is not pluma.collection when both options are on', () => {
+    const { host } = setupKeys()
+    host.keys = { ...host.keys!, collection: 'other' }
+    expect(() => createCowitnessStore(host)).toThrow(/keys\.collection equal to pluma\.collection/)
+    host.keys = { ...host.keys!, collection: 'pl' }
+    expect(() => createCowitnessStore(host)).not.toThrow()
+  })
+  it('door pluma is 401 when Pluma posts are off, even with host.pluma set', async () => {
+    const s = await connected()
+    s.host.features = { plumaPosts: false, memberKeys: true }
+    await expect(memberFromKey(s.host, asKey(s.key), 'pluma')).rejects.toMatchObject({ status: 401, message: 'agent key required' })
+    expect(await memberFromKey(s.host, asKey(s.key), 'read')).toBe('ana')
+  })
+  it('with neither option set up: memberFromKey is null, grantDoors and connectedMembers are 404', async () => {
+    const { host } = fakeHost()
+    expect(await memberFromKey(host, asKey(`cwp1_${'a'.repeat(20)}_${'b'.repeat(43)}`), 'read')).toBeNull()
+    await expect(grantDoors(host, 'ana', 'a'.repeat(20), ['read'])).rejects.toMatchObject({ status: 404, message: 'not found' })
+    await expect(connectedMembers(host)).rejects.toMatchObject({ status: 404, message: 'not found' })
+  })
+  it('a pluma-allowed member key without the pluma door is 403 at the Pluma post door and the ticket door', async () => {
+    const s = await connected()
+    await s.f.seed('pl', { [`key:${s.keyId}`]: { ...(s.f.raw('pl', `key:${s.keyId}`) as object), doors: ['sessions', 'read'] } })
+    expect((await s.h.pluma.settings.POST(json('pluma/settings', { posting: true, consent: WORDS.label }))).status).toBe(200)
+    s.host.agent = { member: vi.fn(async () => 'ana' as M), photoTicket: vi.fn(), videoTicket: vi.fn() } as never
+    const h = createCowitnessHandlers(s.host, createCowitnessStore(s.host))
+    for (const r of [await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), s.key)), await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, s.key))]) {
+      expect(r.status).toBe(403)
+      expect(await r.json()).toEqual({ error: 'this key does not open that door' })
+    }
+    expect(s.host.agent!.photoTicket).not.toHaveBeenCalled()
+    expect(s.host.agent!.member).not.toHaveBeenCalled()
+  })
   it('assertHostFits refuses memberKeys without host.keys', () => {
     const { host } = fakeHost({ features: { memberKeys: true } })
     expect(() => createCowitnessStore(host)).toThrow(/keys\.collection/)

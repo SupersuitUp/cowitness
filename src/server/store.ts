@@ -82,6 +82,8 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (!Array.isArray(k.doors) || !k.doors.every(isText)) missing.push('keys.doors, a list of door names (for member keys)')
       if (!isFn(k.pairUrl)) missing.push('keys.pairUrl(), the connect link with a pairing code (for member keys)')
       if (!isText(k.pairText)) missing.push('keys.pairText, the words the Mac sends with the link (for member keys)')
+      // Keys paired for Pluma posts live in pluma.collection; a different keys.collection would strand every one of them.
+      if (f.plumaPosts && isText(k.collection) && k.collection !== (host.pluma as { collection?: unknown } | undefined)?.collection) missing.push('keys.collection equal to pluma.collection (for member keys with pluma posts)')
     }
   }
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')

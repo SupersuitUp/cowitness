@@ -19,7 +19,10 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
   (401) only when the `pluma` door is asked. The Pluma post door and ticket answer exactly as before for such a key.
   A live key may list and revoke itself at `agent/pluma/macs` whatever its member's Pluma posts permission.
 - **Breaking:** `ConnectedMac` (the `macs` answers) gains `doors`.
-- **Breaking:** with `memberKeys` on, `host.keys` is required; `assertHostFits` throws at startup without it.
+- **Breaking:** with `memberKeys` on, `host.keys` is required; `assertHostFits` throws at startup without it, and,
+  with `plumaPosts` on too, when `keys.collection` is not `pluma.collection` (keys paired before would stop working).
+- `memberFromKey` with door `pluma` is 401 whenever Pluma posts are off. With neither option set up, `memberFromKey` is
+  null and `grantDoors` and `connectedMembers` are 404 `not found`.
 
 ## 0.7.0 (2026-12-03)
 

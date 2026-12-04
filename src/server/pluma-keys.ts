@@ -46,8 +46,10 @@ export interface ConnectedMember<M extends string> { member: M; mac: string; cre
 const doorsOf = (rec: { doors?: unknown }): string[] => (Array.isArray(rec.doors) ? rec.doors.filter((d): d is string => typeof d === 'string') : ['pluma'])
 
 // Where codes and keys live: `keys.collection` when member keys are on, else `pluma.collection`.
+// Neither set up (no host.keys with member keys on, no host.pluma) is 404 'not found', never a TypeError.
 function storeOf<M extends string>(host: CowitnessHost<M>) {
-  const name = resolveFeatures(host.features).memberKeys && host.keys ? host.keys.collection : (host.pluma as Pluma<M>).collection
+  const name = resolveFeatures(host.features).memberKeys && host.keys ? host.keys.collection : host.pluma?.collection
+  if (!name) throw new RuleError('not found', 404)
   return host.db().collection(name)
 }
 
@@ -115,6 +117,9 @@ async function bindCode<M extends string>(host: CowitnessHost<M>, tx: Transactio
 async function keyOf<M extends string>(host: CowitnessHost<M>, req: Request): Promise<{ m: M; keyId: string; doors: string[] } | null> {
   const bearer = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''
   if (!bearer.startsWith('cwp1_')) return null
+  // An app with no key store at all has issued no keys: nothing acts, the app's own check may run.
+  const f = resolveFeatures(host.features)
+  if (!(f.memberKeys && host.keys) && !host.pluma) return null
   const k = KEY.exec(bearer)
   if (!k) throw new RuleError(NO_KEY, 401)
   const [, keyId, s] = k
@@ -135,7 +140,7 @@ async function keyOf<M extends string>(host: CowitnessHost<M>, req: Request): Pr
 export async function memberFromKey<M extends string>(host: CowitnessHost<M>, req: Request, door: string): Promise<M | null> {
   const c = await keyOf(host, req)
   if (!c) return null
-  if (door === 'pluma' && (!host.pluma || !plumaAllowed(host, c.m))) throw new RuleError(NO_KEY, 401)
+  if (door === 'pluma' && (!host.pluma || !resolveFeatures(host.features).plumaPosts || !plumaAllowed(host, c.m))) throw new RuleError(NO_KEY, 401)
   if (!c.doors.includes(door)) throw new RuleError(NO_DOOR, 403)
   return c.m
 }
