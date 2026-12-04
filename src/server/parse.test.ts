@@ -54,3 +54,25 @@ describe('the option fields', () => {
     expect(() => parseSnapPatch({ kind: 'just-us', value: true }, { tags: true })).toThrow(/unknown patch kind/)
   })
 })
+
+describe('a snap with several pictures', () => {
+  const vid = { durationSec: 4, width: 390, height: 844 }
+  it('reads more as up to nine extra items after the main one, each checked like a Pluma item', () => {
+    expect(parseSnapPhotoBody({ photoId: 'p1', more: [{ kind: 'photo', photoId: 'p2', clientTakenAt: '2026-12-04T09:00:00.000Z' }, { kind: 'video', photoId: 'v2', meta: vid }] }).more)
+      .toEqual([{ kind: 'photo', photoId: 'p2', clientTakenAt: '2026-12-04T09:00:00.000Z' }, { kind: 'video', photoId: 'v2', meta: vid }])
+    expect(parseSnapVideoBody({ photoId: 'v1', ...vid, more: [{ kind: 'photo', photoId: 'p2' }] }).more).toEqual([{ kind: 'photo', photoId: 'p2' }])
+    const nine = Array.from({ length: 9 }, (_, i) => ({ kind: 'photo', photoId: `x${i}` }))
+    expect(parseSnapPhotoBody({ photoId: 'p1', more: nine }).more).toHaveLength(9)
+  })
+  it('refuses a tenth extra, the main picture twice, and a video without its size', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ kind: 'photo', photoId: `x${i}` }))
+    expect(() => parseSnapPhotoBody({ photoId: 'p1', more: ten })).toThrow(/at most 10 pictures/)
+    expect(() => parseSnapPhotoBody({ photoId: 'p1', more: [{ kind: 'photo', photoId: 'p1' }] })).toThrow(/once/)
+    expect(() => parseSnapPhotoBody({ photoId: 'p1', more: [{ kind: 'video', photoId: 'v2' }] })).toThrow(/durationSec/)
+    expect(() => parseSnapPhotoBody({ photoId: 'p1', more: 'p2' })).toThrow(RuleError)
+  })
+  it('an empty or absent more is a single picture, with no more key', () => {
+    expect('more' in parseSnapPhotoBody({ photoId: 'p1' })).toBe(false)
+    expect('more' in parseSnapPhotoBody({ photoId: 'p1', more: [] })).toBe(false)
+  })
+})

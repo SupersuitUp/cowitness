@@ -8,7 +8,7 @@ vi.mock('./video-meta.js', async (orig) => ({
   capturePoster: vi.fn(async () => new Blob(['poster'], { type: 'image/jpeg' })),
 }))
 
-import { postSnap } from './snap-upload.js'
+import { postSnap, postSnapItems } from './snap-upload.js'
 import { toJpeg } from './reencode.js'
 
 const SEP27 = new Date(2026, 8, 27, 14, 3, 0).getTime()
@@ -177,5 +177,64 @@ describe('postSnap', () => {
   it('still re-encodes a photo chosen from the library, which carries EXIF and any orientation', async () => {
     await postSnap(new File(['raw'], 'IMG_1.HEIC', { type: 'image/heic', lastModified: SEP27 }), 'theirs')
     expect(toJpeg).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('postSnapItems', () => {
+  // Each ticket a fresh id, so the filing can be read back item by item.
+  const tickets = () => {
+    let n = 0
+    vi.mocked(fetch).mockImplementation(async (url, init: RequestInit = {}) => {
+      const u = String(url)
+      calls.push({ url: u, method: init.method ?? 'GET', body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body })
+      if (u === '/api/us/photos/upload-url') { n += 1; return new Response(JSON.stringify({ photoId: `p${n}`, url: `https://put/p${n}` })) }
+      if (u === '/api/us/videos/upload-url') { n += 1; return new Response(JSON.stringify({ photoId: `v${n}`, videoUrl: `https://put/v${n}`, posterUrl: 'https://put/poster', requiredHeaders: { video: {}, poster: {} } })) }
+      if (u.startsWith('https://put')) return new Response('', { status: 200 })
+      return new Response(JSON.stringify({ id: 'x' }))
+    })
+  }
+  const photo = (name: string) => new File(['raw'], name, { type: 'image/jpeg', lastModified: SEP27 })
+  const clip = () => new File(['moov'], 'b.mov', { type: 'video/quicktime', lastModified: SEP27 })
+
+  it('three items go up one after another, then file as ONE snap: the first leads and the rest ride in more, in order', async () => {
+    tickets()
+    const progress: number[] = []
+    await postSnapItems([photo('a.jpg'), clip(), photo('c.jpg')], 'the walk', { onProgress: (f) => progress.push(f) })
+    const filings = calls.filter((c) => c.url.startsWith('/api/us/snaps/'))
+    expect(filings.map((c) => c.url)).toEqual(['/api/us/snaps/photo'])
+    expect(filings[0].body).toEqual({
+      photoId: 'p1', caption: 'the walk', clientTakenAt: new Date(SEP27).toISOString(),
+      more: [
+        { kind: 'video', photoId: 'v2', meta: { durationSec: 8.2, width: 1080, height: 1920, takenAt: '2026-09-27T14:03:00' } },
+        { kind: 'photo', photoId: 'p3', clientTakenAt: new Date(SEP27).toISOString() },
+      ],
+    })
+    // Progress runs across the whole post, never back to zero for each item.
+    expect(progress.every((f, i) => i === 0 || f >= progress[i - 1])).toBe(true)
+  })
+
+  it('a video first files on the video door, carrying the photos after it', async () => {
+    tickets()
+    await postSnapItems([clip(), photo('a.jpg')], '')
+    const filing = calls.find((c) => c.url.startsWith('/api/us/snaps/'))!
+    expect(filing.url).toBe('/api/us/snaps/video')
+    expect(filing.body).toMatchObject({ photoId: 'v1', durationSec: 8.2, more: [{ kind: 'photo', photoId: 'p2' }] })
+  })
+
+  it('a retry files the stored items again under the same ids, with no second upload', async () => {
+    tickets()
+    const onSent = vi.fn()
+    await postSnapItems([photo('a.jpg'), photo('b.jpg')], 'x', { onSent })
+    expect(onSent).toHaveBeenCalledWith([{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }])
+    calls = []
+    await postSnapItems([photo('a.jpg'), photo('b.jpg')], 'x', { sent: onSent.mock.calls[0][0] })
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/us/snaps/photo'])
+    expect(calls[0].body).toMatchObject({ photoId: 'p1', more: [{ kind: 'photo', photoId: 'p2' }] })
+  })
+
+  it('one item still files as a single snap with no more', async () => {
+    tickets()
+    await postSnapItems([photo('a.jpg')], 'one')
+    expect(calls.find((c) => c.url === '/api/us/snaps/photo')?.body).toEqual({ photoId: 'p1', caption: 'one', clientTakenAt: new Date(SEP27).toISOString() })
   })
 })

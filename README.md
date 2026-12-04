@@ -97,6 +97,15 @@ The package hands these security decisions to the host, and cannot check them fo
 
   Without those checks a member could file over another member's snap, or take another member's
   upload.
+- **A snap of several pictures (a carousel) files its extras through the same pipeline.** A member
+  may pick up to ten photos and videos for one snap (`SNAP_ITEMS_MAX`); the phone sends the first as
+  the snap and the rest as `more`. The extras are filed first, and the main picture last carries them,
+  so the snap exists once or not at all. With `media.fileMore` the app files the extras itself; without
+  it, the package calls `media.filePhoto` / `media.fileVideo` for each extra with `into.ref` in a side
+  collection, `<collection>-more/<id>`, which holds a receipt naming the snap. **That needs a pipeline
+  that writes into the `into.ref` it is handed.** A pipeline that pins its own record must supply
+  `fileMore`, or each extra would become a snap of its own. The extras are signed by `media.urls`: when
+  it returns no `more`, the package calls it once for each extra.
 - **Your pipeline's refusals must reach the phone, so pass them as `isRefusal`.** If
   `media.filePhoto`, `media.fileVideo` or `transcription.transcribe` throw refusals of your own
   (an expired or already-claimed upload, a transcriber's readable reason), list them in

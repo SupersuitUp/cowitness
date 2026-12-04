@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-vi.mock('./snap-upload.js', () => ({ postSnap: vi.fn() }))
+vi.mock('./snap-upload.js', () => ({ postSnap: vi.fn(), postSnapItems: vi.fn() }))
 vi.mock('./voice-snap.js', () => ({ sendVoiceSnap: vi.fn() }))
 vi.mock('./voice-note.js', () => ({
   VoiceNote: ({ onRecorded }: { onRecorded(r: { blob: Blob; durationSec: number; id: string }): void }) => (
@@ -25,7 +25,7 @@ vi.mock('./snap-camera.js', () => ({
 }))
 
 import { AddSnap } from './add-snap.js'
-import { postSnap } from './snap-upload.js'
+import { postSnap, postSnapItems } from './snap-upload.js'
 import { openStream } from './dual-camera.js'
 import { clientConfig, configure } from './config.js'
 import { sendVoiceSnap } from './voice-snap.js'
@@ -39,10 +39,12 @@ beforeEach(() => {
 })
 
 describe('AddSnap', () => {
-  it('opens the picker for one photo or video, then a sheet with a caption and Send', async () => {
+  it('opens the picker for photos or videos, then a sheet with a caption and Send; one picked sends as it always did', async () => {
     render(<AddSnap />)
     const input = screen.getByLabelText('Choose a photo') as HTMLInputElement
-    expect(input.multiple).toBe(false)
+    // Several at once: iOS Safari's library picker selects many when the input says multiple.
+    expect(input.multiple).toBe(true)
+    expect((screen.getByLabelText('Choose a video') as HTMLInputElement).multiple).toBe(true)
     expect(input.accept).toBe('image/*')
     expect((screen.getByLabelText('Choose a video') as HTMLInputElement).accept).toBe('video/*')
     pick(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
@@ -51,8 +53,69 @@ describe('AddSnap', () => {
     vi.mocked(postSnap).mockResolvedValue()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
     expect(postSnap).toHaveBeenCalledWith(expect.any(File), 'the view', expect.objectContaining({ composed: false }))
+    expect(postSnapItems).not.toHaveBeenCalled()
+    // One picture keeps today's large preview, and no strip.
+    expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(refresh).toHaveBeenCalled()
+  })
+
+  describe('several picked at once', () => {
+    const files = (...names: string[]) => names.map((n) => new File(['x'], n, { type: n.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg' }))
+    const pickMany = (label: string, list: File[]) => fireEvent.change(screen.getByLabelText(label), { target: { files: list } })
+    const names = () => (vi.mocked(postSnapItems).mock.calls.at(-1)![0] as File[]).map((f) => f.name)
+
+    it('shows them as a strip and sends them as ONE snap, in the order picked', async () => {
+      vi.mocked(postSnapItems).mockReset().mockResolvedValue()
+      render(<AddSnap />)
+      pickMany('Choose a photo', files('a.jpg', 'b.jpg', 'c.jpg'))
+      const strip = screen.getByRole('list', { name: 'Picked' })
+      expect(strip.querySelectorAll('li')).toHaveLength(3)
+      expect(screen.getByText('3 in one post. The first one leads.')).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Caption'), { target: { value: 'the walk' } })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(postSnap).not.toHaveBeenCalled()
+      expect(postSnapItems).toHaveBeenCalledWith(expect.any(Array), 'the walk', expect.any(Object))
+      expect(names()).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it('removes one and moves one earlier before sending', async () => {
+      vi.mocked(postSnapItems).mockReset().mockResolvedValue()
+      vi.mocked(postSnap).mockReset()
+      render(<AddSnap />)
+      pickMany('Choose a photo', files('a.jpg', 'b.jpg', 'c.jpg'))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove 1 of 3' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Move 2 of 2 earlier' }))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(names()).toEqual(['c.jpg', 'b.jpg'])
+    })
+
+    it('adds photos and videos to the open sheet, and keeps at most ten', async () => {
+      vi.mocked(postSnapItems).mockReset().mockResolvedValue()
+      render(<AddSnap />)
+      pickMany('Choose a video', files('a.mov'))
+      expect((screen.getByLabelText('Add more photos or videos') as HTMLInputElement).accept).toBe('image/*,video/*')
+      pickMany('Add more photos or videos', files(...Array.from({ length: 12 }, (_, i) => `p${i}.jpg`)))
+      expect(screen.getByRole('list', { name: 'Picked' }).querySelectorAll('li')).toHaveLength(10)
+      expect(screen.getByText('A post holds up to 10. The first 10 are kept.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(names()[0]).toBe('a.mov')
+      expect(names()).toHaveLength(10)
+    })
+
+    it('removing down to one goes back to the single picture, sent exactly as before', async () => {
+      vi.mocked(postSnap).mockReset().mockResolvedValue()
+      vi.mocked(postSnapItems).mockReset()
+      render(<AddSnap />)
+      pickMany('Choose a photo', files('a.jpg', 'b.jpg'))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove 2 of 2' }))
+      expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(postSnap).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.jpg' }), '', expect.objectContaining({ composed: false }))
+      expect(postSnapItems).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps the sheet and the caption when a send fails, and says so', async () => {

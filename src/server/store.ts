@@ -17,7 +17,7 @@ import {
   VOICE_UPLOADER_KEY, assertMayRetranscribeVoice, failVoiceTranscript, isVoiceRun, markVoiceTranscribing, newVoiceSnap, setVoiceTranscript,
   validateClientId, voiceSnapPath, voiceSnapPaths,
 } from '../voice-rules.js'
-import type { CowitnessSummary, FiledMedia, MediaSnap, PlumaExtra, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
+import type { CowitnessSummary, FiledMedia, MediaPaths, MediaSnap, MediaUrls, MoreUrls, PlumaExtra, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
 import type { CowitnessHost, PlumaItem } from './host.js'
 import { viewerCopy } from '../receipts.js'
 import { noticeImagePath } from '../notices.js'
@@ -118,7 +118,18 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // its recording's, signed behind the same visibility check as every other snap's media.
   const withUrls = async (s: Snap<M>): Promise<SnapView<M>> => (s.kind === 'voice'
     ? { ...s, more: undefined, thumbUrl: null, displayUrl: null, ...(s.voice ? { audioUrl: await host.media.signedUrl(s.voice.path) } : {}) }
-    : { ...s, more: undefined, ...(await host.media.urls(s as MediaSnap<M>)) })
+    : { ...s, more: undefined, ...(await mediaUrlsOf(s as MediaSnap<M>)) })
+  // A carousel's extras are signed by the app's own urls() when it signs them; else each one goes through that same call
+  // on its own, as a one-picture snap, so every app draws a carousel with no code of its own.
+  const mediaUrlsOf = async (s: MediaSnap<M>): Promise<MediaUrls> => {
+    const urls = await host.media.urls(s)
+    if (!s.more?.length || urls.more) return urls
+    const more: MoreUrls[] = await Promise.all(s.more.map(async (x, i) => {
+      const u = await host.media.urls({ ...s, id: `${s.id}~${i + 1}`, kind: x.kind, width: x.width, height: x.height, paths: x.paths, video: x.video, more: undefined } as MediaSnap<M>)
+      return { kind: x.kind, thumbUrl: u.thumbUrl, displayUrl: u.displayUrl, ...(u.posterUrl !== undefined ? { posterUrl: u.posterUrl } : {}), ...(u.videoUrl ? { videoUrl: u.videoUrl } : {}) }
+    }))
+    return { ...urls, more }
+  }
   // The one image a tile shows, signed alone; a row the page never draws (the streak's) signs nothing.
   const tileRow = async (s: Snap<M>): Promise<SnapRow> => {
     const path = thumbPathOf(s)
@@ -149,26 +160,55 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     return { ...(justUs ? { justUs } : {}), ...(tags ? { tags } : {}) }
   }
 
+  // The extras of a carousel, filed with no snap record of their own. The app's own fileMore when it has one; else each
+  // one goes through the app's own photo or video pipeline, into a side list (`<collection>-more/<id>`, a receipt naming
+  // the snap it belongs to), so its ticket is checked and claimed exactly as a single picture's is. That route needs a
+  // pipeline that files into the `into.ref` it is handed; an app whose pipeline pins its own record must supply fileMore.
+  async function fileExtras(m: M, snapId: string, items: PlumaItem[]): Promise<MediaPaths[]> {
+    if (!items.length) return []
+    if (host.media.fileMore) return host.media.fileMore(m, items)
+    const side = host.db().collection(`${host.collection}-more`)
+    const out: MediaPaths[] = []
+    for (const it of items) {
+      let filed: FiledMedia | undefined
+      const into = {
+        ref: side.doc(it.photoId),
+        record: (media: FiledMedia) => {
+          filed = media
+          return { by: m, snapId, kind: media.kind, width: media.width, height: media.height, paths: media.paths, ...(media.video ? { video: media.video } : {}), createdAt: nowIso() } as unknown as Omit<Snap<M>, 'id'>
+        },
+      }
+      if (it.kind === 'photo') await host.media.filePhoto(m, it.photoId, it.clientTakenAt, into)
+      else await host.media.fileVideo(m, it.photoId, it.meta!, into)
+      if (!filed) throw new Error('the media pipeline filed no picture')
+      out.push({ kind: filed.kind, width: filed.width, height: filed.height, paths: filed.paths, ...(filed.video ? { video: filed.video } : {}) })
+    }
+    return out
+  }
+
   // The photo went up on the app's own upload ticket, exactly as an album photo does; this files it
-  // as a snap. The caption is checked first, so a bad one never costs the ticket.
+  // as a snap. The caption is checked first, so a bad one never costs the ticket. With `more`, the
+  // extras are filed first and the main picture last, carrying them, so the snap exists once or not at all.
   async function finalizeSnapPhoto(
-    m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown },
+    m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown; more?: PlumaItem[] },
   ): Promise<Snap<M>> {
     const caption = validateCaption(input.caption)
     const extra = await filingExtras(m, input)
+    const more = await fileExtras(m, photoId, input.more ?? [])
     const ref = snaps().doc(photoId)
-    const data = await host.media.filePhoto(m, photoId, input.clientTakenAt, { ref, record: (media) => newSnap(m, media, caption, nowIso(), extra) as Omit<Snap<M>, 'id'> })
+    const data = await host.media.filePhoto(m, photoId, input.clientTakenAt, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { ...extra, more }) as Omit<Snap<M>, 'id'> })
     return { id: photoId, ...data }
   }
 
   async function finalizeSnapVideo(
     m: M, photoId: string,
-    input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; justUs?: unknown; tags?: unknown },
+    input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; justUs?: unknown; tags?: unknown; more?: PlumaItem[] },
   ): Promise<Snap<M>> {
     const caption = validateCaption(input.caption)
     const extra = await filingExtras(m, input)
+    const more = await fileExtras(m, photoId, input.more ?? [])
     const ref = snaps().doc(photoId)
-    const data = await host.media.fileVideo(m, photoId, input.meta, { ref, record: (media) => newSnap(m, media, caption, nowIso(), extra) as Omit<Snap<M>, 'id'> })
+    const data = await host.media.fileVideo(m, photoId, input.meta, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { ...extra, more }) as Omit<Snap<M>, 'id'> })
     return { id: photoId, ...data }
   }
 
@@ -177,9 +217,8 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // so a failure anywhere leaves no snap and the next run retries.
   async function filePlumaPost(m: M, items: PlumaItem[], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }): Promise<Snap<M>> {
     const [main, ...rest] = items
-    if (rest.length && !host.media.fileMore) throw new RuleError('this app files one picture a post', 400)
-    const more = rest.length ? await host.media.fileMore!(m, rest) : []
     const caption = validateCaption(input.caption, PLUMA_CAPTION_MAX)
+    const more = await fileExtras(m, main.photoId, rest)
     const ref = snaps().doc(main.photoId)
     const record = (media: FiledMedia) => newSnap(m, media, caption, nowIso(), { origin: 'pluma', plumaExtra: input.extra, captionLinks: input.captionLinks, more }) as Omit<Snap<M>, 'id'>
     const data = main.kind === 'photo'

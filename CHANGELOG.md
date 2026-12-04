@@ -2,6 +2,24 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.0 (2026-12-04)
+
+- Carousels for every member. The New snap sheet's Photo and Video pickers select several at once (`multiple`), up to
+  ten photos and videos mixed (`SNAP_ITEMS_MAX`). Picked items show as a strip: remove one, move one earlier, or Add more
+  (one picker for photos and videos). They go as ONE snap: the first leads and the rest draw as the carousel. One item
+  is sent exactly as before, with the large preview.
+- The member's `photo` and `video` doors take `more`: up to nine `{ kind, photoId, clientTakenAt? | meta }` items after
+  the main one, each checked as a Pluma post's item is (and each clip's meta as the video door checks it). The store's
+  `finalizeSnapPhoto` / `finalizeSnapVideo` file them first and the main picture last, carrying them in `more`.
+- New client export `postSnapItems(files, caption, opts)`; a retry with `sent` files the same ids again.
+- New exports `SNAP_ITEMS_MAX` and `parseMoreItems` from the package root.
+- An app without `media.fileMore` now files extras through its own `filePhoto` / `fileVideo`, into
+  `<collection>-more/<id>` (a receipt naming the snap), for member carousels and Pluma posts alike. An app whose
+  `media.urls` returns no `more` has each extra signed through `media.urls`.
+- **Breaking:** an app whose pipeline ignores `into.ref` (files into a record of its own choosing) must supply
+  `media.fileMore`, or each extra would be filed as a snap of its own. A Pluma post with several items is no longer
+  refused 400 "this app files one picture a post" by an app without `fileMore`.
+
 ## 0.8.0 (2026-12-04)
 
 - Member keys. A pluma key (`cwp1_...`) now carries a list of doors, so a member connects one computer once and uses it

@@ -38,6 +38,17 @@ export const sameFiling = (s: Pick<Snap, 'caption' | 'extra' | 'captionLinks'>, 
   s.caption === caption && JSON.stringify(s.extra ?? null) === JSON.stringify(extra) && JSON.stringify(s.captionLinks ?? []) === JSON.stringify(links)
 
 export const PLUMA_ITEMS_MAX = 10
+// A snap of several pictures and clips: the main one plus up to nine more, one carousel. The extras are read item by item
+// as a Pluma post's items are; the main id may not appear among them.
+export const SNAP_ITEMS_MAX = PLUMA_ITEMS_MAX
+export function parseMoreItems(raw: unknown, mainId: string): PlumaItem[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw) || raw.length > SNAP_ITEMS_MAX - 1) throw new RuleError(`a snap holds at most ${SNAP_ITEMS_MAX} pictures and clips`, 400)
+  if (raw.length === 0) return []
+  const items = parsePlumaItems({ items: raw })
+  if (items.some((it) => it.photoId === mainId)) throw new RuleError('each photoId may be filed once', 400)
+  return items
+}
 export function parsePlumaItems(body: { items?: unknown; kind?: unknown; photoId?: unknown; clientTakenAt?: unknown; meta?: unknown }): PlumaItem[] {
   const raw = body.items === undefined ? [{ kind: body.kind, photoId: body.photoId, clientTakenAt: body.clientTakenAt, meta: body.meta }] : body.items
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > PLUMA_ITEMS_MAX) throw new RuleError(`items must be a list of 1 to ${PLUMA_ITEMS_MAX}`, 400)

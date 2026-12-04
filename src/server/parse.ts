@@ -1,30 +1,46 @@
 import { RuleError, parseCommentHeart, parseCommentBody, validateVideoDims, localTakenAt } from '../shared-rules.js'
 import type { SnapPatch } from '../types.js'
+import type { PlumaItem } from './host.js'
+import { parseMoreItems } from '../pluma-rules.js'
 
 const id = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || !v) throw new RuleError(`${name} is required`, 400)
   return v
 }
 
+// The extra pictures and clips of a carousel snap, when there are any. Absent or empty: no `more` key at all.
+const moreOf = (b: Record<string, unknown>, photoId: string): { more?: PlumaItem[] } => {
+  const more = parseMoreItems(b.more, photoId)
+  // Each extra clip's meta is checked as the person's own video door checks the main one.
+  for (const it of more) {
+    if (it.kind !== 'video' || !it.meta) continue
+    const takenAt = localTakenAt(it.meta.takenAt ?? it.clientTakenAt)
+    it.meta = { ...validateVideoDims(it.meta), ...(takenAt ? { takenAt } : {}) }
+  }
+  return more.length ? { more } : {}
+}
+
 // The caption is passed through untouched; validateCaption in the store is its one judge.
-export function parseSnapPhotoBody(body: unknown): { photoId: string; caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown } {
+export function parseSnapPhotoBody(body: unknown): { photoId: string; caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown; more?: PlumaItem[] } {
   const b = (body ?? {}) as Record<string, unknown>
+  const photoId = id(b.photoId, 'photoId')
   return {
-    photoId: id(b.photoId, 'photoId'),
+    photoId,
     caption: b.caption,
     clientTakenAt: typeof b.clientTakenAt === 'string' ? b.clientTakenAt : undefined,
     ...('justUs' in b ? { justUs: b.justUs } : {}), ...('tags' in b ? { tags: b.tags } : {}),
+    ...moreOf(b, photoId),
   }
 }
 
 export function parseSnapVideoBody(body: unknown): {
   photoId: string; caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }
-  justUs?: unknown; tags?: unknown
+  justUs?: unknown; tags?: unknown; more?: PlumaItem[]
 } {
   const b = (body ?? {}) as Record<string, unknown>
   const photoId = id(b.photoId, 'photoId')
   const dims = validateVideoDims({ durationSec: b.durationSec, width: b.width, height: b.height })
-  return { photoId, caption: b.caption, meta: { ...dims, takenAt: localTakenAt(b.takenAt) }, ...('justUs' in b ? { justUs: b.justUs } : {}), ...('tags' in b ? { tags: b.tags } : {}) }
+  return { photoId, caption: b.caption, meta: { ...dims, takenAt: localTakenAt(b.takenAt) }, ...('justUs' in b ? { justUs: b.justUs } : {}), ...('tags' in b ? { tags: b.tags } : {}), ...moreOf(b, photoId) }
 }
 
 export function parseSnapPatch(body: unknown, allow: { tags?: boolean; justUs?: boolean } = {}): SnapPatch {

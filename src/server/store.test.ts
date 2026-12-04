@@ -337,13 +337,62 @@ describe('filePlumaPost', () => {
     expect(s.id).toBe('p1')
     expect((await store.getSnapView('ana', 'p1'))?.more).toHaveLength(2)
   })
-  it('files no record when an extra fails, and refuses several items when the app has no fileMore', async () => {
+  it('files no record when an extra fails, and files extras through the photo pipeline when the app has no fileMore', async () => {
     const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma', pairUrl: () => 'u' } })
     ;(host.media.fileMore as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new RuleError('upload not found or expired', 400))
     const store = createCowitnessStore(host)
     await expect(store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })).rejects.toThrow(/expired/)
     expect(f.raw('snaps', 'p1')).toBeUndefined()
+    // With no fileMore of its own, the app's photo pipeline files the extra into the side list.
     delete (host.media as { fileMore?: unknown }).fileMore
-    await expect(store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })).rejects.toThrow(/one picture a post/)
+    await store.filePlumaPost('ana', [{ kind: 'photo', photoId: 'p1' }, { kind: 'photo', photoId: 'p2' }], { caption: 'x', captionLinks: [], extra: { key: 'k1' } })
+    expect(f.raw('snaps-more', 'p2')).toMatchObject({ snapId: 'p1' })
+    expect(f.raw('snaps', 'p1')).toMatchObject({ more: [{ kind: 'photo' }] })
+  })
+})
+
+describe('a member files several pictures as one snap', () => {
+  const vid = { durationSec: 4, width: 390, height: 844 }
+  it('files the extras through the app\'s fileMore, then the main picture with them in its more', async () => {
+    const { host, f, store } = setup()
+    const s = await store.finalizeSnapPhoto('ana', 'm1', { caption: 'the walk', more: [{ kind: 'photo', photoId: 'm2' }, { kind: 'video', photoId: 'm3', meta: vid }] })
+    expect(host.media.fileMore).toHaveBeenCalledWith('ana', [{ kind: 'photo', photoId: 'm2' }, { kind: 'video', photoId: 'm3', meta: vid }])
+    expect(s.id).toBe('m1')
+    expect(f.raw('snaps', 'm1')).toMatchObject({ by: 'ana', caption: 'the walk', more: [{ kind: 'photo' }, { kind: 'video' }] })
+    expect(f.raw('snaps', 'm2')).toBeUndefined()
+    const view = await store.getSnapView('ana', 'm1')
+    expect(view?.more).toHaveLength(2)
+  })
+  it('with no fileMore, files each extra through the app\'s own photo and video pipeline into a side list, never as its own snap', async () => {
+    const { host, f, store } = setup()
+    delete (host.media as { fileMore?: unknown }).fileMore
+    ;(host.media.urls as ReturnType<typeof vi.fn>).mockImplementation(async (s: { paths: { thumb: string; display: string } }) => ({ thumbUrl: `signed:${s.paths.thumb}`, displayUrl: `signed:${s.paths.display}` }))
+    await store.finalizeSnapVideo('ana', 'v1', { caption: '', meta: vid, more: [{ kind: 'photo', photoId: 'm2', clientTakenAt: '2026-12-04T09:00:00.000Z' }, { kind: 'video', photoId: 'm3', meta: vid }] })
+    expect((host.media.filePhoto as ReturnType<typeof vi.fn>).mock.calls[0].slice(0, 3)).toEqual(['ana', 'm2', '2026-12-04T09:00:00.000Z'])
+    expect((host.media.fileVideo as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1])).toEqual(['m3', 'v1'])
+    expect(f.raw('snaps', 'm2')).toBeUndefined()
+    expect(f.raw('snaps', 'm3')).toBeUndefined()
+    expect(f.raw('snaps-more', 'm2')).toMatchObject({ by: 'ana', snapId: 'v1', kind: 'photo' })
+    expect(f.raw('snaps', 'v1')).toMatchObject({ kind: 'video', more: [{ kind: 'photo' }, { kind: 'video' }] })
+    // The app's urls() signs only the main picture; the package signs each extra through the same call.
+    const view = await store.getSnapView('ana', 'v1')
+    expect(view?.more).toEqual([
+      { kind: 'photo', thumbUrl: 'signed:p/thumb/x.jpg', displayUrl: 'signed:p/display/x.jpg' },
+      { kind: 'video', thumbUrl: 'signed:p/thumb/x.jpg', displayUrl: 'signed:p/display/x.jpg' },
+    ])
+  })
+  it('checks the caption before any extra is filed, and files no snap when an extra fails', async () => {
+    const { host, f, store } = setup()
+    await expect(store.finalizeSnapPhoto('ana', 'm1', { caption: 'x'.repeat(501), more: [{ kind: 'photo', photoId: 'm2' }] })).rejects.toThrow(/caption/)
+    expect(host.media.fileMore).not.toHaveBeenCalled()
+    ;(host.media.fileMore as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new RuleError('upload not found or expired', 400))
+    await expect(store.finalizeSnapPhoto('ana', 'm1', { caption: '', more: [{ kind: 'photo', photoId: 'm2' }] })).rejects.toThrow(/expired/)
+    expect(f.raw('snaps', 'm1')).toBeUndefined()
+  })
+  it('a single picture files exactly as before', async () => {
+    const { host, f, store } = setup()
+    await store.finalizeSnapPhoto('ana', 'm1', { caption: 'one' })
+    expect(host.media.fileMore).not.toHaveBeenCalled()
+    expect(f.raw('snaps', 'm1')?.more).toBeUndefined()
   })
 })

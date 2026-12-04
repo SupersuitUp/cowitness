@@ -1,4 +1,5 @@
 import { clientConfig } from './config.js'
+import { SNAP_ITEMS_MAX } from '../pluma-rules.js'
 import { toJpeg } from './reencode.js'
 import { postJson, takenAt } from './upload.js'
 import { sendVideoBytes } from './upload.js'
@@ -51,6 +52,53 @@ export async function postSnap(file: File, caption: string, opts: SnapOptions = 
   await fileSnap(file, caption, sent, false, opts.extra)
 }
 
+
+type MoreItem =
+  | { kind: 'photo'; photoId: string; clientTakenAt?: string }
+  | { kind: 'video'; photoId: string; meta: VideoMeta & { takenAt?: string } }
+
+// Several pictures and clips as ONE snap, drawn as a carousel. Each item's bytes go up on the app's own ticket, one after
+// another, then the first is filed with the rest in `more`, in the order picked. One item is exactly postSnap.
+// A retry with `sent` (every item already stored) files the same ids again; the server files them once, and when that
+// filing is refused and the snap is not found under the first id, every item starts over from a fresh ticket.
+export async function postSnapItems(files: File[], caption: string, opts: Omit<SnapOptions, 'sent' | 'onSent' | 'composed'> & {
+  sent?: SentSnap[] | null; onSent?(sent: SentSnap[]): void; composed?: (file: File) => boolean
+} = {}): Promise<void> {
+  if (files.length === 0) throw new Error('nothing to send')
+  if (files.length > SNAP_ITEMS_MAX) throw new Error(`a snap holds at most ${SNAP_ITEMS_MAX} pictures and clips`)
+  if (files.length === 1) {
+    const [only] = files
+    return postSnap(only, caption, {
+      ...(opts.onProgress ? { onProgress: opts.onProgress } : {}), composed: opts.composed?.(only) === true,
+      ...(opts.sent?.[0] ? { sent: opts.sent[0] } : {}), ...(opts.onSent ? { onSent: (s) => opts.onSent!([s]) } : {}),
+      ...(opts.extra ? { extra: opts.extra } : {}),
+    })
+  }
+  if (opts.sent?.length === files.length && (await fileItems(files, caption, opts.sent, true, opts.extra)) === 'filed') return
+  const sent: SentSnap[] = []
+  for (const [i, file] of files.entries()) {
+    sent.push(await sendBytes(file, (f) => opts.onProgress?.((i + f) / files.length), opts.composed?.(file) === true))
+    opts.onProgress?.((i + 1) / files.length)
+  }
+  opts.onSent?.(sent)
+  await fileItems(files, caption, sent, false, opts.extra)
+}
+
+async function fileItems(files: File[], caption: string, sent: SentSnap[], retry: boolean, extra?: SnapExtra): Promise<'filed' | 'gone'> {
+  const more: MoreItem[] = []
+  for (let i = 1; i < files.length; i++) {
+    const s = sent[i]
+    if (s.kind === 'video') {
+      const stamp = files[i].lastModified
+      more.push({ kind: 'video', photoId: s.photoId, meta: { ...s.meta, ...(Number.isFinite(stamp) && stamp > 0 ? { takenAt: localWallClock(stamp) } : {}) } })
+    } else {
+      const shotAt = await takenAt(files[i])
+      more.push({ kind: 'photo', photoId: s.photoId, ...(shotAt ? { clientTakenAt: shotAt } : {}) })
+    }
+  }
+  return fileSnap(files[0], caption, sent[0], retry, extra, more)
+}
+
 async function sendBytes(file: File, onProgress?: (fraction: number) => void, composed = false): Promise<SentSnap> {
   if (isVideoFile(file)) {
     const { photoId, meta } = await sendVideoBytes(file, { onProgress })
@@ -65,16 +113,16 @@ async function sendBytes(file: File, onProgress?: (fraction: number) => void, co
   return { kind: 'photo', photoId }
 }
 
-async function fileSnap(file: File, caption: string, sent: SentSnap, retry: boolean, extra?: SnapExtra): Promise<'filed' | 'gone'> {
+async function fileSnap(file: File, caption: string, sent: SentSnap, retry: boolean, extra?: SnapExtra, more?: MoreItem[]): Promise<'filed' | 'gone'> {
   const stamp = Number.isFinite(file.lastModified) && file.lastModified > 0 ? file.lastModified : null
   const shotAt = sent.kind === 'photo' ? await takenAt(file) : undefined
   const done = sent.kind === 'video'
     ? await postJson(`${clientConfig().apiBase}/video`, {
       photoId: sent.photoId, caption, durationSec: sent.meta.durationSec, width: sent.meta.width, height: sent.meta.height,
-      ...(stamp ? { takenAt: localWallClock(stamp) } : {}), ...extraBody(extra),
+      ...(stamp ? { takenAt: localWallClock(stamp) } : {}), ...extraBody(extra), ...(more?.length ? { more } : {}),
     })
     : await postJson(`${clientConfig().apiBase}/photo`, {
-      photoId: sent.photoId, caption, ...(shotAt ? { clientTakenAt: shotAt } : {}), ...extraBody(extra),
+      photoId: sent.photoId, caption, ...(shotAt ? { clientTakenAt: shotAt } : {}), ...extraBody(extra), ...(more?.length ? { more } : {}),
     })
   if (done.ok) return 'filed'
   const reason = await refusal(done)

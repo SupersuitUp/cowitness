@@ -9,7 +9,8 @@ import { SnapCamera } from './snap-camera.js'
 import { openStream } from './dual-camera.js'
 import { askForMotion } from './upright.js'
 import { PickedPreview } from './picked-preview.js'
-import { postSnap, type SentSnap } from './snap-upload.js'
+import { postSnap, postSnapItems, type SentSnap } from './snap-upload.js'
+import { SNAP_ITEMS_MAX } from '../pluma-rules.js'
 import type { TagChoice } from '../types.js'
 import { clientFeatures } from './config.js'
 import { VoiceNote } from './voice-note.js'
@@ -20,8 +21,11 @@ import { sharesToAny, useLinkedApps } from './linked-apps.js'
 import { useCowitnessTheme } from './theme.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
-// opens the library; both happen inside the tap, or iOS refuses them. Either one ends as a file,
-// and the sheet rises on the file, for an optional caption and Send. Each option the app turned on
+// opens the library; both happen inside the tap, or iOS refuses them. Either one ends as files,
+// and the sheet rises on them, for an optional caption and Send. The library pickers take several
+// at once (up to SNAP_ITEMS_MAX, photos and videos mixed): they show as a strip to reorder or trim,
+// and go as ONE snap whose first item leads and whose rest the snap draws as a carousel. One item
+// is sent exactly as a single snap always was. Each option the app turned on
 // adds its own piece (a voice note, "just us", a tag) and with every option off nothing is added.
 // "Just us" is offered only to a person the app says shares (`shares`), because the server refuses it
 // from anyone else. With linked apps, each app the person has linked is offered as "Also share to",
@@ -42,7 +46,12 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
   const heldForResend = useRef(false)
   const photos = useRef<HTMLInputElement>(null)
   const videos = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<File | null>(null)
+  const more = useRef<HTMLInputElement>(null)
+  // What was picked, in the order it will be posted. Each item keeps its own id for its preview.
+  const [items, setItems] = useState<{ id: string; file: File }[]>([])
+  const [trimmed, setTrimmed] = useState(false)
+  const nextId = useRef(0)
+  const file = items.length === 1 ? items[0].file : null
   const [caption, setCaption] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'failed'>('idle')
   // The back camera, asked for in the tap that opens the capture layer. Null: the layer is shut.
@@ -50,10 +59,10 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
   const [progress, setProgress] = useState(0)
   // What an earlier Send of this same pick already stored, so trying again files it rather than
   // uploading it twice. A new pick, or closing the sheet, forgets it.
-  const sent = useRef<SentSnap | null>(null)
+  const sent = useRef<SentSnap[] | null>(null)
   // Bytes the capture layer drew are already a normalized jpeg; running them through the upload
   // path's re-encode would be a second lossy generation on pixels that have been through one.
-  const drawn = useRef(false)
+  const drawn = useRef<File | null>(null)
 
   // Everything the camera needs a gesture for happens here, the way the microphone is asked for
   // in the Witness tap: the permission and the stream both belong to this tap, not to an effect.
@@ -68,14 +77,23 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
 
   // A snap the camera composed goes to the same sheet a picked photo goes to, with nothing
   // stored yet to reuse.
-  const captured = (taken: File) => { setCamera(null); sent.current = null; drawn.current = true; setFile(taken) }
+  const withIds = (files: File[]) => files.map((f) => ({ id: `pick-${nextId.current++}`, file: f }))
+  // Any change to what is picked forgets what an earlier Send stored: the post is a different one now.
+  const change = (next: { id: string; file: File }[]) => { sent.current = null; setItems(next) }
+  const capped = (next: { id: string; file: File }[]) => { setTrimmed(next.length > SNAP_ITEMS_MAX); change(next.slice(0, SNAP_ITEMS_MAX)) }
 
-  const picked = (files: File[]) => { sent.current = null; drawn.current = false; setFile(files[0] ?? null) }
+  const captured = (taken: File) => { setCamera(null); drawn.current = taken; setTrimmed(false); change(withIds([taken])) }
+
+  // A fresh pick from the home starts a new post; "Add more" on the open sheet adds to it.
+  const picked = (files: File[]) => { drawn.current = null; capped(withIds(files)) }
+  const added = (files: File[]) => capped([...items, ...withIds(files)])
+  const remove = (i: number) => { setTrimmed(false); change(items.filter((_, j) => j !== i)) }
+  const earlier = (i: number) => { const next = [...items]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; change(next) }
 
   const pickInstead = () => { setCamera(null); photos.current?.click() }
 
   const close = () => {
-    setFile(null); setCaption(''); setState('idle'); setProgress(0); sent.current = null; drawn.current = false
+    setItems([]); setTrimmed(false); setCaption(''); setState('idle'); setProgress(0); sent.current = null; drawn.current = null
     if (voice && !heldForResend.current) void forget(indexedDbVault() ?? memoryVault(), voice.id).catch(() => {})
     heldForResend.current = false
     setVoice(null); setJustUs(false); setTag(''); setAlso([])
@@ -92,13 +110,19 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
   }
 
   const send = async () => {
-    if ((!file && !voice) || state === 'sending') return
+    if ((!items.length && !voice) || state === 'sending') return
     setState('sending')
     const extra = { ...(justUs ? { justUs: true } : {}), ...(tag ? { tags: [tag] } : {}), ...(also.length && !justUs ? { alsoShareTo: also } : {}) }
     try {
       if (voice) await sendVoice(voice, extra)
       else if (file) await postSnap(file, caption, {
-        onProgress: setProgress, composed: drawn.current,
+        onProgress: setProgress, composed: drawn.current === file,
+        ...(sent.current?.[0] ? { sent: sent.current[0] } : {}),
+        onSent: (s) => { sent.current = [s] },
+        ...(Object.keys(extra).length ? { extra } : {}),
+      })
+      else if (items.length > 1) await postSnapItems(items.map((it) => it.file), caption, {
+        onProgress: setProgress, composed: (f) => drawn.current === f,
         ...(sent.current ? { sent: sent.current } : {}),
         onSent: (s) => { sent.current = s },
         ...(Object.keys(extra).length ? { extra } : {}),
@@ -154,20 +178,57 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />
       )}
-      <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple={false} onFiles={picked} />
-      <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple={false} onFiles={picked} />
+      <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple onFiles={picked} />
+      <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple onFiles={picked} />
+      <PhotoInput ref={more} label="Add more photos or videos" accept="image/*,video/*" multiple onFiles={added} />
       {recording && (
         <BottomSheet title="Voice note" onClose={() => setRecording(false)}>
           <VoiceNote onCancel={() => setRecording(false)} onRecorded={(r) => { setRecording(false); sent.current = null; heldForResend.current = false; setVoice(r) }} />
         </BottomSheet>
       )}
-      {(file || voice) && (
+      {(items.length > 0 || voice) && (
         <BottomSheet title="New snap" onClose={close} locked={state === 'sending'}>
-          <div className="relative mx-auto mt-3 aspect-square w-40 overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE }}>
-            {file ? <PickedPreview photo={{ id: 'snap', file }} /> : voice && (
-              <span className="flex h-full w-full items-center justify-center text-[28px]" style={{ color: INK, fontFamily: SERIF }}>{formatClock(voice.durationSec)}</span>
-            )}
-          </div>
+          {items.length > 1 ? (
+            <>
+              <ul aria-label="Picked" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1" style={{ scrollbarWidth: 'none' }}>
+                {items.map((it, i) => (
+                  <li key={it.id} className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE }}>
+                    <PickedPreview photo={it} />
+                    <button
+                      type="button" aria-label={`Remove ${i + 1} of ${items.length}`} onClick={() => remove(i)} disabled={state === 'sending'}
+                      className="absolute right-0 top-0 flex h-9 w-9 items-start justify-end p-1"
+                    >
+                      <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none text-white" style={{ backgroundColor: 'rgba(42,35,27,.72)' }}>×</span>
+                    </button>
+                    {i > 0 && (
+                      <button
+                        type="button" aria-label={`Move ${i + 1} of ${items.length} earlier`} onClick={() => earlier(i)} disabled={state === 'sending'}
+                        className="absolute bottom-0 left-0 flex h-9 w-9 items-end justify-start p-1"
+                      >
+                        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none text-white" style={{ backgroundColor: 'rgba(42,35,27,.72)' }}>‹</span>
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-center text-sm" style={{ color: MUTED }}>{`${items.length} in one post. The first one leads.`}</p>
+            </>
+          ) : (
+            <div className="relative mx-auto mt-3 aspect-square w-40 overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE }}>
+              {file ? <PickedPreview photo={items[0]} /> : voice && (
+                <span className="flex h-full w-full items-center justify-center text-[28px]" style={{ color: INK, fontFamily: SERIF }}>{formatClock(voice.durationSec)}</span>
+              )}
+            </div>
+          )}
+          {trimmed && <p className="mt-2 text-center text-sm" style={{ color: MUTED }}>{`A post holds up to ${SNAP_ITEMS_MAX}. The first ${SNAP_ITEMS_MAX} are kept.`}</p>}
+          {items.length > 0 && items.length < SNAP_ITEMS_MAX && state !== 'sending' && (
+            <button
+              type="button" onClick={() => more.current?.click()}
+              className="mx-auto mt-2 flex h-11 items-center justify-center px-4 text-sm" style={{ color: INK }}
+            >
+              Add more
+            </button>
+          )}
           {voice && languages?.length ? (
             <select
               aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value)}
