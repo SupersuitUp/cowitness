@@ -178,7 +178,7 @@ so is an option turned on without the host part it needs.
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
 | `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
-| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `member()` and `check()`, and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
+| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `member()` (`check()` is optional extra policy), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
 whatever the options say later: with no circle to say who shares, it is its author's alone.
@@ -232,13 +232,13 @@ before it is sent, so overlapping or repeated runs never send it twice. The app 
 `plumaPosts: true` (in `host.features`, off by default) lets a member's Pluma file a moment of its own
 into the feature. The moment is filed through the pluma door, `handlers.agent.pluma.file.POST`, mounted under
 the agent route. The app's own key check decides who may file (`host.pluma.member`), and
-`host.pluma.check` runs before any media is filed; its refusal is the door's answer. The server sets
+`host.pluma.check`, when set, runs before any media is filed; its refusal is the door's answer. The server sets
 `origin: 'pluma'` itself, so a request never can. `extra` holds the app's own data, stored as sent, and
 a `key` makes a repeat answer `{ same: true }` rather than filing twice.
 
 A pluma moment's caption may run to 1,000 characters (`PLUMA_CAPTION_MAX`); a person's snap stays at 500.
 
-**The door's own check (proof of work).** After `host.pluma.check` passes a post, the door runs its own, from
+**The door's own check (proof of work).** After `host.pluma.check` (when set) passes a post, the door runs its own, from
 `@supersuit/cowitness/pluma` (`plumaPostRefusal`): first the do-not-contact list over every word it would store (the
 caption, every string and key of `extra`, every link URL), then the proof rule over `extra.proofs`. The app keeps no
 names: the owners set `PLUMA_DNC_HASHES` (`PLUMABOOK_DNC_HASHES` is still read), a comma list of the sha256 of each

@@ -62,7 +62,7 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (f.links.apps.some((a) => a.shareFrom) && (!isFn(l.photoTicket) || !isFn(l.videoTicket))) missing.push('links.photoTicket() and links.videoTicket() (to receive from a linked app)')
     }
   }
-  if (f.plumaPosts && (!isFn(host.pluma?.member) || !isFn(host.pluma?.check))) missing.push('pluma.member() and pluma.check() (for pluma posts)')
+  if (f.plumaPosts && !isFn(host.pluma?.member)) missing.push('pluma.member() (for pluma posts)')
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }

@@ -171,6 +171,14 @@ describe("the pluma door's own check (picture proof, and the check that cannot b
     expect((await off.h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'pn2', caption: 'plain', extra: { key: 'kz', kind: 'freed' } }))).status).toBe(503)
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
+  it('a host.pluma with no check builds the store and files a post (201)', async () => {
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: plumaMember, env: DNC_ENV, proof: 'picture' } as never })
+    host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
+    const h = createCowitnessHandlers(host, createCowitnessStore(host))
+    const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'nc1', caption: 'a plain line', extra: { key: 'knc', kind: 'freed' } }))
+    expect(r.status).toBe(201)
+    expect(f.raw('snaps', 'nc1')).toMatchObject({ origin: 'pluma' })
+  })
   it('proofOfWork no longer exists on the host type', () => {
     // @ts-expect-error proofOfWork was removed: the do-not-contact check cannot be turned off
     const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, proofOfWork: false }
