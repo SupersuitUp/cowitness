@@ -256,7 +256,7 @@ approves a Mac's pairing code; the answer adds `paired: { mac }`), or `{ kind, o
 posting on, nor approve its own pairing, because only the member's own session reaches this door.
 
 **Who may.** `host.pluma.members`, when set, names the only members who may turn posting on and approve a pairing. Anyone
-else gets 403 on the yes, and GET answers `{ allowed: false }` and nothing more, so the screen draws nothing. A key whose
+else gets 403 on any change (nothing is written for them), and GET answers `{ allowed: false }` and nothing more, so the screen draws nothing. A key whose
 member is not in `members` stops working. Absent, every member may.
 
 **Pairing a Mac (pluma keys).** A Mac gets a key that files Pluma posts as one member and does nothing else, in the shape
@@ -265,8 +265,12 @@ of the OAuth device grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)):
 1. The Mac calls `POST <api>/agent/pluma/pair/start` with `{ mac }` (its name; no key) and gets `{ deviceCode, userCode,
    url, expiresIn: 600, interval: 5 }`. `userCode` is `XXXX-XXXX`, letters and digits without 0, O, 1 or I. `url` is
    `host.pluma.pairUrl(userCode)`, the app's settings page with the code (`<site>/cowitness/settings?pair=<code>`). The Mac
-   sends its own member that link. At most five codes start in one minute across the app (429).
-2. The member opens the link on the phone, checks the code matches the one on the Mac, and taps the yes: `POST
+   sends its own member that link. At most five codes start in one minute across the app (429), counted in one record a
+   minute (`start:<YYYYMMDDHHmm>`) inside the transaction that writes the code. An expired code is deleted when a claim
+   meets it.
+2. The member opens the link on the phone. Before the tap, the screen reads `GET <api>/pluma/pair?code=<userCode>`
+   (`handlers.pluma.pair.GET`, session only), which answers `{ mac }` for a live code and 404 otherwise, so the member
+   sees which Mac they connect. They check the code matches the one on the Mac, and tap the yes: `POST
    <api>/pluma/settings` with `{ posting: true, consent, pair: userCode }`. One transaction turns posting on and binds the
    code to that member. A code that is unknown, expired or already used is 403 `this code is not active`, and nothing is
    saved, posting included.
@@ -286,8 +290,9 @@ them, `.DELETE` with `{ id }` revokes one (only the member's own; any other id i
 <api>/agent/pluma/macs` lists that key's member's Macs, and `DELETE <api>/agent/pluma/macs` revokes the key that made the
 request. `createPlumaKeys` is internal; an app reaches pairing only through these doors.
 
-**Mounting.** Mount `handlers.pluma.settings` (GET, POST) and `handlers.pluma.macs` (GET, DELETE) on their own session
-routes, for example `<api>/pluma/settings/route.ts` and `<api>/pluma/macs/route.ts`. The Mac's doors sit in the agent
+**Mounting.** Mount `handlers.pluma.settings` (GET, POST), `handlers.pluma.pair` (GET) and `handlers.pluma.macs` (GET,
+DELETE) on their own session routes, for example `<api>/pluma/settings/route.ts`, `<api>/pluma/pair/route.ts` and
+`<api>/pluma/macs/route.ts`. The Mac's doors sit in the agent
 catch-all, `<api>/agent/[[...part]]/route.ts`, beside `agent.ticket`, `agent.file` and `agent.snap`:
 
 | Method and path under `<api>/agent` | `handlers.agent` |

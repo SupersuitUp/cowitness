@@ -35,6 +35,19 @@ export function fakeFirestore() {
   const query = (name: string, keep: (d: Data) => boolean) => ({
     get: async () => ({ docs: [...coll(name).entries()].filter(([, d]) => keep(d)).map(([id]) => snapshot(name, id)) }),
   })
+  let txChain: Promise<void> = Promise.resolve()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const runOne = async <T>(fn: (tx: any) => Promise<T>): Promise<T> => {
+    const writes: (() => void)[] = []
+    const tx = {
+      get: (r: { get(): Promise<unknown> }) => r.get(),
+      set: (r: { collectionName: string; id: string }, data: Data) => { writes.push(() => coll(r.collectionName).set(r.id, structuredClone(data))) },
+      delete: (r: { collectionName: string; id: string }) => { writes.push(() => coll(r.collectionName).delete(r.id)) },
+    }
+    const out = await fn(tx)
+    for (const w of writes) w()
+    return out
+  }
   const db = {
     collection: (name: string) => ({
       doc: (id?: string) => ref(name, id ?? `auto${++auto}`),
@@ -46,18 +59,14 @@ export function fakeFirestore() {
     }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getAll: async (...refs: any[]) => refs.map((r) => snapshot(r.collectionName, r.id)),
-    // Writes apply only when the callback returns, as a committed transaction's do.
+    // Writes apply only when the callback returns, as a committed transaction's do. Transactions run one at a time
+    // (a promise chain), so two overlapping ones behave as Firestore's serializable transactions do: the second reads
+    // what the first committed. A transaction must not start another inside its callback (it would wait forever).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    runTransaction: async <T>(fn: (tx: any) => Promise<T>): Promise<T> => {
-      const writes: (() => void)[] = []
-      const tx = {
-        get: (r: { get(): Promise<unknown> }) => r.get(),
-        set: (r: { collectionName: string; id: string }, data: Data) => { writes.push(() => coll(r.collectionName).set(r.id, structuredClone(data))) },
-        delete: (r: { collectionName: string; id: string }) => { writes.push(() => coll(r.collectionName).delete(r.id)) },
-      }
-      const out = await fn(tx)
-      for (const w of writes) w()
-      return out
+    runTransaction: <T>(fn: (tx: any) => Promise<T>): Promise<T> => {
+      const run = txChain.then(() => runOne(fn))
+      txChain = run.then(() => undefined, () => undefined)
+      return run
     },
     batch: () => {
       const ops: (() => void)[] = []

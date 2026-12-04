@@ -110,6 +110,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     plumaOn()
     const m = await signedIn(req)
     let paired: { mac: string } | undefined
+    // A member outside `members` changes nothing at all: no record is written for them.
+    if (change && !plumaAllowed(host, m)) throw new RuleError('this app has not opened Pluma posts to you', 403)
     if (change) paired = (await changePlumaSettings(host, m, ((await req.json()) ?? {}) as Record<string, unknown>)).paired
     if (!plumaAllowed(host, m)) return Response.json({ allowed: false })
     const sw = await readSwitches(host, m)
@@ -124,6 +126,17 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       settings: {
         GET: (req: Request) => handle(() => settings(req, false)),
         POST: (req: Request) => handle(() => settings(req, true)),
+      },
+      // The yes sheet's read before the tap: `?code=<userCode>` answers `{ mac }` for a live code, so the member sees which
+      // Mac they connect. Session only; 404 for a code that is not live, or a member outside `members`.
+      pair: {
+        GET: (req: Request) => handle(async () => {
+          plumaOn()
+          const m = await signedIn(req)
+          const found = await plumaKeys.peek(m, new URL(req.url).searchParams.get('code'))
+          if (!found) throw new RuleError('not found', 404)
+          return Response.json(found)
+        }),
       },
       // The member's connected Macs (live pluma keys). Session only. DELETE body { id } revokes one of their own.
       macs: {

@@ -52,7 +52,9 @@ describe('pair start', () => {
     const stored = JSON.stringify(f.all('pl'))
     expect(stored).not.toContain(s.deviceCode)
     expect(stored).not.toContain(s.userCode)
-    const [doc] = Object.entries(f.all('pl'))
+    const pairs = Object.entries(f.all('pl')).filter(([k]) => k.startsWith('pair:'))
+    expect(pairs).toHaveLength(1)
+    const [doc] = pairs
     expect(doc[0]).toMatch(/^pair:[0-9a-f]{64}$/)
     expect(doc[1]).toMatchObject({ mac: 'Studio', approvedBy: null, claimedAt: null })
   })
@@ -60,6 +62,25 @@ describe('pair start', () => {
     const { h } = setup()
     for (let i = 0; i < 5; i++) await started(h)
     expect((await h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac: 'Studio' }))).status).toBe(429)
+  })
+  it('keeps the start count in one window record a minute, and never reads the pair records to count', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T10:07:30Z'))
+    const { h, f } = setup()
+    await started(h)
+    await started(h)
+    expect(f.raw('pl', 'start:202612031007')).toMatchObject({ n: 2 })
+    for (let i = 0; i < 3; i++) await started(h)
+    expect((await h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac: 'Studio' }))).status).toBe(429)
+    vi.setSystemTime(new Date('2026-12-03T10:08:01Z'))
+    await started(h)
+    expect(f.raw('pl', 'start:202612031008')).toMatchObject({ n: 1 })
+  })
+  it('lets at most five of twenty starts at once through', async () => {
+    const { h } = setup()
+    const rs = await Promise.all(Array.from({ length: 20 }, () => h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac: 'Studio' }))))
+    expect(rs.filter((r) => r.status === 200)).toHaveLength(5)
+    expect(rs.filter((r) => r.status === 429)).toHaveLength(15)
   })
   it('refuses a body with no Mac name (400)', async () => {
     expect((await setup().h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', {}))).status).toBe(400)
@@ -102,6 +123,23 @@ describe('pair claim', () => {
     expect((await claim(h, s.deviceCode)).status).toBe(401)
     expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(403)
   })
+  it('two claims at once after the yes give exactly one key', async () => {
+    const { h, f } = setup()
+    const s = await started(h)
+    await h.pluma.settings.POST(yes(s.userCode))
+    const rs = await Promise.all([claim(h, s.deviceCode), claim(h, s.deviceCode)])
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 401])
+    expect(Object.keys(f.all('pl')).filter((k) => k.startsWith('key:'))).toHaveLength(1)
+  })
+  it('an expired code met by a claim is deleted', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'))
+    const { h, f } = setup()
+    const s = await started(h)
+    vi.setSystemTime(new Date('2026-12-03T10:10:01Z'))
+    expect((await claim(h, s.deviceCode)).status).toBe(401)
+    expect(Object.keys(f.all('pl')).filter((k) => k.startsWith('pair:'))).toHaveLength(0)
+  })
   it('an unknown code is 401', async () => {
     expect((await claim(setup().h, 'x'.repeat(43))).status).toBe(401)
   })
@@ -121,6 +159,26 @@ describe('the yes with a pair', () => {
     expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(200)
     who = 'ben'
     expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(403)
+  })
+  it('approves the live code when an old record carries the same code hash', async () => {
+    const { h, f, host } = setup()
+    const s = await started(h)
+    const [id, live] = Object.entries(f.all('pl')).find(([k]) => k.startsWith('pair:'))!
+    // The old record comes first in a read, so taking the first match would take it.
+    await host.db().collection('pl').doc(id).delete()
+    f.seed('pl', { 'pair:old': { ...live, mac: 'Old', approvedBy: 'ben', expiresAt: '2020-01-01T00:00:00.000Z' }, [id]: live })
+    const r = await h.pluma.settings.POST(yes(s.userCode))
+    expect(r.status).toBe(200)
+    expect((await r.json()).paired).toEqual({ mac: 'Studio' })
+  })
+  it('a member outside members writes nothing with any change (403)', async () => {
+    const { h, f } = setup({ members: ['ana'] })
+    who = 'ben'
+    for (const b of [{ posting: false }, { kind: 'freed', on: false }, { posting: true, consent: WORDS.label }]) {
+      expect((await h.pluma.settings.POST(json('pluma/settings', b))).status).toBe(403)
+    }
+    expect(f.raw('pl', 'posting:ben')).toBeUndefined()
+    expect(f.raw('pl', 'kinds:ben')).toBeUndefined()
   })
   it('a member outside members cannot approve (403), and settings says allowed false', async () => {
     const { h, f } = setup({ members: ['ana'] })
@@ -202,6 +260,34 @@ describe('connected Macs', () => {
     expect((await h.agent.pluma.macs.GET(bare('agent/pluma/macs'))).status).toBe(401)
     who = null
     expect((await h.pluma.macs.GET(bare('pluma/macs'))).status).toBe(403)
+  })
+})
+
+describe('the pair read', () => {
+  const read = (h: ReturnType<typeof setup>['h'], code: string) => h.pluma.pair.GET(bare(`pluma/pair?code=${encodeURIComponent(code)}`))
+  it('names the Mac of a live code to an allowed signed-in member, before the yes', async () => {
+    const { h } = setup()
+    const s = await started(h, 'Gary MacBook')
+    const r = await read(h, s.userCode)
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ mac: 'Gary MacBook' })
+  })
+  it('is 404 for an unknown, approved or expired code, and for a member outside members; 403 with no session', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'))
+    const { h } = setup({ members: ['ana'] })
+    const s = await started(h)
+    expect((await read(h, 'ZZZZ-ZZZZ')).status).toBe(404)
+    who = 'ben'
+    expect((await read(h, s.userCode)).status).toBe(404)
+    who = null
+    expect((await read(h, s.userCode)).status).toBe(403)
+    who = 'ana'
+    const t = await started(h)
+    await h.pluma.settings.POST(yes(t.userCode))
+    expect((await read(h, t.userCode)).status).toBe(404)
+    vi.setSystemTime(new Date('2026-12-03T10:10:01Z'))
+    expect((await read(h, s.userCode)).status).toBe(404)
   })
 })
 
