@@ -74,6 +74,16 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
     const mem = (host.pluma as { members?: unknown } | undefined)?.members
     if (mem !== undefined && (!Array.isArray(mem) || !mem.every(isText))) missing.push('pluma.members, when set, a list of members (for pluma posts)')
   }
+  if (f.memberKeys) {
+    const k = host.keys as Partial<NonNullable<CowitnessHost<M>['keys']>> | undefined
+    if (!k || typeof k !== 'object') missing.push('keys.collection, keys.doors, keys.pairUrl() and keys.pairText (for member keys)')
+    else {
+      if (!isText(k.collection)) missing.push('keys.collection (for member keys)')
+      if (!Array.isArray(k.doors) || !k.doors.every(isText)) missing.push('keys.doors, a list of door names (for member keys)')
+      if (!isFn(k.pairUrl)) missing.push('keys.pairUrl(), the connect link with a pairing code (for member keys)')
+      if (!isText(k.pairText)) missing.push('keys.pairText, the words the Mac sends with the link (for member keys)')
+    }
+  }
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }

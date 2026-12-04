@@ -143,6 +143,23 @@ export interface CowitnessHost<M extends string> {
     members?: readonly M[]
   }
   /**
+   * Required when the `memberKeys` option is on. A member connects one computer once, and its key opens `doors`: the
+   * app's own words for what a key may do (`'sessions'`, `'read'`...), each checked by the app's routes with
+   * `memberFromKey(host, req, door)`. The yes is the session-only `handlers.keys.connect`, on the page `pairUrl` links
+   * to; it grants `doors`, with `'pluma'` first when Pluma posts are on and the member may post. Pluma posting stays
+   * its own switch. Pairing codes and keys live in `collection`; an app with Pluma posts passes `pluma.collection`, so
+   * keys paired before keep working.
+   */
+  keys?: {
+    collection: string
+    /** What one connect yes grants, before `'pluma'`. */
+    doors: readonly string[]
+    /** The connect sheet's link with a pairing code: `<site>/app/connect?pair=<code>`. */
+    pairUrl(userCode: string): string
+    /** The sentence the Mac sends its member with the link; pair start answers it as `words`. */
+    pairText: string
+  }
+  /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly
    * one member, through this app's own upload pipeline. Without it the agent routes answer 401.
    * The app vouches for a request with its own agent key; the session is never consulted.

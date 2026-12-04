@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuleError } from '../errors.js'
+import { DEFAULT_FEATURES } from '../features.js'
 import { createCowitnessHandlers } from './handlers.js'
 import type { CowitnessHost } from './host.js'
 import type { CowitnessStore } from './store.js'
@@ -374,5 +375,33 @@ describe('a picture-bookkeeping failure after a saved comment', () => {
     requireMember.mockResolvedValue('ben')
     mocked.patchSnap.mockResolvedValue({ id: 's1', by: 'ana', comments: [{ id: 'c1', by: 'ben', text: 'x', at: 'x' }] } as never)
     expect((await h4.snap.PATCH(json('PATCH', { kind: 'comment', text: 'x' }), { params: Promise.resolve({ id: 's1' }) })).status).toBe(200)
+  })
+})
+
+describe('member keys routes are off unless the app turns them on', () => {
+  beforeEach(() => { vi.clearAllMocks(); requireMember.mockResolvedValue('ben') })
+  const get = (path: string) => new Request(`https://x/api/snaps/${path}`)
+  it('every keys route is 404 with memberKeys off, for a signed-in member', async () => {
+    expect((await h.keys.pair.GET(get('keys/pair?code=ABCD-EFGH'))).status).toBe(404)
+    expect((await h.keys.connect.POST(post({ pair: 'ABCD-EFGH' }))).status).toBe(404)
+    expect((await h.keys.macs.GET(get('keys/macs'))).status).toBe(404)
+    expect((await h.keys.macs.DELETE(json('DELETE', { id: 'x' }))).status).toBe(404)
+  })
+  it('pair start and claim are 404 when neither Pluma posts nor member keys are on', async () => {
+    expect((await h.agent.pluma.pair.start.POST(post({ mac: 'Studio' }))).status).toBe(404)
+    expect((await h.agent.pluma.pair.claim.POST(post({ deviceCode: 'x' }))).status).toBe(404)
+  })
+  it('pair start is 200 with only member keys on, and answers the app words', async () => {
+    const { fakeFirestore } = await import('../../test/support/fake-firestore.js')
+    const f = fakeFirestore()
+    const keyed = {
+      ...host, db: () => f.db, features: { memberKeys: true },
+      keys: { collection: 'k', doors: ['read'], pairUrl: (c: string) => `https://x/app/connect?pair=${c}`, pairText: 'Open the link and tap Connect.' },
+    } as unknown as CowitnessHost<M>
+    // The handlers read the options from the store; this stand-in carries member keys on.
+    const hk = createCowitnessHandlers(keyed, { ...store, features: { ...DEFAULT_FEATURES, memberKeys: true } } as unknown as CowitnessStore<M>)
+    const r = await hk.agent.pluma.pair.start.POST(post({ mac: 'Studio' }))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ words: 'Open the link and tap Connect.', expiresIn: 600 })
   })
 })

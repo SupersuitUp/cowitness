@@ -28,6 +28,11 @@ export interface CowitnessFeatures {
   receipts: boolean
   /** A member's Pluma can file moments through the app's pluma door (host.pluma). Off: the door answers 404. */
   plumaPosts: boolean
+  /**
+   * A member connects a computer once and its key (`cwp1_...`) opens the doors the app lists (host.keys): one yes on the
+   * app's own connect sheet. The app's routes ask `memberFromKey(host, req, door)`. Off: the keys routes answer 404.
+   */
+  memberKeys: boolean
 }
 
 /**
@@ -41,7 +46,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false,
+  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -75,6 +80,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (out.links !== false) checkLinks(out.links)
   if (typeof out.receipts !== 'boolean') throw new Error('cowitness: receipts must be true or false')
   if (typeof out.plumaPosts !== 'boolean') throw new Error('cowitness: plumaPosts must be true or false')
+  if (typeof out.memberKeys !== 'boolean') throw new Error('cowitness: memberKeys must be true or false')
   return out
 }
 

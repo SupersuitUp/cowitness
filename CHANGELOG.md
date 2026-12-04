@@ -2,6 +2,25 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.8.0 (2026-12-04)
+
+- Member keys. A pluma key (`cwp1_...`) now carries a list of doors, so a member connects one computer once and uses it
+  for several of the app's doors. New option `features.memberKeys` (default off) and `host.keys` (`collection`, `doors`,
+  `pairUrl()`, `pairText`). New session routes `handlers.keys.pair` (GET), `handlers.keys.connect` (POST) and
+  `handlers.keys.macs` (GET, DELETE): the connect yes grants `keys.doors`, plus `'pluma'` first when Pluma posts are on
+  and the member may post. Posting stays its own switch.
+- New exports from `@supersuit/cowitness/server`: `memberFromKey(host, req, door)` (null with no key, 401 for a key that
+  does not act, 403 `this key does not open that door`), `grantDoors(host, m, keyId, doors)`, `connectedMembers(host)`,
+  `doorsFor(host, m)`, and the types `ConnectedMac`, `ConnectedMember`, `PairRecord`, `PlumaKeyRecord`.
+- Pair start and claim (and `agent/pluma/macs`) answer when `plumaPosts` or `memberKeys` is on. With member keys on,
+  start answers the connect link and `words: keys.pairText`.
+- A key paired before 0.8.0 has no doors and reads as `['pluma']`. The Pluma settings yes with `pair` grants `['pluma']`.
+- **Breaking:** the key check no longer refuses a member outside `pluma.members` up front; `memberFromKey` refuses them
+  (401) only when the `pluma` door is asked. The Pluma post door and ticket answer exactly as before for such a key.
+  A live key may list and revoke itself at `agent/pluma/macs` whatever its member's Pluma posts permission.
+- **Breaking:** `ConnectedMac` (the `macs` answers) gains `doors`.
+- **Breaking:** with `memberKeys` on, `host.keys` is required; `assertHostFits` throws at startup without it.
+
 ## 0.7.0 (2026-12-03)
 
 - Pluma posts get member switches. `host.pluma.switches` (`kinds`, `words`, `postingDefault`, optional `collections` for

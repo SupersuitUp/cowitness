@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => Promise<unknown>) => { void fn() } }))
 import { createCowitnessHandlers } from './handlers.js'
 import { createCowitnessStore } from './store.js'
-import { createPlumaKeys } from './pluma-keys.js'
+import { connectedMembers, createPlumaKeys, grantDoors, memberFromKey } from './pluma-keys.js'
 import { fakeHost, type M } from '../../test/support/fake-host.js'
 import { dncHash } from '../pluma/dnc.js'
 
@@ -302,7 +302,7 @@ describe('connected Macs', () => {
   it('lists the session member Macs on the settings answer and the macs door, live keys only', async () => {
     const { h, keyId, key } = await paired()
     const g = await (await h.pluma.settings.GET(bare('pluma/settings'))).json()
-    expect(g.macs).toEqual([{ id: keyId, mac: 'Studio', createdAt: expect.any(String) }])
+    expect(g.macs).toEqual([{ id: keyId, mac: 'Studio', createdAt: expect.any(String), doors: ['pluma'] }])
     expect(await (await h.pluma.macs.GET(bare('pluma/macs'))).json()).toEqual(g.macs)
     expect(await (await h.agent.pluma.macs.GET(bare('agent/pluma/macs', key))).json()).toEqual(g.macs)
     who = 'ben'
@@ -357,5 +357,181 @@ describe('createPlumaKeys', () => {
     const s = await k.start('Studio')
     expect(await k.claim(s.deviceCode)).toEqual({ pending: true })
     expect(await k.macs('ana')).toEqual([])
+  })
+})
+
+// Member keys (0.8.0): one connect yes grants the copy's doors, and `memberFromKey` says which member a key acts as for
+// one door. The key store is `keys.collection`; here it is the same collection as Pluma posts, as a family copy has it.
+const PAIR_TEXT = 'Your Pluma wants to connect this computer. Open the link and tap Connect.'
+function setupKeys(o: { members?: M[]; people?: M[]; plumaPosts?: boolean } = {}) {
+  const plumaPosts = o.plumaPosts ?? true
+  const pluma = {
+    switches: { kinds: KINDS, words: WORDS, postingDefault: false },
+    collection: 'pl', env: ENV, proof: 'picture',
+    pairUrl: (c: string) => `${SITE}/cowitness/settings?pair=${c}`,
+    ...(o.members ? { members: o.members } : {}),
+  }
+  const { host, f } = fakeHost({ features: { plumaPosts, memberKeys: true }, ...(plumaPosts ? { pluma: pluma as never } : {}) })
+  host.keys = { collection: 'pl', doors: ['sessions', 'bio', 'replies', 'read'], pairUrl: (c: string) => `${SITE}/app/connect?pair=${c}`, pairText: PAIR_TEXT }
+  host.member = vi.fn(async () => who) as never
+  if (o.people) host.people = async () => o.people!.map((key) => ({ key, role: 'both' as const }))
+  const h = createCowitnessHandlers(host, createCowitnessStore(host))
+  return { host, f, h }
+}
+const connect = (h: ReturnType<typeof setupKeys>['h'], pair: string) => h.keys.connect.POST(json('keys/connect', { pair }))
+async function connected(o: Parameters<typeof setupKeys>[0] = {}) {
+  const s = setupKeys(o)
+  const st = await started(s.h as never)
+  const c = await connect(s.h, st.userCode)
+  expect(c.status).toBe(200)
+  const { key } = (await (await claim(s.h as never, st.deviceCode)).json()) as { key: string }
+  return { ...s, key, keyId: key.split('_')[1], connectAnswer: (await c.json()) as { mac: string; doors: string[] } }
+}
+const asKey = (key?: string) => bare('anything', key)
+
+describe('member keys', () => {
+  it('an old key record with no doors acts for the pluma door, and is 403 for any other door', async () => {
+    const { host, key, keyId, f } = await paired()
+    const rec = f.raw('pl', `key:${keyId}`) as Record<string, unknown>
+    delete rec.doors
+    f.seed('pl', { [`key:${keyId}`]: rec })
+    expect(await memberFromKey(host, asKey(key), 'pluma')).toBe('ana')
+    await expect(memberFromKey(host, asKey(key), 'sessions')).rejects.toMatchObject({ status: 403, message: 'this key does not open that door' })
+  })
+  it('the old settings yes still grants the pluma door', async () => {
+    const { f, keyId } = await paired()
+    expect(f.raw('pl', `key:${keyId}`)).toMatchObject({ doors: ['pluma'] })
+  })
+  it('connect writes approvedBy and the doors on the code, and the claim copies the doors onto the key', async () => {
+    const { h, f } = setupKeys()
+    const st = await started(h as never)
+    const c = await connect(h, st.userCode)
+    expect(c.status).toBe(200)
+    expect(await c.json()).toEqual({ mac: 'Studio', doors: ['pluma', 'sessions', 'bio', 'replies', 'read'] })
+    const [, pair] = Object.entries(f.all('pl')).find(([k]) => k.startsWith('pair:'))!
+    expect(pair).toMatchObject({ approvedBy: 'ana', doors: ['pluma', 'sessions', 'bio', 'replies', 'read'] })
+    const { key } = (await (await claim(h as never, st.deviceCode)).json()) as { key: string }
+    expect(f.raw('pl', `key:${key.split('_')[1]}`)).toMatchObject({ by: 'ana', doors: ['pluma', 'sessions', 'bio', 'replies', 'read'] })
+  })
+  it('connect does not turn Pluma posting on', async () => {
+    const { f } = await connected()
+    expect(f.raw('pl', 'posting:ana')).toBeUndefined()
+  })
+  it('a member outside pluma.members can connect and gets no pluma door', async () => {
+    who = 'ben'
+    const { host, key, connectAnswer } = await connected({ members: ['ana'] })
+    expect(connectAnswer.doors).toEqual(['sessions', 'bio', 'replies', 'read'])
+    expect(await memberFromKey(host, asKey(key), 'sessions')).toBe('ben')
+  })
+  it('a copy with member keys and no Pluma posts grants only its own doors', async () => {
+    const { host, key, connectAnswer } = await connected({ plumaPosts: false })
+    expect(connectAnswer.doors).toEqual(['sessions', 'bio', 'replies', 'read'])
+    expect(await memberFromKey(host, asKey(key), 'read')).toBe('ana')
+    await expect(memberFromKey(host, asKey(key), 'pluma')).rejects.toMatchObject({ status: 401 })
+  })
+  it('memberFromKey for pluma is 401 for a key whose member is outside pluma.members', async () => {
+    who = 'ben'
+    const { host, key } = await connected({ members: ['ana'] })
+    await expect(memberFromKey(host, asKey(key), 'pluma')).rejects.toMatchObject({ status: 401, message: 'agent key required' })
+  })
+  it('a key whose member left pluma.members after pairing is 401 at the pluma door and still opens its other doors', async () => {
+    const s = await connected({ members: ['ana'] })
+    ;(s.host.pluma as { members?: M[] }).members = ['ben']
+    await expect(memberFromKey(s.host, asKey(s.key), 'pluma')).rejects.toMatchObject({ status: 401 })
+    expect(await memberFromKey(s.host, asKey(s.key), 'bio')).toBe('ana')
+  })
+  it('null with no cwp1 bearer; 401 for a malformed, revoked, or departed member key', async () => {
+    const s = await connected({ people: ['ana', 'ben'] })
+    expect(await memberFromKey(s.host, asKey(), 'read')).toBeNull()
+    expect(await memberFromKey(s.host, asKey('some-other-key'), 'read')).toBeNull()
+    await expect(memberFromKey(s.host, asKey('cwp1_nope'), 'read')).rejects.toMatchObject({ status: 401 })
+    s.host.people = async () => [{ key: 'ben' as M, role: 'both' as const }]
+    await expect(memberFromKey(s.host, asKey(s.key), 'read')).rejects.toMatchObject({ status: 401, message: 'agent key required' })
+    s.host.people = async () => [{ key: 'ana' as M, role: 'both' as const }]
+    expect((await s.h.keys.macs.DELETE(json('keys/macs', { id: s.keyId }, undefined, 'DELETE'))).status).toBe(200)
+    await expect(memberFromKey(s.host, asKey(s.key), 'read')).rejects.toMatchObject({ status: 401, message: 'agent key required' })
+  })
+  it('pair start answers the connect link and the app words when member keys are on', async () => {
+    const { h } = setupKeys({ plumaPosts: false })
+    const s = (await (await h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac: 'Studio' }))).json()) as { url: string; userCode: string; words: string }
+    expect(s.url).toBe(`${SITE}/app/connect?pair=${s.userCode}`)
+    expect(s.words).toBe(PAIR_TEXT)
+  })
+  it('the keys pair read names the Mac and the doors the yes would grant', async () => {
+    who = 'ben'
+    const { h } = setupKeys({ members: ['ana'] })
+    const st = await started(h as never)
+    const r = await h.keys.pair.GET(bare(`keys/pair?code=${st.userCode}`))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ mac: 'Studio', doors: ['sessions', 'bio', 'replies', 'read'] })
+    expect((await h.keys.pair.GET(bare('keys/pair?code=ZZZZ-ZZZZ'))).status).toBe(404)
+  })
+  it('keys routes need a session (403), and a member who is not one of the people cannot connect (403)', async () => {
+    const { h } = setupKeys({ people: ['ana'] })
+    const st = await started(h as never)
+    who = null
+    expect((await connect(h, st.userCode)).status).toBe(403)
+    expect((await h.keys.macs.GET(bare('keys/macs'))).status).toBe(403)
+    who = 'ben'
+    expect((await connect(h, st.userCode)).status).toBe(403)
+    expect((await claim(h as never, st.deviceCode)).status).toBe(428)
+  })
+  it('keys macs lists the member live keys with doors, and DELETE revokes only their own', async () => {
+    const { h, keyId, key } = await connected()
+    const list = await (await h.keys.macs.GET(bare('keys/macs'))).json()
+    expect(list).toEqual([{ id: keyId, mac: 'Studio', createdAt: expect.any(String), doors: ['pluma', 'sessions', 'bio', 'replies', 'read'] }])
+    who = 'ben'
+    expect((await h.keys.macs.DELETE(json('keys/macs', { id: keyId }, undefined, 'DELETE'))).status).toBe(404)
+    expect(await (await h.agent.pluma.macs.GET(bare('agent/pluma/macs', key))).json()).toEqual(list)
+  })
+  it('a key with no pluma door is 403 at the Pluma post door, and a member key never files an ordinary moment (401)', async () => {
+    who = 'ben'
+    const { h, host, key } = await connected({ members: ['ana'] })
+    host.agent = { member: vi.fn(async () => 'ana' as M), photoTicket: vi.fn(), videoTicket: vi.fn() } as never
+    const h2 = createCowitnessHandlers(host, createCowitnessStore(host))
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(401)
+    expect((await h2.agent.file.POST(json('agent', { kind: 'photo', photoId: 'x' }, key))).status).toBe(401)
+    expect((await h2.agent.snap.GET(bare('agent/x', key), { params: Promise.resolve({ id: 'x' }) })).status).toBe(401)
+    expect((await h2.agent.ticket.POST(json('agent/ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 }, key))).status).toBe(401)
+    expect(host.agent!.member).not.toHaveBeenCalled()
+  })
+  it('a connected key whose member may post files a Pluma post once posting is on', async () => {
+    const { h, f, key } = await connected()
+    expect((await h.pluma.settings.POST(json('pluma/settings', { posting: true, consent: WORDS.label }))).status).toBe(200)
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(201)
+    expect(f.raw('snaps', 'p1')).toMatchObject({ by: 'ana', origin: 'pluma' })
+  })
+  it('grantDoors adds doors to the member own live key only, never removes, and is idempotent', async () => {
+    const s = await paired()
+    expect(await grantDoors(s.host, 'ana', s.keyId, ['sessions', 'read'])).toEqual({ doors: ['pluma', 'sessions', 'read'] })
+    expect(await grantDoors(s.host, 'ana', s.keyId, ['read'])).toEqual({ doors: ['pluma', 'sessions', 'read'] })
+    expect(await memberFromKey(s.host, asKey(s.key), 'sessions')).toBe('ana')
+    await expect(grantDoors(s.host, 'ben', s.keyId, ['bio'])).rejects.toMatchObject({ status: 404 })
+    await expect(grantDoors(s.host, 'ana', 'x'.repeat(20), ['bio'])).rejects.toMatchObject({ status: 404 })
+    await s.h.pluma.macs.DELETE(json('pluma/macs', { id: s.keyId }, undefined, 'DELETE'))
+    await expect(grantDoors(s.host, 'ana', s.keyId, ['bio'])).rejects.toMatchObject({ status: 404 })
+  })
+  it('grantDoors reads an old key with no doors as pluma', async () => {
+    const s = await paired()
+    const rec = s.f.raw('pl', `key:${s.keyId}`) as Record<string, unknown>
+    delete rec.doors
+    s.f.seed('pl', { [`key:${s.keyId}`]: rec })
+    expect(await grantDoors(s.host, 'ana', s.keyId, ['bio'])).toEqual({ doors: ['pluma', 'bio'] })
+  })
+  it('connectedMembers lists live keys only, with doors', async () => {
+    const s = await connected()
+    who = 'ben'
+    const st = await started(s.h as never, 'Air')
+    await connect(s.h, st.userCode)
+    const { key: benKey } = (await (await claim(s.h as never, st.deviceCode)).json()) as { key: string }
+    const list = await connectedMembers(s.host)
+    expect(list).toHaveLength(2)
+    expect(list).toContainEqual({ member: 'ana', mac: 'Studio', createdAt: expect.any(String), doors: ['pluma', 'sessions', 'bio', 'replies', 'read'] })
+    await s.h.keys.macs.DELETE(json('keys/macs', { id: benKey.split('_')[1] }, undefined, 'DELETE'))
+    expect((await connectedMembers(s.host)).map((x) => x.member)).toEqual(['ana'])
+  })
+  it('assertHostFits refuses memberKeys without host.keys', () => {
+    const { host } = fakeHost({ features: { memberKeys: true } })
+    expect(() => createCowitnessStore(host)).toThrow(/keys\.collection/)
   })
 })

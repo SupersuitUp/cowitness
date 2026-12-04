@@ -357,6 +357,45 @@ On screen, a pluma tile has a navy ring and a feather, with "<member>'s pluma" u
 strip has a note beside it. The moment's page has a `renderPluma` slot. The
 theme has two new tokens, `pluma` and `onPluma`.
 
+## Member keys
+
+With `features.memberKeys` on, a member connects one computer once and its key (`cwp1_...`) opens a list of doors: the
+app's own names for what the computer may do as them (`'sessions'`, `'bio'`, `'read'`...). The package keeps the key
+store and the check; it knows nothing about what a door means. The app names its doors in `host.keys` and asks the
+check in its own routes. Pluma posting stays its own switch in settings.
+
+```ts
+keys: {
+  collection: 'pluma',                               // a copy with Pluma posts passes pluma.collection: keys stay put
+  doors: ['sessions', 'bio', 'replies', 'read'],     // what one connect yes grants, before 'pluma'
+  pairUrl: (code) => `${site}/app/connect?pair=${code}`,
+  pairText: 'Your Pluma wants to connect this computer to the app. Open the link, check the code, and tap Connect.',
+}
+```
+
+- **Pairing** is the same device grant as Pluma posts (`agent/pluma/pair/start` and `claim`), open when `plumaPosts` or
+  `memberKeys` is on. With member keys on, start answers `url: keys.pairUrl(code)` and `words: keys.pairText`.
+- **The yes** is the app's connect sheet, session only: `handlers.keys.pair.GET` (`?code=` answers `{ mac, doors }`) and
+  `handlers.keys.connect.POST` (`{ pair }` answers `{ mac, doors }`). It grants `keys.doors`, with `'pluma'` first when
+  Pluma posts are on and the member may post (`pluma.members`). Any member in `host.people()` may connect.
+- **The member's computers**: `handlers.keys.macs.GET` lists their live keys (`{ id, mac, createdAt, doors }`); DELETE
+  `{ id }` revokes one of their own. A key can also list and revoke itself at `agent/pluma/macs`.
+- **The check**, from `@supersuit/cowitness/server`:
+
+```ts
+const m = await memberFromKey(host, req, 'sessions')
+// null: no cwp1_ bearer (run the app's own check). 401 'agent key required': a key that does not act (malformed,
+// unknown, revoked, its member no longer one of the people), or door 'pluma' for a member who may not post.
+// 403 'this key does not open that door': a live key without that door.
+await grantDoors(host, m, keyId, ['read'])           // adds doors to the member's own live key; 404 otherwise
+await connectedMembers(host)                         // [{ member, mac, createdAt, doors }] for every live key
+```
+
+A key paired before 0.8.0 carries no doors and reads as `['pluma']`, so it keeps posting Pluma moments. The Pluma
+settings yes with a `pair` code still works and grants `['pluma']`. A member key never files or reads an ordinary moment
+through `handlers.agent` (401). Mount the three session routes, for example `<api>/keys/pair/route.ts`,
+`<api>/keys/connect/route.ts` and `<api>/keys/macs/route.ts`.
+
 ## Mounting the handlers
 
 | `createCowitnessHandlers(host)` | Route file (segment config stays in the file) |

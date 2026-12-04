@@ -102,6 +102,17 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   // Pluma keys: a Mac paired to one member (src/server/pluma-keys.ts).
   const plumaKeys = createPlumaKeys(host)
   const plumaOn = () => { if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404) }
+  // Member keys (host.keys): one connect yes on the app's own sheet grants the app's doors.
+  const keysOn = () => { if (!features.memberKeys || !host.keys) throw new RuleError('not found', 404) }
+  // Pairing and a key's own Macs answer when either Pluma posts or member keys are on.
+  const pairingOn = () => { if (!((features.plumaPosts && host.pluma) || (features.memberKeys && host.keys))) throw new RuleError('not found', 404) }
+  // Who may connect a computer: the session member, while they are one of the app's people (when it says who they are).
+  const connecting = async (req: Request): Promise<M> => {
+    keysOn()
+    const m = await signedIn(req)
+    if (host.people && !(await host.people()).some((p) => p.key === m)) throw new RuleError('private', 403)
+    return m
+  }
 
   // The member's own switches for their Pluma's posts. Session only: no agent key and no pluma key reaches it, so a
   // Pluma can never switch its own posting on, nor approve its own pairing. A member outside `members` sees
@@ -122,6 +133,37 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   }
 
   return {
+    // Member keys: the connect sheet's read and its yes, and the member's connected computers. Session only, so a key can
+    // never connect another computer or widen itself. 404 unless memberKeys is on.
+    keys: {
+      // `?code=<userCode>` answers `{ mac, doors }` for a live code: which computer, and what the yes would grant.
+      pair: {
+        GET: (req: Request) => handle(async () => {
+          const m = await connecting(req)
+          const found = await plumaKeys.peekConnect(m, new URL(req.url).searchParams.get('code'))
+          if (!found) throw new RuleError('not found', 404)
+          return Response.json(found)
+        }),
+      },
+      // The yes: body `{ pair }` binds the live code to the session member with the app's doors. Posting stays off.
+      connect: {
+        POST: (req: Request) => handle(async () => {
+          const m = await connecting(req)
+          const { pair } = ((await req.json().catch(() => null)) ?? {}) as { pair?: unknown }
+          return Response.json(await plumaKeys.connect(m, pair))
+        }),
+      },
+      // The member's connected computers, with each key's doors. DELETE body { id } revokes one of their own.
+      macs: {
+        GET: (req: Request) => handle(async () => { keysOn(); return Response.json(await plumaKeys.macs(await signedIn(req))) }),
+        DELETE: (req: Request) => handle(async () => {
+          keysOn()
+          const m = await signedIn(req)
+          const { id } = ((await req.json().catch(() => null)) ?? {}) as { id?: unknown }
+          return Response.json(await plumaKeys.revoke(m, id))
+        }),
+      },
+    },
     pluma: {
       settings: {
         GET: (req: Request) => handle(() => settings(req, false)),
@@ -170,10 +212,10 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       }
       return {
         ticket: {
-          // A paired Mac (a pluma key, when plumaPosts is on) gets photo and video tickets as its member, from the app's
-          // own host.agent tickets, for the pictures of a Pluma post. Nothing else: a voice ticket is 401.
+          // A paired Mac (a pluma key with the 'pluma' door, when plumaPosts is on) gets photo and video tickets as its
+          // member, from the app's own host.agent tickets, for the pictures of a Pluma post. Nothing else: a voice ticket is 401.
           POST: (req: Request) => handle(async () => {
-            const pk = features.plumaPosts && host.pluma && isPlumaKey(req) ? await plumaKeys.required(req) : null
+            const pk = features.plumaPosts && host.pluma && isPlumaKey(req) ? { m: await plumaKeys.requiredFor(req, 'pluma') } : null
             if (pk) {
               const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown }
               if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('agent key required', 401)
@@ -227,7 +269,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         pluma: (() => {
           const front = async (req: Request) => {
             plumaOn()
-            // A pluma key first (a key that does not act is 401 here, never passed on), then the app's own check.
+            // A pluma key first, for the 'pluma' door (a key that does not act is 401 here, a key without the door 403, never
+            // passed on), then the app's own check.
             const m = (await plumaKeys.member(req)) ?? (host.pluma!.member ? await host.pluma!.member(req) : null)
             if (!m) throw new RuleError('agent key required', 401)
             const b = ((await req.json()) ?? {}) as Record<string, unknown>
@@ -254,24 +297,24 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             pair: {
               start: {
                 POST: (req: Request) => handle(async () => {
-                  plumaOn()
+                  pairingOn()
                   const { mac } = ((await req.json().catch(() => null)) ?? {}) as { mac?: unknown }
                   return Response.json(await plumaKeys.start(mac))
                 }),
               },
               claim: {
                 POST: (req: Request) => handle(async () => {
-                  plumaOn()
+                  pairingOn()
                   const { deviceCode } = ((await req.json().catch(() => null)) ?? {}) as { deviceCode?: unknown }
                   const r = await plumaKeys.claim(deviceCode)
                   return 'pending' in r ? Response.json(r, { status: 428 }) : Response.json(r)
                 }),
               },
             },
-            // On a pluma key: GET lists its member's connected Macs; DELETE revokes this request's own key.
+            // On any live key, whatever its doors: GET lists its member's connected Macs; DELETE revokes this request's own key.
             macs: {
-              GET: (req: Request) => handle(async () => { plumaOn(); return Response.json(await plumaKeys.macs((await plumaKeys.required(req)).m)) }),
-              DELETE: (req: Request) => handle(async () => { plumaOn(); return Response.json(await plumaKeys.revokeSelf(req)) }),
+              GET: (req: Request) => handle(async () => { pairingOn(); return Response.json(await plumaKeys.macs((await plumaKeys.required(req)).m)) }),
+              DELETE: (req: Request) => handle(async () => { pairingOn(); return Response.json(await plumaKeys.revokeSelf(req)) }),
             },
             check: {
               POST: (req: Request) => handle(async () => {
