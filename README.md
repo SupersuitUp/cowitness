@@ -270,7 +270,7 @@ of the OAuth device grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)):
    meets it.
 2. The member opens the link on the phone. Before the tap, the screen reads `GET <api>/pluma/pair?code=<userCode>`
    (`handlers.pluma.pair.GET`, session only), which answers `{ mac }` for a live code and 404 otherwise, so the member
-   sees which Mac they connect. They check the code matches the one on the Mac, and tap the yes: `POST
+   sees which Mac they connect. They check the code matches the one on the Mac, and tap the yes only on a code their own Mac showed them: `POST
    <api>/pluma/settings` with `{ posting: true, consent, pair: userCode }`. One transaction turns posting on and binds the
    code to that member. A code that is unknown, expired or already used is 403 `this code is not active`, and nothing is
    saved, posting included.

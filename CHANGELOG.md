@@ -2,6 +2,29 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.7.0 (2026-12-03)
+
+- Pluma posts get member switches. `host.pluma.switches` (`kinds`, `words`, `postingDefault`, optional `collections` for
+  switches an app already stores) and `host.pluma.collection` hold each member's own yes to posting and one switch for
+  each kind. `readSwitches`, `changePlumaSettings` and `defaultPlumaCheck` are exported from `@supersuit/cowitness/server`.
+  Before any post, the door runs `defaultPlumaCheck`: posting off is 409 `not-on`, an unlisted kind is 422, a kind
+  switched off is 409 `kind-off`.
+- Mac pairing, in the shape of the OAuth device grant. A Mac gets a pluma key (`cwp1_...`) that files Pluma posts as one
+  member and does nothing else. New agent routes: `pluma/pair/start`, `pluma/pair/claim`, `pluma/macs` (GET, DELETE).
+  A start is limited to five a minute across the app (429).
+- New session routes: `handlers.pluma.settings` (GET, POST), `handlers.pluma.pair` (GET), `handlers.pluma.macs` (GET, DELETE).
+- A paired Mac gets photo and video tickets on its pluma key from `host.agent`, as its member. A voice ticket is 401. A
+  ticket is 409 `not-on` while the member's posting is off.
+- New screen: `PlumaSettings({ api, pairApi, macsApi, initial, pair?, kindLabels? })` from `@supersuit/cowitness/client`.
+- `host.pluma.member` and `host.pluma.check` are now optional (an app may rely on pluma keys alone).
+- **Breaking:** with `plumaPosts` on, `host.pluma.switches`, `host.pluma.collection` and `host.pluma.pairUrl()` are
+  required; `assertHostFits` throws at startup without them.
+- **Breaking:** `host.pluma.settings`, `saveSettings` and `proofOfWork` are removed. The do-not-contact check always runs:
+  `PLUMA_DNC_HASHES` must be set, or every post is 503.
+- **Breaking:** `defaultPlumaCheck` (switches and kinds) runs before the app's own `check`, so an app's `check` should hold
+  extra policy only.
+- **Breaking:** an app with `proof: 'picture'` needs `host.agent` (`photoTicket`, `videoTicket`) or no post can be filed.
+
 ## 0.6.2 (2026-12-03)
 
 (0.6.1 was tagged but never published: its test file failed the private-words check. 0.6.2 is the same change.)
