@@ -11,6 +11,7 @@ import { useCowitnessTheme } from './theme.js'
 import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
+import { snapAlt } from './snap-alt.js'
 import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
@@ -187,13 +188,13 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
     <div className="px-4">
       <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
         {snap.more?.length
-          ? <MediaCarousel snap={snap} label={`Snap from ${names[snap.by]}`} />
+          ? <MediaCarousel snap={snap} label={snapAlt(snap, names)} />
           : snap.kind === 'voice'
           ? <VoiceMedia snap={snap} me={me} />
           : snap.kind === 'video'
-          ? <SnapVideo snap={snap} label={`Snap from ${names[snap.by]}`} />
+          ? <SnapVideo snap={snap} label={snapAlt(snap, names)} />
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-          : <img src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-[70dvh] w-full object-contain" />}
+          : <img src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-[70dvh] w-full object-contain" />}
         {snap.origin === 'pluma' && snap.extra && (
           <div className="pointer-events-none absolute left-3 top-3">
             {clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'over' })}

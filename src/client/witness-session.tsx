@@ -21,6 +21,7 @@ import {
 import { useCowitnessTheme } from './theme.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
+import { snapAlt } from './snap-alt.js'
 import { EmojiReactions } from './discussion-controls.js'
 
 interface Props {
@@ -369,9 +370,9 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
             {snap.kind === 'voice'
               ? <div key={snap.id} className="w-full"><VoiceMedia snap={snap} me={me} tone="dark" /></div>
               : snap.kind === 'video'
-              ? <WitnessVideo key={snap.id} snap={snap} label={`Snap from ${names[snap.by]}`} />
+              ? <WitnessVideo key={snap.id} snap={snap} label={snapAlt(snap, names)} />
               // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-              : <img key={snap.id} src={snap.displayUrl ?? undefined} alt={`Snap from ${names[snap.by]}`} className="max-h-full max-w-full object-contain" />}
+              : <img key={snap.id} src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-full max-w-full object-contain" />}
           </div>
           <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
             {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mb-1 whitespace-pre-wrap text-[17px] leading-snug" style={{ fontFamily: SERIF }} />}

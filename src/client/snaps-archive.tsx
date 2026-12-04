@@ -9,6 +9,7 @@ import { groupByDayOf } from './group-by-day.js'
 import { NoPoster, VideoMark } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
+import { snapAlt } from './snap-alt.js'
 
 // Everything either of you shared, forever, newest first, grouped by the day it was shared.
 // Grouping happens here because the server does not know the phone's time zone.
@@ -35,7 +36,7 @@ export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add
                     ? <span className="flex h-full w-full items-center p-2 text-left text-[12px] leading-snug" style={{ color: INK, fontFamily: SERIF }}>{r.words || 'Voice note'}</span>
                     : r.thumbUrl
                     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-                    ? <img src={r.thumbUrl} alt={r.caption || `Snap from ${names[r.by]}`} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
+                    ? <img src={r.thumbUrl} alt={r.origin === 'pluma' ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
                     : <NoPoster />}
                   {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small />}
                   {r.hidden && <span className="absolute inset-x-0 bottom-1 text-center text-[11px] font-medium" style={{ color: INK }}>Hidden</span>}

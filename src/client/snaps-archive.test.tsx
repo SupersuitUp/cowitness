@@ -27,6 +27,12 @@ describe('SnapsArchive', () => {
     expect(within(screen.getByRole('region', { name: 'Yesterday' })).getByRole('link')).toHaveAttribute('href', '/cowitness/s2')
   })
 
+  it('a Pluma post\'s tile with no caption names the Pluma, a person\'s keeps "Snap from"', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ caption: '', origin: 'pluma' }), row({ id: 's2', caption: '' })]} />)
+    expect(screen.getByRole('img', { name: "Picture from Ben's Pluma" })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
+  })
+
   it('does not prefetch every tile\'s page in the background', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row(), row({ id: 's2' })]} />)
     for (const l of screen.getAllByRole('link')) expect(l).toHaveAttribute('data-prefetch', 'false')

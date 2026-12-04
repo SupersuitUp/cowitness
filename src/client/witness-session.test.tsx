@@ -36,6 +36,16 @@ describe('WitnessSession, typing only', () => {
     expect(screen.getByText('1 of 2')).toBeInTheDocument()
   })
 
+  it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
+    render(<WitnessSession queue={[snap('a', { origin: 'pluma', caption: 'Shipped the gate' })]} me="ana" names={NAMES} onClose={() => {}} />)
+    expect(screen.getByRole('img', { name: 'Shipped the gate' })).toHaveAttribute('src', 'https://img/da')
+  })
+
+  it('a Pluma post with no caption names the Pluma', () => {
+    render(<WitnessSession queue={[snap('a', { origin: 'pluma', caption: '' })]} me="ana" names={NAMES} onClose={() => {}} />)
+    expect(screen.getByRole('img', { name: "Picture from Ben's Pluma" })).toBeInTheDocument()
+  })
+
   it('draws the caption\'s linked words as a link', () => {
     render(<WitnessSession queue={[snap('a', { caption: 'the gate is live', captionLinks: [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }] })]} me="ana" names={NAMES} onClose={() => {}} />)
     expect(screen.getByRole('link', { name: 'the gate' })).toHaveAttribute('href', 'https://github.com/a/b/commit/a6938303d')

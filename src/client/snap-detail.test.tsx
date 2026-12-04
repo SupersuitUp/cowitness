@@ -31,6 +31,17 @@ describe('SnapDetail', () => {
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
+  it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
+    render(<SnapDetail snap={snap({ origin: 'pluma', caption: 'Shipped the gate' })} me="ana" names={NAMES} />)
+    expect(screen.getByRole('img', { name: 'Shipped the gate' })).toHaveAttribute('src', 'https://img/d')
+    expect(screen.queryByRole('img', { name: 'Snap from Ben' })).toBeNull()
+  })
+
+  it('a Pluma post with no caption names the Pluma', () => {
+    render(<SnapDetail snap={snap({ origin: 'pluma', caption: '' })} me="ana" names={NAMES} />)
+    expect(screen.getByRole('img', { name: "Picture from Ben's Pluma" })).toBeInTheDocument()
+  })
+
   it('draws the caption\'s linked words as a link', () => {
     render(<SnapDetail snap={snap({ caption: 'the gate is live', captionLinks: [{ start: 0, end: 8, url: 'https://github.com/a/b/commit/a6938303d' }] })} me="ana" names={NAMES} />)
     expect(screen.getByRole('link', { name: 'the gate' })).toHaveAttribute('href', 'https://github.com/a/b/commit/a6938303d')
