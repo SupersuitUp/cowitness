@@ -22,8 +22,8 @@ import { useCowitnessTheme } from './theme.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
 // opens the library; both happen inside the tap, or iOS refuses them. Either one ends as files,
-// and the sheet rises on them, for an optional caption and Send. The library pickers take several
-// at once (up to SNAP_ITEMS_MAX, photos and videos mixed): they show as a strip to reorder or trim,
+// and the sheet rises on them, for an optional caption and Send. With the carousels option, the library pickers take
+// several at once (up to SNAP_ITEMS_MAX, photos and videos mixed): they show as a strip to reorder or trim,
 // and go as ONE snap whose first item leads and whose rest the snap draws as a carousel. One item
 // is sent exactly as a single snap always was. Each option the app turned on
 // adds its own piece (a voice note, "just us", a tag) and with every option off nothing is added.
@@ -85,7 +85,8 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
   const captured = (taken: File) => { setCamera(null); drawn.current = taken; setTrimmed(false); change(withIds([taken])) }
 
   // A fresh pick from the home starts a new post; "Add more" on the open sheet adds to it.
-  const picked = (files: File[]) => { drawn.current = null; capped(withIds(files)) }
+  // With carousels off a snap is one picture, as it always was.
+  const picked = (files: File[]) => { drawn.current = null; capped(withIds(f.carousels ? files : files.slice(0, 1))) }
   const added = (files: File[]) => capped([...items, ...withIds(files)])
   const remove = (i: number) => { setTrimmed(false); change(items.filter((_, j) => j !== i)) }
   const earlier = (i: number) => { const next = [...items]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; change(next) }
@@ -178,9 +179,9 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />
       )}
-      <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple onFiles={picked} />
-      <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple onFiles={picked} />
-      <PhotoInput ref={more} label="Add more photos or videos" accept="image/*,video/*" multiple onFiles={added} />
+      <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple={f.carousels} onFiles={picked} />
+      <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple={f.carousels} onFiles={picked} />
+      {f.carousels && <PhotoInput ref={more} label="Add more photos or videos" accept="image/*,video/*" multiple onFiles={added} />}
       {recording && (
         <BottomSheet title="Voice note" onClose={() => setRecording(false)}>
           <VoiceNote onCancel={() => setRecording(false)} onRecorded={(r) => { setRecording(false); sent.current = null; heldForResend.current = false; setVoice(r) }} />
@@ -221,7 +222,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
             </div>
           )}
           {trimmed && <p className="mt-2 text-center text-sm" style={{ color: MUTED }}>{`A post holds up to ${SNAP_ITEMS_MAX}. The first ${SNAP_ITEMS_MAX} are kept.`}</p>}
-          {items.length > 0 && items.length < SNAP_ITEMS_MAX && state !== 'sending' && (
+          {f.carousels && items.length > 0 && items.length < SNAP_ITEMS_MAX && state !== 'sending' && (
             <button
               type="button" onClick={() => more.current?.click()}
               className="mx-auto mt-2 flex h-11 items-center justify-center px-4 text-sm" style={{ color: INK }}

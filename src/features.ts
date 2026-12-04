@@ -33,6 +33,12 @@ export interface CowitnessFeatures {
    * app's own connect sheet. The app's routes ask `memberFromKey(host, req, door)`. Off: the keys routes answer 404.
    */
   memberKeys: boolean
+  /**
+   * A member may pick several photos and videos for one snap (up to SNAP_ITEMS_MAX), drawn as a carousel: the pickers
+   * select many, the sheet shows them as a strip, and the photo and video doors take `more`. Off: one picture a snap,
+   * exactly as before, and a `more` in a filing is refused 400.
+   */
+  carousels: boolean
 }
 
 /**
@@ -46,7 +52,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false,
+  streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -81,6 +87,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (typeof out.receipts !== 'boolean') throw new Error('cowitness: receipts must be true or false')
   if (typeof out.plumaPosts !== 'boolean') throw new Error('cowitness: plumaPosts must be true or false')
   if (typeof out.memberKeys !== 'boolean') throw new Error('cowitness: memberKeys must be true or false')
+  if (typeof out.carousels !== 'boolean') throw new Error('cowitness: carousels must be true or false')
   return out
 }
 

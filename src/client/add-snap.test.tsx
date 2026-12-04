@@ -39,12 +39,11 @@ beforeEach(() => {
 })
 
 describe('AddSnap', () => {
-  it('opens the picker for photos or videos, then a sheet with a caption and Send; one picked sends as it always did', async () => {
+  it('opens the picker for one photo or video, then a sheet with a caption and Send', async () => {
     render(<AddSnap />)
     const input = screen.getByLabelText('Choose a photo') as HTMLInputElement
-    // Several at once: iOS Safari's library picker selects many when the input says multiple.
-    expect(input.multiple).toBe(true)
-    expect((screen.getByLabelText('Choose a video') as HTMLInputElement).multiple).toBe(true)
+    expect(input.multiple).toBe(false)
+    expect(screen.queryByLabelText('Add more photos or videos')).toBeNull()
     expect(input.accept).toBe('image/*')
     expect((screen.getByLabelText('Choose a video') as HTMLInputElement).accept).toBe('video/*')
     pick(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
@@ -60,7 +59,28 @@ describe('AddSnap', () => {
     expect(refresh).toHaveBeenCalled()
   })
 
-  describe('several picked at once', () => {
+  describe('several picked at once, with the carousels option', () => {
+    const base = clientConfig()
+    beforeEach(() => configure({ ...base, features: { carousels: true } }))
+    afterEach(() => configure(base))
+
+    it('the pickers select several: iOS Safari\'s library picker selects many when the input says multiple', () => {
+      render(<AddSnap />)
+      expect((screen.getByLabelText('Choose a photo') as HTMLInputElement).multiple).toBe(true)
+      expect((screen.getByLabelText('Choose a video') as HTMLInputElement).multiple).toBe(true)
+      expect((screen.getByLabelText('Choose a photo') as HTMLInputElement).accept).toBe('image/*')
+    })
+
+    it('one picked still sends exactly as a single snap, with the large preview and no strip', async () => {
+      vi.mocked(postSnap).mockReset().mockResolvedValue()
+      vi.mocked(postSnapItems).mockReset()
+      render(<AddSnap />)
+      pick(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
+      expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(postSnap).toHaveBeenCalledWith(expect.any(File), '', expect.objectContaining({ composed: false }))
+      expect(postSnapItems).not.toHaveBeenCalled()
+    })
     const files = (...names: string[]) => names.map((n) => new File(['x'], n, { type: n.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg' }))
     const pickMany = (label: string, list: File[]) => fireEvent.change(screen.getByLabelText(label), { target: { files: list } })
     const names = () => (vi.mocked(postSnapItems).mock.calls.at(-1)![0] as File[]).map((f) => f.name)
@@ -179,6 +199,19 @@ describe('AddSnap with options', () => {
   const base = clientConfig()
   const withOptions = (features: Parameters<typeof configure>[0]['features']) => configure({ ...base, features })
   afterEach(() => configure(base))
+
+  it('with carousels off, a picker that hands over several keeps the first, and sends one picture', async () => {
+    configure(base)
+    vi.mocked(postSnap).mockReset().mockResolvedValue()
+    vi.mocked(postSnapItems).mockReset()
+    render(<AddSnap />)
+    fireEvent.change(screen.getByLabelText('Choose a photo'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' }), new File(['y'], 'b.jpg', { type: 'image/jpeg' })] } })
+    expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+    expect(postSnap).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.jpg' }), '', expect.any(Object))
+    expect(postSnapItems).not.toHaveBeenCalled()
+  })
 
   it('offers exactly what 0.1.3 offered with the options off', () => {
     configure(base)

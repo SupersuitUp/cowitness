@@ -89,6 +89,10 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   // "Also share to": the apps a filing names, shared after the response has gone, each on its own.
   // A share that fails is logged and the moment stays filed here; its author can share it from the
   // moment itself later.
+  // With carousels off, a snap is one picture, as it always was: a filing that carries more is refused before anything is read.
+  const oneUnlessCarousels = (body: unknown) => {
+    if (!features.carousels && body && typeof body === 'object' && 'more' in body) throw new RuleError('this app takes one picture a snap', 400)
+  }
   const alsoShare = (m: M, snapId: string, body: unknown) => {
     const names = (body as { alsoShareTo?: unknown } | null)?.alsoShareTo
     if (!linked || !Array.isArray(names)) return
@@ -369,6 +373,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
         const body = await req.json()
+        oneUnlessCarousels(body)
         const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody(body)
         const snap = await store.finalizeSnapPhoto(m, photoId, { caption, clientTakenAt, ...extra })
         filed(m, snap)
@@ -381,6 +386,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
         const body = await req.json()
+        oneUnlessCarousels(body)
         const { photoId, caption, meta, ...extra } = parseSnapVideoBody(body)
         const snap = await store.finalizeSnapVideo(m, photoId, { caption, meta, ...extra })
         filed(m, snap)

@@ -73,16 +73,26 @@ describe('the snaps API', () => {
     expect(announce.shared).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 'p1' }))
   })
 
-  it('files a snap of several pictures as one, with the extras in more, and 400s an eleventh before the store', async () => {
+  it('files a snap of several pictures as one when carousels are on, with the extras in more, and 400s an eleventh before the store', async () => {
+    const on = createCowitnessHandlers(host, { ...store, features: { ...DEFAULT_FEATURES, carousels: true } } as unknown as CowitnessStore<M>)
     mocked.finalizeSnapPhoto.mockResolvedValue({ id: 'p1', by: 'ben', kind: 'photo' } as never)
     const more = [{ kind: 'photo', photoId: 'p2' }, { kind: 'video', photoId: 'v3', meta: { durationSec: 3, width: 720, height: 1280 } }]
-    expect((await photoPOST(json('POST', { photoId: 'p1', caption: 'walk', more }))).status).toBe(200)
+    expect((await on.photo.POST(json('POST', { photoId: 'p1', caption: 'walk', more }))).status).toBe(200)
     expect(mocked.finalizeSnapPhoto).toHaveBeenCalledWith('ben', 'p1', { caption: 'walk', clientTakenAt: undefined, more })
     expect(announce.shared).toHaveBeenCalledTimes(1)
     mocked.finalizeSnapPhoto.mockClear()
     const ten = Array.from({ length: 10 }, (_, i) => ({ kind: 'photo', photoId: `x${i}` }))
-    expect((await photoPOST(json('POST', { photoId: 'p1', more: ten }))).status).toBe(400)
+    expect((await on.photo.POST(json('POST', { photoId: 'p1', more: ten }))).status).toBe(400)
     expect(mocked.finalizeSnapPhoto).not.toHaveBeenCalled()
+  })
+
+  it('with carousels off, a filing that carries more is refused before the store, on both doors', async () => {
+    const res = await photoPOST(json('POST', { photoId: 'p1', more: [{ kind: 'photo', photoId: 'p2' }] }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'this app takes one picture a snap' })
+    expect((await videoPOST(json('POST', { photoId: 'v1', durationSec: 3, width: 720, height: 1280, more: [] }))).status).toBe(400)
+    expect(mocked.finalizeSnapPhoto).not.toHaveBeenCalled()
+    expect(mocked.finalizeSnapVideo).not.toHaveBeenCalled()
   })
 
   it('files a video snap with validated meta, and 400s bad meta before the store', async () => {

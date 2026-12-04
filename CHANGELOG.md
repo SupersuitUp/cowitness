@@ -2,7 +2,15 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## 0.9.0 (2026-12-04)
+## 0.9.1 (2026-12-04)
+
+(0.9.0 was tagged but never published: its composer changed the options-off screens, which the 0.1.3 golden refuses.
+0.9.1 is the same change behind a new option.)
+
+- New option `features.carousels` (default off). Off: one picture a snap, exactly as before, and a `more` on the photo or
+  video door is refused 400 `this app takes one picture a snap`. On: everything below.
+
+## 0.9.0 (2026-12-04, not published)
 
 - Carousels for every member. The New snap sheet's Photo and Video pickers select several at once (`multiple`), up to
   ten photos and videos mixed (`SNAP_ITEMS_MAX`). Picked items show as a strip: remove one, move one earlier, or Add more

@@ -97,8 +97,8 @@ The package hands these security decisions to the host, and cannot check them fo
 
   Without those checks a member could file over another member's snap, or take another member's
   upload.
-- **A snap of several pictures (a carousel) files its extras through the same pipeline.** A member
-  may pick up to ten photos and videos for one snap (`SNAP_ITEMS_MAX`); the phone sends the first as
+- **A snap of several pictures (a carousel) files its extras through the same pipeline.** With
+  `features.carousels` on, a member may pick up to ten photos and videos for one snap (`SNAP_ITEMS_MAX`); the phone sends the first as
   the snap and the rest as `more`. The extras are filed first, and the main picture last carries them,
   so the snap exists once or not at all. With `media.fileMore` the app files the extras itself; without
   it, the package calls `media.filePhoto` / `media.fileVideo` for each extra with `into.ref` in a side
@@ -182,6 +182,7 @@ so is an option turned on without the host part it needs.
 | `prompts: true` | Capture reminders at each person's own times, one person per reminder, "not today" for a day. | `prompts`: `collection`, `timeZone`, `people()`, `save()`, `nudge()` | off | none on a snap; one claim per reminder sent in `prompts.collection` |
 | `streak: { kind: 'household', ... }` | One streak for everyone who shares, in one time zone, from a start date, with one free skip a week when `freeSkipsPerWeek` is 1. A person who only witnesses is shown no streak. | none | `{ kind: 'each-and-together' }` | none |
 | `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
+| `carousels: true` | A member picks up to ten photos and videos for one snap; the sheet shows them as a strip to reorder or trim, and the snap draws them as a carousel. One picture sends as it always did. | none (`media.fileMore` optional; a pipeline that ignores `into.ref` needs it) | off | `more`, only on a snap of several |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |

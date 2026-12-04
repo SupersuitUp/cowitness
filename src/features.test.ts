@@ -5,7 +5,7 @@ describe('resolveFeatures', () => {
   it('turns nothing on by default: each other, the double camera, the per-person streak', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
-      streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false,
+      streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
   })
@@ -16,6 +16,10 @@ describe('resolveFeatures', () => {
   it('member keys are off by default, and refuse a value that is not true or false', () => {
     expect(resolveFeatures({ memberKeys: true }).memberKeys).toBe(true)
     expect(() => resolveFeatures({ memberKeys: 'yes' as unknown as boolean })).toThrow(/memberKeys/)
+  })
+  it('carousels are off by default, and refuse a value that is not true or false', () => {
+    expect(resolveFeatures({ carousels: true }).carousels).toBe(true)
+    expect(() => resolveFeatures({ carousels: 'yes' as unknown as boolean })).toThrow(/carousels/)
   })
   it('links are off by default, and on names this app and each linked app with the way moments go', () => {
     const links = {
