@@ -285,6 +285,12 @@ keys, `src/server/keys.ts`). A key acts only while it is not revoked and its mem
 (`host.people`, when the app has it). A request that carries a `cwp1_` key that does not act is 401; the app's own
 `member` check runs only for a request that carries no pluma key.
 
+**A paired Mac's pictures.** A Pluma post's pictures go up on the app's own tickets first. With `plumaPosts` on, the
+agent ticket door (`<api>/agent/ticket`) takes a pluma key too, for `photo` and `video` tickets only, issued to the key's
+member from `host.agent.photoTicket` and `host.agent.videoTicket`; a `voice` ticket on a pluma key is 401, and an app with
+no `host.agent` answers it 404. The agent `file` and `snap` doors never take a pluma key (401), so a pluma key can never
+file or read a person's ordinary moment.
+
 **Connected Macs.** The member's live keys, `[{ id, mac, createdAt }]`. On the session: `handlers.pluma.macs.GET` lists
 them, `.DELETE` with `{ id }` revokes one (only the member's own; any other id is 404). On a pluma key: `GET
 <api>/agent/pluma/macs` lists that key's member's Macs, and `DELETE <api>/agent/pluma/macs` revokes the key that made the

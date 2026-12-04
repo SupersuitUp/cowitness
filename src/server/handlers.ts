@@ -153,7 +153,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     // agent key through host.agent.member; the session is never read here. Filed and announced
     // exactly as the phone's own share, through the app's own upload pipeline.
     agent: (() => {
+      // A pluma key never files a person's ordinary moment, nor reads one: it is refused here before the app's own
+      // agent check is asked, whatever that check would say.
+      const isPlumaKey = (req: Request) => /^Bearer cwp1_/.test(req.headers.get('authorization') ?? '')
       const asAgent = async (req: Request): Promise<M> => {
+        if (isPlumaKey(req)) throw new RuleError('agent key required', 401)
         const m = host.agent ? await host.agent.member(req) : null
         if (!m) throw new RuleError('agent key required', 401)
         return m
@@ -166,7 +170,17 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       }
       return {
         ticket: {
+          // A paired Mac (a pluma key, when plumaPosts is on) gets photo and video tickets as its member, from the app's
+          // own host.agent tickets, for the pictures of a Pluma post. Nothing else: a voice ticket is 401.
           POST: (req: Request) => handle(async () => {
+            const pk = features.plumaPosts && host.pluma && isPlumaKey(req) ? await plumaKeys.required(req) : null
+            if (pk) {
+              const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown }
+              if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('agent key required', 401)
+              if (!host.agent) throw new RuleError('this app takes no uploads from a Mac (host.agent is not set)', 404)
+              if (b.kind === 'photo') { const t = await host.agent.photoTicket(pk.m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
+              return Response.json(await host.agent.videoTicket(pk.m, { contentType: b.contentType, size: b.size }))
+            }
             const m = await asAgent(req)
             const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown; durationSec?: unknown }
             if (b.kind === 'photo') { const t = await host.agent!.photoTicket(m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }

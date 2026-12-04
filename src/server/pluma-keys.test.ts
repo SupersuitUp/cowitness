@@ -239,6 +239,53 @@ describe('a pluma key', () => {
   })
 })
 
+describe('a pluma key at the agent ticket door', () => {
+  // The app's agent check here vouches for ANY request, so the refusals below are the package's own.
+  const withAgent = (host: ReturnType<typeof setup>['host']) => {
+    host.agent = {
+      member: vi.fn(async () => 'ben' as M),
+      photoTicket: vi.fn(async (m: M) => ({ photoId: `t-${m}`, url: 'https://storage.example.com/p' })),
+      videoTicket: vi.fn(async (m: M) => ({ photoId: `v-${m}`, videoUrl: 'v', posterUrl: 'p', requiredHeaders: { video: {}, poster: {} } })),
+    }
+    return createCowitnessHandlers(host, createCowitnessStore(host))
+  }
+  it('a paired Mac gets a photo ticket as its member and files a pluma post end to end', async () => {
+    const { host, f, key } = await paired()
+    const h = withAgent(host)
+    const t = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))
+    expect(t.status).toBe(200)
+    const { photoId } = (await t.json()) as { photoId: string }
+    expect(photoId).toBe('t-ana')
+    expect(host.agent!.photoTicket).toHaveBeenCalledWith('ana')
+    expect(host.agent!.member).not.toHaveBeenCalled()
+    const r = await h.agent.pluma.file.POST(json('agent/pluma', { kind: 'photo', photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } }, key))
+    expect(r.status).toBe(201)
+    expect(f.raw('snaps', photoId)).toMatchObject({ by: 'ana', origin: 'pluma' })
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'video', contentType: 'video/mp4', size: 9 }, key))).status).toBe(200)
+  })
+  it('the same key is 401 for a voice ticket, at the agent file door and at the agent snap door', async () => {
+    const { host, key } = await paired()
+    const h = withAgent(host)
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 }, key))).status).toBe(401)
+    expect((await h.agent.file.POST(json('agent', { kind: 'photo', photoId: 't-ana' }, key))).status).toBe(401)
+    expect((await h.agent.snap.GET(bare('agent/x', key), { params: Promise.resolve({ id: 'x' }) })).status).toBe(401)
+    expect(host.agent!.member).not.toHaveBeenCalled()
+  })
+  it('a revoked pluma key is 401 at the ticket door, never passed to the app agent check', async () => {
+    const { host, key, keyId } = await paired()
+    const h = withAgent(host)
+    await h.pluma.macs.DELETE(json('pluma/macs', { id: keyId }, undefined, 'DELETE'))
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(401)
+    expect(host.agent!.member).not.toHaveBeenCalled()
+  })
+  it('an app with no agent tickets answers a pluma key 404 at the ticket door, with words', async () => {
+    const { h, key } = await paired()
+    const r = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))
+    expect(r.status).toBe(404)
+    expect(await r.json()).toEqual({ error: 'this app takes no uploads from a Mac (host.agent is not set)' })
+  })
+})
+
 describe('connected Macs', () => {
   it('lists the session member Macs on the settings answer and the macs door, live keys only', async () => {
     const { h, keyId, key } = await paired()
