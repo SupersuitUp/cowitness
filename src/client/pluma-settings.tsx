@@ -23,6 +23,22 @@ const connectedOn = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// A switch drawn as the other settings draw theirs: a pill, the knob right and filled when on. The button is the
+// 44 px tap area; the pill inside it is the look.
+function Pill({ on, label, busy, onFlip }: { on: boolean; label: string; busy: boolean; onFlip: () => void }) {
+  const { accent: ACCENT, hairline: HAIRLINE } = useCowitnessTheme()
+  return (
+    <button
+      type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} onClick={onFlip}
+      className="flex min-h-11 w-14 shrink-0 items-center justify-center disabled:opacity-60"
+    >
+      <span className="relative block h-8 w-14 rounded-full transition-colors" style={{ backgroundColor: on ? ACCENT : HAIRLINE }}>
+        <span className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all" style={{ left: on ? '1.75rem' : '0.25rem' }} />
+      </span>
+    </button>
+  )
+}
+
 // A member's own switches for their Pluma's posts, and the Macs paired to them. `initial` is what the
 // settings door answers (GET `api`), drawn on the server. Off is one tap and saved at once. On asks
 // first, in the app's own words, and only the press of the yes button sends the consent. With `pair`
@@ -41,7 +57,12 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
   const [macs, setMacs] = useState<Mac[]>(initial.macs ?? [])
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [sheet, setSheet] = useState<'closed' | 'ask' | 'dead'>('closed')
+  const [sheet, setSheet] = useState<'closed' | 'ask' | 'dead' | 'failed'>('closed')
+  // The code in the address, held until it is used or put aside, so a later yes is a plain yes.
+  const [code, setCode] = useState<string | undefined>(pair)
+  const [connecting, setConnecting] = useState<string | null>(null)
+  const [stuck, setStuck] = useState(false)
+  const [knownIds, setKnownIds] = useState<string[] | null>(null)
   const [pairMac, setPairMac] = useState<string | null>(null)
   const [connected, setConnected] = useState(false)
 
@@ -56,7 +77,7 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
         const body = (await res.json().catch(() => null)) as { mac?: string } | null
         if (!live) return
         setPairMac(body?.mac ?? null); setSheet('ask')
-      } else setSheet('dead')
+      } else setSheet(res && res.status === 404 ? 'dead' : 'failed')
     })()
     return () => { live = false }
   }, [pair, pairApi, initial.allowed])
@@ -67,8 +88,31 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
     return () => clearTimeout(t)
   }, [connected])
 
+  // After the yes the Mac claims its key a few seconds later: re-read the settings until a Mac with a new id appears.
+  useEffect(() => {
+    if (connecting === null || knownIds === null) return
+    let live = true
+    const started = Date.now()
+    const timer = setInterval(() => {
+      void (async () => {
+        const res = await fetch(api).catch(() => null)
+        const body = res?.ok ? ((await res.json().catch(() => null)) as PlumaSettingsAnswer | null) : null
+        if (!live) return
+        if (body?.macs && body.macs.some((m) => !knownIds.includes(m.id))) {
+          clearInterval(timer)
+          setMacs(body.macs); setConnecting(null); setConnected(true)
+        } else if (Date.now() - started >= 60000) {
+          clearInterval(timer)
+          setConnecting(null); setStuck(true)
+        }
+      })()
+    }, 3000)
+    return () => { live = false; clearInterval(timer) }
+  }, [connecting, knownIds, api])
+
   if (initial.allowed === false) return null
   const { words } = sw
+  const rowKinds = [...(sw.kindsList ?? []).filter((k) => k in sw.kinds), ...Object.keys(sw.kinds).filter((k) => !(sw.kindsList ?? []).includes(k))]
 
   async function save(change: Record<string, unknown>, optimistic: PlumaSettingsAnswer): Promise<PlumaSettingsAnswer | null> {
     const before = sw
@@ -87,17 +131,20 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
   }
   const sayYes = async () => {
     setSheet('closed')
+    const used = code
     const body = await save(
-      { posting: true, consent: words.label, ...(pair ? { pair } : {}) },
+      { posting: true, consent: words.label, ...(used ? { pair: used } : {}) },
       { ...sw, posting: { on: true, at: sw.posting.at } },
     )
-    if (!body || !pair) return
+    if (!body) return
+    setCode(undefined)
+    if (!used) return
     const fresh = body.macs ?? macs
-    const next = body.paired && !fresh.some((m) => m.mac === body.paired!.mac)
-      ? [...fresh, { id: `paired-${pair}`, mac: body.paired.mac, createdAt: new Date().toISOString() }]
-      : fresh
-    setMacs(next); setConnected(true)
+    const before = macs.map((m) => m.id)
+    if (fresh.some((m) => !before.includes(m.id))) { setMacs(fresh); setConnected(true); return }
+    setStuck(false); setKnownIds(before); setConnecting(body.paired?.mac ?? pairMac ?? 'your Mac')
   }
+  const putAside = () => { setSheet('closed'); setCode(undefined) }
   const flipKind = (k: string) => void save({ kind: k, on: !sw.kinds[k] }, { ...sw, kinds: { ...sw.kinds, [k]: !sw.kinds[k] } })
 
   const remove = async (m: Mac) => {
@@ -107,15 +154,6 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
     if (!res?.ok) { setMacs(before); setFailed(true) }
   }
 
-  const Pill = ({ on, label, id, onFlip }: { on: boolean; label: string; id?: string; onFlip: () => void }) => (
-    <button
-      type="button" role="switch" aria-checked={on} aria-label={label} id={id} disabled={busy} onClick={onFlip}
-      className="relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60"
-      style={{ backgroundColor: on ? ACCENT : HAIRLINE }}
-    >
-      <span className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all" style={{ left: on ? '1.75rem' : '0.25rem' }} />
-    </button>
-  )
   const BUTTON = 'min-h-11 w-full rounded-full text-base'
 
   return (
@@ -126,7 +164,7 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
             <p className="text-[15px]" style={{ color: INK }}>Pluma posts</p>
             <p className="text-sm" style={{ color: MUTED }}>{sw.posting.on ? words.label : 'Off. Your Pluma posts nothing here.'}</p>
           </div>
-          <Pill on={sw.posting.on} label="Pluma posts" onFlip={flipPosting} />
+          <Pill on={sw.posting.on} label="Pluma posts" busy={busy} onFlip={flipPosting} />
         </div>
         <p className="mt-2 text-[13px]" style={{ color: MUTED }}>{words.line}</p>
       </section>
@@ -134,10 +172,10 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
       <section aria-label="Kinds of post" className="rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
         <h2 className="text-sm" style={{ color: MUTED }}>What your Pluma posts</h2>
         <ul className="mt-1">
-          {Object.keys(sw.kinds).map((k) => (
+          {rowKinds.map((k) => (
             <li key={k} className="flex min-h-12 items-center justify-between gap-3" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
               <span className="text-[15px]" style={{ color: INK }}>{kindLabels?.[k] ?? k}</span>
-              <Pill on={sw.kinds[k]} label={k} onFlip={() => flipKind(k)} />
+              <Pill on={sw.kinds[k]} label={k} busy={busy} onFlip={() => flipKind(k)} />
             </li>
           ))}
         </ul>
@@ -145,6 +183,8 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
 
       <section aria-label="Connected Macs" className="rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
         <h2 className="text-sm" style={{ color: MUTED }}>Connected Macs</h2>
+        {connecting !== null && <p role="status" className="mt-1 text-sm" style={{ color: MUTED }}>Connecting {connecting}...</p>}
+        {stuck && <p role="alert" className="mt-1 text-sm" style={{ color: MUTED }}>Your Mac has not finished connecting. Ask Pluma on your Mac to try again.</p>}
         {connected && <p role="status" className="mt-1 text-sm" style={{ color: INK }}>Connected</p>}
         {macs.length === 0 ? (
           <p className="mt-2 text-[15px]" style={{ color: MUTED }}>No Mac is connected.</p>
@@ -171,14 +211,14 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
       {failed && <p role="alert" className="px-1 text-sm" style={{ color: MUTED }}>{SAVE_FAILED}</p>}
 
       {sheet === 'ask' && (
-        <BottomSheet title="Let your Pluma post?" onClose={() => setSheet('closed')}>
-          {pair && (
+        <BottomSheet title="Let your Pluma post?" onClose={putAside}>
+          {code && (
             <div className="mt-3">
               <p className="text-sm" style={{ color: MUTED }}>Check this matches the code on your Mac</p>
               <p
                 className="mt-2 rounded-xl py-3 text-center text-3xl font-semibold"
                 style={{ fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: '0.2em', border: `1px solid ${HAIRLINE}` }}
-              >{pair}</p>
+              >{code}</p>
               {pairMac && <p className="mt-3 text-[15px]" style={{ color: INK }}>Connect {pairMac}</p>}
             </div>
           )}
@@ -187,15 +227,17 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
           <button type="button" onClick={() => { void sayYes() }} className={`mt-6 ${BUTTON} font-medium`} style={{ backgroundColor: ACCENT, color: ON_ACCENT }}>
             {words.yes}
           </button>
-          <button type="button" onClick={() => setSheet('closed')} className={`mt-2 ${BUTTON}`} style={{ color: INK, border: `1px solid ${HAIRLINE}` }}>
+          <button type="button" onClick={putAside} className={`mt-2 ${BUTTON}`} style={{ color: INK, border: `1px solid ${HAIRLINE}` }}>
             Not now
           </button>
         </BottomSheet>
       )}
-      {sheet === 'dead' && (
-        <BottomSheet title="Connect a Mac" onClose={() => setSheet('closed')}>
-          <p className="mt-3 text-[15px]" style={{ color: INK }}>This code is no longer active. Ask Pluma on your Mac for a new one.</p>
-          <button type="button" onClick={() => setSheet('closed')} className={`mt-6 ${BUTTON}`} style={{ color: INK, border: `1px solid ${HAIRLINE}` }}>
+      {(sheet === 'dead' || sheet === 'failed') && (
+        <BottomSheet title="Connect a Mac" onClose={putAside}>
+          <p className="mt-3 text-[15px]" style={{ color: INK }}>
+            {sheet === 'dead' ? 'This code is no longer active. Ask Pluma on your Mac for a new one.' : 'That did not load. Try again.'}
+          </p>
+          <button type="button" onClick={putAside} className={`mt-6 ${BUTTON}`} style={{ color: INK, border: `1px solid ${HAIRLINE}` }}>
             Close
           </button>
         </BottomSheet>

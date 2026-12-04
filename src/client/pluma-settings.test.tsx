@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { PlumaSettings } from './pluma-settings.js'
 
@@ -109,5 +109,103 @@ describe('PlumaSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Laptop' }))
     expect(await screen.findByText('That did not save. Try again.')).toBeInTheDocument()
     expect(screen.getByText('Laptop')).toBeInTheDocument()
+  })
+
+  it('after the yes it says Connecting, re-reads until the real Mac appears, and never invents an id', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const real = { id: 'cwp-real-id', mac: 'Gary MacBook', createdAt: '2026-12-03T10:00:00.000Z' }
+      let gets = 0
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/api/pluma/pair?code=K7Q-4MX') return json({ mac: 'Gary MacBook' })
+        if (init?.method === 'POST') return json({ ...initial({ posting: { on: true, at: 'now' } }), paired: { mac: 'Gary MacBook' } })
+        gets += 1
+        return json(initial({ posting: { on: true, at: 'now' }, macs: gets >= 2 ? [real] : [] }))
+      })
+      render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+      fireEvent.click(await screen.findByRole('button', { name: WORDS.yes }))
+      expect(await screen.findByText('Connecting Gary MacBook...')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Remove Gary MacBook' })).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(screen.getByText('Connecting Gary MacBook...')).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(await screen.findByRole('button', { name: 'Remove Gary MacBook' })).toBeInTheDocument()
+      expect(screen.queryByText(/Connecting/)).toBeNull()
+      expect(screen.getByText('Connected')).toBeInTheDocument()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('says so when the Mac has not appeared after 60 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/api/pluma/pair?code=K7Q-4MX') return json({ mac: 'Studio' })
+        if (init?.method === 'POST') return json({ ...initial({ posting: { on: true, at: 'now' } }), paired: { mac: 'Studio' } })
+        return json(initial({ posting: { on: true, at: 'now' } }))
+      })
+      render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+      fireEvent.click(await screen.findByRole('button', { name: WORDS.yes }))
+      await screen.findByText('Connecting Studio...')
+      await act(async () => { await vi.advanceTimersByTimeAsync(63000) })
+      expect(screen.getByText('Your Mac has not finished connecting. Ask Pluma on your Mac to try again.')).toBeInTheDocument()
+      expect(screen.queryByText(/^Connecting/)).toBeNull()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('the used pairing code is not sent again on a later off then on', async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/pluma/pair?code=K7Q-4MX') return json({ mac: 'Studio' })
+      if (init?.method === 'POST') {
+        const b = JSON.parse(init.body as string)
+        return json(initial({ posting: { on: b.posting === true, at: 'now' } }))
+      }
+      return json(initial({ posting: { on: true, at: 'now' } }))
+    })
+    render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+    fireEvent.click(await screen.findByRole('button', { name: WORDS.yes }))
+    await waitFor(() => expect(sent('POST')).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Pluma posts' })).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Pluma posts' }))
+    await waitFor(() => expect(sent('POST')).toHaveLength(2))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Pluma posts' })).toHaveAttribute('aria-checked', 'false'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Pluma posts' }))
+    expect(screen.queryByText('Check this matches the code on your Mac')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: WORDS.yes }))
+    await waitFor(() => expect(sent('POST')).toHaveLength(3))
+    expect(JSON.parse((sent('POST')[2][1] as RequestInit).body as string)).toEqual({ posting: true, consent: WORDS.label })
+  })
+
+  it('Not now clears the code so a later yes is plain', async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/api/pluma/pair?code=K7Q-4MX' ? json({ mac: 'Studio' }) : init?.method === 'POST' ? json(initial({ posting: { on: true, at: 'now' } })) : json({}))
+    render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Pluma posts' }))
+    expect(screen.queryByText('K7Q-4MX')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: WORDS.yes }))
+    await waitFor(() => expect(sent('POST')).toHaveLength(1))
+    expect(JSON.parse((sent('POST')[0][1] as RequestInit).body as string)).toEqual({ posting: true, consent: WORDS.label })
+  })
+
+  it('only a 404 on the pair read means no longer active; any other failure says it did not load', async () => {
+    fetchMock.mockImplementation(async () => json({}, 500))
+    render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+    expect(await screen.findByText('That did not load. Try again.')).toBeInTheDocument()
+    expect(screen.queryByText(/no longer active/)).toBeNull()
+    expect(screen.queryByRole('button', { name: WORDS.yes })).toBeNull()
+    expect(screen.getByText('Close')).toBeInTheDocument()
+  })
+
+  it('a network failure on the pair read says it did not load', async () => {
+    fetchMock.mockImplementation(async () => { throw new Error('offline') })
+    render(<PlumaSettings {...PROPS} initial={initial()} pair="K7Q-4MX" />)
+    expect(await screen.findByText('That did not load. Try again.')).toBeInTheDocument()
+  })
+
+  it('every switch has a 44 px tap area, and kind rows follow kindsList', () => {
+    render(<PlumaSettings {...PROPS} initial={initial({ kinds: { shipped: true, freed: false, codified: true }, kindsList: ['codified', 'freed', 'shipped'] })} />)
+    for (const sw of screen.getAllByRole('switch')) expect(sw.className).toContain('min-h-11')
+    const names = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))
+    expect(names).toEqual(['Pluma posts', 'codified', 'freed', 'shipped'])
   })
 })
