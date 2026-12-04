@@ -2,6 +2,22 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.6.0 (2026-12-03)
+
+- A Pluma post's caption may run to 1,000 characters (`PLUMA_CAPTION_MAX`), through the pluma door and the store's
+  pluma filing. A person's snap stays at 500 (`SNAP_CAPTION_MAX`). `validateCaption` takes the limit as a second argument.
+- The pluma door owns the proof-of-work checks that were `@supersuit/plumabook`'s (PlumaBook is retired). After the
+  app's `check` passes a post, the door runs its own: the do-not-contact list over every word it would store, then
+  the proof rule (every record name, commit hash or issue number in the words sits inside a link to one of the post's
+  pinned proofs; superscript marks are refused). The rules are exported from a new plain-Node entry,
+  `@supersuit/cowitness/pluma` (`plumaPostRefusal`, `plumaReplyRefusal`, `proofProblems`, `bareHashProblems`,
+  `isPinned`, `proofContext`, `normalizeName`, `dncHash`, `dncSet`, `dncProblems`, `wordsRefusal`, `DNC_UNSET`), so a
+  Mac that posts runs the same rule before it uploads anything.
+- The hash list is read from `PLUMA_DNC_HASHES`, or `PLUMABOOK_DNC_HASHES` (the name from before, so an app that set it
+  needs no new setting), in `host.pluma.env` or process.env.
+- **Breaking:** with `plumaPosts` on, a post is refused 503 while the do-not-contact list is not set, and 422 when the
+  proof rule fails. `host.pluma.proofOfWork: false` turns the door's own check off, for an app whose Pluma posts claim no work.
+
 ## 0.5.0 (2026-12-03)
 
 - Caption links. A snap's caption can carry linked words (`captionLinks`). A shape rule checks each link, and the

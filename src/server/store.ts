@@ -5,7 +5,7 @@ import { CLIP_CONTENT_TYPES, CLIP_MAX_BYTES, validateClip } from '../shared-rule
 import {
   addVoiceReaction, applySnapPatch, archiveOf, assertCanShare, canAutoTranscribe, canRetranscribe, canSeeSnap, coverOf, cowitnessTile,
   failReactionTranscript, markTranscribing, newSnap, openOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, queueOf, reactionAudioPath, reactionTicket,
-  setReactionTranscript, thumbPathOf, validateCaption, validateCommentId, validateReactionClip, witnessedOf, type ReactionTicket,
+  setReactionTranscript, thumbPathOf, validateCaption, validateCommentId, PLUMA_CAPTION_MAX, validateReactionClip, witnessedOf, type ReactionTicket,
 } from '../snap-rules.js'
 import { snapRow, type SnapRow } from '../format.js'
 import { spokenLanguage } from '../language.js'
@@ -156,18 +156,19 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const [main, ...rest] = items
     if (rest.length && !host.media.fileMore) throw new RuleError('this app files one picture a post', 400)
     const more = rest.length ? await host.media.fileMore!(m, rest) : []
+    const caption = validateCaption(input.caption, PLUMA_CAPTION_MAX)
     const ref = snaps().doc(main.photoId)
-    const record = (media: FiledMedia) => newSnap(m, media, input.caption, nowIso(), { origin: 'pluma', plumaExtra: input.extra, captionLinks: input.captionLinks, more }) as Omit<Snap<M>, 'id'>
+    const record = (media: FiledMedia) => newSnap(m, media, caption, nowIso(), { origin: 'pluma', plumaExtra: input.extra, captionLinks: input.captionLinks, more }) as Omit<Snap<M>, 'id'>
     const data = main.kind === 'photo'
       ? await host.media.filePhoto(m, main.photoId, main.clientTakenAt, { ref, record })
       : await host.media.fileVideo(m, main.photoId, main.meta!, { ref, record })
     return { id: main.photoId, ...data }
   }
   async function filePlumaPhoto(m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; extra: PlumaExtra }): Promise<Snap<M>> {
-    return filePlumaPost(m, [{ kind: 'photo', photoId, clientTakenAt: input.clientTakenAt }], { caption: validateCaption(input.caption), captionLinks: [], extra: input.extra })
+    return filePlumaPost(m, [{ kind: 'photo', photoId, clientTakenAt: input.clientTakenAt }], { caption: validateCaption(input.caption, PLUMA_CAPTION_MAX), captionLinks: [], extra: input.extra })
   }
   async function filePlumaVideo(m: M, photoId: string, input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; extra: PlumaExtra }): Promise<Snap<M>> {
-    return filePlumaPost(m, [{ kind: 'video', photoId, meta: input.meta }], { caption: validateCaption(input.caption), captionLinks: [], extra: input.extra })
+    return filePlumaPost(m, [{ kind: 'video', photoId, meta: input.meta }], { caption: validateCaption(input.caption, PLUMA_CAPTION_MAX), captionLinks: [], extra: input.extra })
   }
 
   // A few snaps a day between a few people: one read, filtered here, no composite index.

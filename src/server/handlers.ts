@@ -3,12 +3,13 @@ import { after } from 'next/server'
 import { announcementOf } from '../announce.js'
 import { RuleError, isRuleError } from '../errors.js'
 import { DEFAULT_FEATURES } from '../features.js'
-import { validateCaptionLinks } from '../caption-links.js'
+import { validateCaptionLinks, type CaptionLink } from '../caption-links.js'
 import { localTakenAt, validateVideoDims } from '../shared-rules.js'
 import { isPluma, livePlumaByKey, parsePlumaItems, validateExtra } from '../pluma-rules.js'
-import { validateCaption, validateCommentId } from '../snap-rules.js'
+import { PLUMA_CAPTION_MAX, validateCaption, validateCommentId } from '../snap-rules.js'
+import { plumaPostRefusal } from '../pluma/post-check.js'
 import { tagsToAnnounce } from '../tag-rules.js'
-import type { Snap, SnapPatch } from '../types.js'
+import type { PlumaExtra, Snap, SnapPatch } from '../types.js'
 import type { CowitnessHost, PlumaRefusal } from './host.js'
 import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
@@ -163,11 +164,18 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             if (!m) throw new RuleError('agent key required', 401)
             const b = ((await req.json()) ?? {}) as Record<string, unknown>
             const extra = validateExtra(b.extra)
-            const caption = validateCaption(b.caption)
+            const caption = validateCaption(b.caption, PLUMA_CAPTION_MAX)
             if (Array.isArray(b.captionLinks) && b.captionLinks.length > 0 && typeof b.caption === 'string' && b.caption !== caption) throw new RuleError('captionLinks need a trimmed caption', 400)
             const captionLinks = validateCaptionLinks(caption, b.captionLinks)
             const had = livePlumaByKey(await store.readSnaps(), m, extra.key)
             return { m, b, extra, caption, captionLinks, had }
+          }
+          // The app's own check first (its switches, its kinds), then the package's own: the do-not-contact list and the
+          // proof rule (src/pluma/post-check.ts), unless the app turned them off with `proofOfWork: false`.
+          const checked = async (m: Parameters<NonNullable<typeof host.pluma>['check']>[0], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }): Promise<PlumaRefusal | null> => {
+            const app = await host.pluma!.check(m, { what: 'post', ...input })
+            if (app || host.pluma!.proofOfWork === false) return app
+            return plumaPostRefusal(input, { env: host.pluma!.env })
           }
           const refusal = (r: PlumaRefusal) => Response.json({ ...(r.refused ? { refused: r.refused } : {}), ...(r.problems ? { problems: r.problems } : {}) }, { status: r.status })
           return {
@@ -175,7 +183,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               POST: (req: Request) => handle(async () => {
                 const { m, extra, caption, captionLinks, had } = await front(req)
                 if (had) return Response.json({ id: had.id, same: true })
-                const refused = await host.pluma!.check(m, { what: 'post', caption, captionLinks, extra })
+                const refused = await checked(m, { caption, captionLinks, extra })
                 return refused ? refusal(refused) : Response.json({ ok: true })
               }),
             },
@@ -196,7 +204,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
                   it.meta = { ...dims, ...(takenAt ? { takenAt } : {}) }
                 }
                 if (had) return Response.json({ id: had.id, same: true })
-                const refused = await host.pluma!.check(m, { what: 'post', caption, captionLinks, extra })
+                const refused = await checked(m, { caption, captionLinks, extra })
                 if (refused) return refusal(refused)
                 return Response.json({ id: (await store.filePlumaPost(m, items, { caption, captionLinks, extra })).id }, { status: 201 })
               }),

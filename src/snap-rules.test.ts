@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SNAP_CAPTION_MAX, validateCaption, canSeeSnap, newSnap, applySnapPatch, archiveOf, snapHasNew, cowitnessTile, coverOf, queueOf, openOf, witnessedOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, thumbPathOf,
+  SNAP_CAPTION_MAX, PLUMA_CAPTION_MAX, validateCaption, canSeeSnap, newSnap, applySnapPatch, archiveOf, snapHasNew, cowitnessTile, coverOf, queueOf, openOf, witnessedOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, thumbPathOf,
   REACTION_MAX_SEC, reactionAudioPath, validateReactionClip, validateCommentId, reactionTicket, addVoiceReaction,
   markTranscribing, setReactionTranscript, failReactionTranscript, canAutoTranscribe, canRetranscribe,
 } from './snap-rules.js'
@@ -38,6 +38,10 @@ describe('a snap', () => {
     expect(validateCaption('  the view  ')).toBe('the view')
     expect(validateCaption('x'.repeat(SNAP_CAPTION_MAX))).toHaveLength(SNAP_CAPTION_MAX)
     expect(() => validateCaption('x'.repeat(SNAP_CAPTION_MAX + 1))).toThrow(RuleError)
+    // A person's snap stays at 500; only a Pluma post passes the longer limit.
+    expect(SNAP_CAPTION_MAX).toBe(500)
+    expect(validateCaption('x'.repeat(PLUMA_CAPTION_MAX), PLUMA_CAPTION_MAX)).toHaveLength(1000)
+    expect(() => validateCaption('x'.repeat(PLUMA_CAPTION_MAX + 1), PLUMA_CAPTION_MAX)).toThrow(RuleError)
     expect(() => validateCaption(7)).toThrow(RuleError)
   })
 
