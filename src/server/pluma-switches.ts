@@ -1,6 +1,8 @@
 import { RuleError } from '../errors.js'
 import { plumaReplyRefusal } from '../pluma/post-check.js'
+import type { Transaction } from 'firebase-admin/firestore'
 import type { CowitnessHost, PlumaCheckInput, PlumaRefusal } from './host.js'
+import { approveIn, plumaAllowed } from './pluma-keys.js'
 
 // Each member's switches for their own Pluma's posts: posting (on only with the member's own yes) and one switch for
 // each kind of post. The host names the kinds, the words of the yes and the default (host.pluma.switches).
@@ -35,17 +37,31 @@ export async function readSwitches<M extends string>(host: CowitnessHost<M>, m: 
 }
 
 // ONE CHANGE to a member's own switches. `m` is always the session's member: nothing in the body can name another.
-//   { posting: false }                  off, at once
-//   { posting: true, consent: label }   on, only with the member's yes to those exact words (an extra `pair` is ignored here)
-//   { kind, on }                        one kind of post on or off
-export async function changePlumaSettings<M extends string>(host: CowitnessHost<M>, m: M, body: Record<string, unknown>, now = new Date()): Promise<Switches> {
+//   { posting: false }                        off, at once
+//   { posting: true, consent: label }         on, only with the member's yes to those exact words
+//   { posting: true, consent: label, pair }   the same yes also approves that Mac's pairing code, in one transaction:
+//                                             a code refused (unknown, expired, used) saves nothing, posting included
+//   { kind, on }                              one kind of post on or off
+// With `members` set, only those members may turn posting on (403).
+export async function changePlumaSettings<M extends string>(host: CowitnessHost<M>, m: M, body: Record<string, unknown>, now = new Date()): Promise<Switches & { paired?: { mac: string } }> {
   const sw = (host.pluma as Pluma<M>).switches
   const r = refs(host, m)
   if (body.posting === false) {
     await r.posting.set({ member: m, on: false, at: now.toISOString() })
   } else if (body.posting === true) {
+    if (!plumaAllowed(host, m)) throw new RuleError('this app has not opened Pluma posts to you', 403)
     if (body.consent !== sw.words.label) throw new RuleError('your Pluma posts only after your own yes in the app', 403)
-    await r.posting.set({ member: m, on: true, at: now.toISOString(), said: sw.words.label })
+    const on = { member: m, on: true, at: now.toISOString(), said: sw.words.label }
+    if (body.pair === undefined) {
+      await r.posting.set(on)
+    } else {
+      const mac = await host.db().runTransaction(async (tx) => {
+        const mac = await approveIn(host, tx as unknown as Transaction, m, body.pair, now)
+        tx.set(r.posting, on)
+        return mac
+      })
+      return { ...(await readSwitches(host, m)), paired: { mac } }
+    }
   } else if (typeof body.kind === 'string' && typeof body.on === 'boolean') {
     if (!sw.kinds.includes(body.kind)) throw new RuleError(`${body.kind} is not a kind of post`, 400)
     await r.kinds.set({ author: m, kinds: { [body.kind]: body.on } }, { merge: true })

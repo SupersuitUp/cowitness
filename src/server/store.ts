@@ -62,7 +62,7 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (f.links.apps.some((a) => a.shareFrom) && (!isFn(l.photoTicket) || !isFn(l.videoTicket))) missing.push('links.photoTicket() and links.videoTicket() (to receive from a linked app)')
     }
   }
-  if (f.plumaPosts && !isFn(host.pluma?.member)) missing.push('pluma.member() (for pluma posts)')
+  if (f.plumaPosts && host.pluma?.member !== undefined && !isFn(host.pluma.member)) missing.push('pluma.member(), when set, a function (for pluma posts)')
   if (f.plumaPosts) {
     const sw = host.pluma?.switches as Partial<NonNullable<CowitnessHost<M>['pluma']>['switches']> | undefined
     const w = sw?.words as Partial<{ label: string; line: string; yes: string }> | undefined
@@ -70,6 +70,9 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
     if (!w || !isText(w.label) || !isText(w.line) || !isText(w.yes)) missing.push('pluma.switches.words with label, line and yes (for pluma posts)')
     if (typeof sw?.postingDefault !== 'boolean') missing.push('pluma.switches.postingDefault, true or false (for pluma posts)')
     if (!isText((host.pluma as { collection?: unknown } | undefined)?.collection)) missing.push('pluma.collection (for pluma posts)')
+    if (!isFn(host.pluma?.pairUrl)) missing.push('pluma.pairUrl(), the settings link with a pairing code (for pluma posts)')
+    const mem = (host.pluma as { members?: unknown } | undefined)?.members
+    if (mem !== undefined && (!Array.isArray(mem) || !mem.every(isText))) missing.push('pluma.members, when set, a list of members (for pluma posts)')
   }
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)

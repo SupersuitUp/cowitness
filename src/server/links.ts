@@ -1,9 +1,10 @@
 import 'server-only'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { RuleError } from '../errors.js'
 import type { LinkedApp, Links } from '../features.js'
 import type { Snap } from '../types.js'
 import type { CowitnessHost } from './host.js'
+import { hashOf, mint, sameHash } from './keys.js'
 import { parseSnapVideoBody } from './parse.js'
 import type { CowitnessStore } from './store.js'
 
@@ -30,14 +31,6 @@ const SOURCE_ID = /^[A-Za-z0-9_-]{1,128}$/
 const IN_FLIGHT_MS = 2 * 60 * 1000
 const CLOSED = 'this link is not active'
 
-const hashOf = (secret: string) => createHash('sha256').update(secret).digest('hex')
-const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
-function mint(n: number): string {
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-  let id = ''
-  while (id.length < n) for (const b of randomBytes(32)) if (b < 248 && id.length < n) id += abc[b % 62]
-  return id
-}
 // A record id is built from a person's key and an app's id; neither may reach outside the collection.
 const part = (v: string) => {
   if (!v || v.includes('/')) throw new RuleError('not found', 404)

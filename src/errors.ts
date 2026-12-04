@@ -1,4 +1,4 @@
-export type RuleStatus = 400 | 401 | 403 | 404 | 409
+export type RuleStatus = 400 | 401 | 403 | 404 | 409 | 429
 
 // A refusal a person can be told about: its message is written for a reader and goes back to the
 // client word for word, with its status.

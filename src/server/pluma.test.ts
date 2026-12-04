@@ -12,7 +12,7 @@ const plumaMember = vi.fn(async (_r: Request) => 'ana' as const)
 const SWITCHES = { kinds: ['shipped', 'freed', 'codified'], words: { label: 'Your Pluma posts here', line: 'Only your wins.', yes: 'Yes, my Pluma posts' }, postingDefault: true }
 // These tests are about the door; its own check has its own block below (and src/pluma/post-check.test.ts).
 function setup(plumaPosts = true, pluma: Record<string, unknown> = { env: DNC_ENV, proof: 'picture' }) {
-  const { host, f } = fakeHost({ features: { plumaPosts }, pluma: { member: plumaMember, check, switches: SWITCHES, collection: 'pluma', ...pluma } as never })
+  const { host, f } = fakeHost({ features: { plumaPosts }, pluma: { member: plumaMember, check, switches: SWITCHES, collection: 'pluma', pairUrl: () => 'u', ...pluma } as never })
   host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
   const store = createCowitnessStore(host)
   return { host, f, h: createCowitnessHandlers(host, store) }
@@ -86,8 +86,10 @@ describe('the pluma door', () => {
     expect((await setup().h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', extra: { kind: 'x' } }))).status).toBe(400)
     expect((await setup(false).h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', extra }))).status).toBe(404)
   })
-  it('an app that turns the lane on without its member check fails when it starts', () => {
-    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true } }).host)).toThrow(/pluma.member/)
+  it('pluma.member is optional (pluma keys are the package\'s own door), but must be a function when set', () => {
+    const base = { switches: SWITCHES, collection: 'pluma', pairUrl: () => 'u' }
+    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: base as never }).host)).not.toThrow()
+    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: { ...base, member: 'key' } as never }).host)).toThrow(/pluma\.member/)
   })
 })
 
@@ -173,7 +175,7 @@ describe("the pluma door's own check (picture proof, and the check that cannot b
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
   it('a host.pluma with no check builds the store and files a post (201)', async () => {
-    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: plumaMember, switches: SWITCHES, collection: 'pluma', env: DNC_ENV, proof: 'picture' } as never })
+    const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: { member: plumaMember, switches: SWITCHES, collection: 'pluma', env: DNC_ENV, proof: 'picture', pairUrl: () => 'u' } as never })
     host.announce = { shared: vi.fn(), witnessed: vi.fn(), message: vi.fn(), heart: vi.fn() }
     const h = createCowitnessHandlers(host, createCowitnessStore(host))
     const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'nc1', caption: 'a plain line', extra: { key: 'knc', kind: 'freed' } }))
@@ -182,7 +184,7 @@ describe("the pluma door's own check (picture proof, and the check that cannot b
   })
   it('proofOfWork no longer exists on the host type', () => {
     // @ts-expect-error proofOfWork was removed: the do-not-contact check cannot be turned off
-    const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, switches: SWITCHES, collection: 'p', proofOfWork: false }
+    const bad: NonNullable<import('./host.js').CowitnessHost<string>['pluma']> = { member: async () => null, check: async () => null, switches: SWITCHES, collection: 'p', pairUrl: () => 'u', proofOfWork: false }
     expect(bad).toBeTruthy()
   })
 })

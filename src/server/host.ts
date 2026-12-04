@@ -104,7 +104,8 @@ export interface CowitnessHost<M extends string> {
   }
   /**
    * Required when the `plumaPosts` option is on. A member's Pluma files moments as that member through the pluma door,
-   * with `origin: 'pluma'` set here, never by the request. `member` is the app's own key check for that door. `check`
+   * with `origin: 'pluma'` set here, never by the request. The door takes a pluma key first (a Mac paired through
+   * `<api>/agent/pluma/pair/*`, kept in `collection`), then `member`, the app's own key check, when set. `check`
    * runs before any media is filed and before any reply is saved; a refusal is answered as it is. `viewers` names who
    * sees pluma moments (absent: everyone who sees the app). `proof` is 'github' (default: the pinned-proof rule) or
    * 'picture' (the post's picture is its proof: no hash, no link in the words).
@@ -114,7 +115,8 @@ export interface CowitnessHost<M extends string> {
    * The do-not-contact check cannot be turned off.
    */
   pluma?: {
-    member(req: Request): Promise<M | null>
+    /** Optional: the app's own key check (an app's environment keys). Tried after the package's pluma keys. */
+    member?(req: Request): Promise<M | null>
     check?(m: M, input: PlumaCheckInput): Promise<PlumaRefusal | null>
     proof?: 'github' | 'picture'
     env?: Record<string, string | undefined>
@@ -133,8 +135,12 @@ export interface CowitnessHost<M extends string> {
       postingDefault: boolean
       collections?: { posting: string; kinds: string }
     }
-    /** Where the switches are kept (and, later, pairing records), unless `switches.collections` names them. */
+    /** Where pairing codes and pluma keys are kept, and the switches unless `switches.collections` names them. */
     collection: string
+    /** The settings link with a pairing code, which the Mac sends its own member: `<site>/cowitness/settings?pair=<code>`. */
+    pairUrl(userCode: string): string
+    /** Only these members may hold the switch and approve a pairing; a key whose member is not one stops working. Absent: every member. */
+    members?: readonly M[]
   }
   /**
    * Optional: lets one trusted agent (a Mac that posts on a member's behalf) file a snap as exactly

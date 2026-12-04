@@ -178,7 +178,7 @@ so is an option turned on without the host part it needs.
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
 | `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
-| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `member()`, `switches` and `collection` (`check()` is optional extra policy), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
+| `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `switches`, `collection` and `pairUrl()` (`member()` and `check()` are optional; `members` limits who may turn it on), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
 
 A record without the new fields reads exactly as before. A snap filed "just us" stays private
 whatever the options say later: with no circle to say who shares, it is its author's alone.
@@ -231,7 +231,8 @@ before it is sent, so overlapping or repeated runs never send it twice. The app 
 
 `plumaPosts: true` (in `host.features`, off by default) lets a member's Pluma file a moment of its own
 into the feature. The moment is filed through the pluma door, `handlers.agent.pluma.file.POST`, mounted under
-the agent route. The app's own key check decides who may file (`host.pluma.member`), and
+the agent route. A pluma key (a Mac paired by its member, below) decides who may file, then the app's own key check
+(`host.pluma.member`, optional), and
 `host.pluma.check`, when set, runs before any media is filed; its refusal is the door's answer. The server sets
 `origin: 'pluma'` itself, so a request never can. `extra` holds the app's own data, stored as sent, and
 a `key` makes a repeat answer `{ same: true }` rather than filing twice.
@@ -248,9 +249,80 @@ m, input)` are exported from `@supersuit/cowitness/server`.
 
 **The settings door.** `handlers.pluma.settings.GET` and `.POST` (mount both on one route) take the member's session only
 (`host.member`): an agent key or a pluma key is no session (403), and it is 404 while `plumaPosts` is off. GET answers `{
-posting, kinds, words, kindsList }`. POST takes one change and answers the same: `{ posting: false }` (off at once),
-`{ posting: true, consent }` (on only when `consent` is `words.label`, else 403; the record keeps it as `said`), or `{ kind,
-on }`. A Pluma can never switch its own posting on, because only the member's own session reaches this door.
+allowed: true, posting, kinds, words, kindsList, macs }` (`macs` is the member's connected Macs, below). POST takes one
+change and answers the same: `{ posting: false }` (off at once), `{ posting: true, consent }` (on only when `consent` is
+`words.label`, else 403; the record keeps it as `said`), `{ posting: true, consent, pair }` (the same yes, which also
+approves a Mac's pairing code; the answer adds `paired: { mac }`), or `{ kind, on }`. A Pluma can never switch its own
+posting on, nor approve its own pairing, because only the member's own session reaches this door.
+
+**Who may.** `host.pluma.members`, when set, names the only members who may turn posting on and approve a pairing. Anyone
+else gets 403 on the yes, and GET answers `{ allowed: false }` and nothing more, so the screen draws nothing. A key whose
+member is not in `members` stops working. Absent, every member may.
+
+**Pairing a Mac (pluma keys).** A Mac gets a key that files Pluma posts as one member and does nothing else, in the shape
+of the OAuth device grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)):
+
+1. The Mac calls `POST <api>/agent/pluma/pair/start` with `{ mac }` (its name; no key) and gets `{ deviceCode, userCode,
+   url, expiresIn: 600, interval: 5 }`. `userCode` is `XXXX-XXXX`, letters and digits without 0, O, 1 or I. `url` is
+   `host.pluma.pairUrl(userCode)`, the app's settings page with the code (`<site>/cowitness/settings?pair=<code>`). The Mac
+   sends its own member that link. At most five codes start in one minute across the app (429).
+2. The member opens the link on the phone, checks the code matches the one on the Mac, and taps the yes: `POST
+   <api>/pluma/settings` with `{ posting: true, consent, pair: userCode }`. One transaction turns posting on and binds the
+   code to that member. A code that is unknown, expired or already used is 403 `this code is not active`, and nothing is
+   saved, posting included.
+3. The Mac polls `POST <api>/agent/pluma/pair/claim` with `{ deviceCode }` every `interval` seconds: 428 `{ pending: true }`
+   before the yes, `{ key }` once after it, and 401 `this code is not active` when the code is expired, unknown or already
+   claimed. A code lives ten minutes.
+
+Both codes are kept only as SHA-256 hashes, in `host.pluma.collection` (`pair:<hash of the device code>`). The key is
+`cwp1_<key id>_<secret>`, sent as `Authorization: Bearer <key>`; its record is `key:<key id>` `{ kind: 'pluma', by, mac,
+hash, createdAt, revokedAt }`, the secret only as its hash, compared in constant time (the same helpers as linked-app
+keys, `src/server/keys.ts`). A key acts only while it is not revoked and its member is still one of the app's people
+(`host.people`, when the app has it). A request that carries a `cwp1_` key that does not act is 401; the app's own
+`member` check runs only for a request that carries no pluma key.
+
+**Connected Macs.** The member's live keys, `[{ id, mac, createdAt }]`. On the session: `handlers.pluma.macs.GET` lists
+them, `.DELETE` with `{ id }` revokes one (only the member's own; any other id is 404). On a pluma key: `GET
+<api>/agent/pluma/macs` lists that key's member's Macs, and `DELETE <api>/agent/pluma/macs` revokes the key that made the
+request. `createPlumaKeys` is internal; an app reaches pairing only through these doors.
+
+**Mounting.** Mount `handlers.pluma.settings` (GET, POST) and `handlers.pluma.macs` (GET, DELETE) on their own session
+routes, for example `<api>/pluma/settings/route.ts` and `<api>/pluma/macs/route.ts`. The Mac's doors sit in the agent
+catch-all, `<api>/agent/[[...part]]/route.ts`, beside `agent.ticket`, `agent.file` and `agent.snap`:
+
+| Method and path under `<api>/agent` | `handlers.agent` |
+|---|---|
+| `POST pluma` | `.pluma.file.POST` |
+| `POST pluma/check` | `.pluma.check.POST` |
+| `POST pluma/pair/start` | `.pluma.pair.start.POST` |
+| `POST pluma/pair/claim` | `.pluma.pair.claim.POST` |
+| `GET pluma/macs` | `.pluma.macs.GET` |
+| `DELETE pluma/macs` | `.pluma.macs.DELETE` |
+
+```ts
+// <api>/agent/[[...part]]/route.ts
+const route = (p: string[]) => p.join('/')
+export async function POST(req: Request, ctx: Ctx) {
+  const p = route(await segments(ctx))
+  if (p === 'ticket') return handlers.agent.ticket.POST(req)
+  if (p === '') return handlers.agent.file.POST(req)
+  if (p === 'pluma') return handlers.agent.pluma.file.POST(req)
+  if (p === 'pluma/check') return handlers.agent.pluma.check.POST(req)
+  if (p === 'pluma/pair/start') return handlers.agent.pluma.pair.start.POST(req)
+  if (p === 'pluma/pair/claim') return handlers.agent.pluma.pair.claim.POST(req)
+  return Response.json({ error: 'not found' }, { status: 404 })
+}
+export async function GET(req: Request, ctx: Ctx) {
+  const parts = await segments(ctx)
+  if (route(parts) === 'pluma/macs') return handlers.agent.pluma.macs.GET(req)
+  if (parts.length === 1) return handlers.agent.snap.GET(req, { params: Promise.resolve({ id: parts[0] }) })
+  return Response.json({ error: 'not found' }, { status: 404 })
+}
+export async function DELETE(req: Request, ctx: Ctx) {
+  if (route(await segments(ctx)) === 'pluma/macs') return handlers.agent.pluma.macs.DELETE(req)
+  return Response.json({ error: 'not found' }, { status: 404 })
+}
+```
 
 A pluma moment's caption may run to 1,000 characters (`PLUMA_CAPTION_MAX`); a person's snap stays at 500.
 

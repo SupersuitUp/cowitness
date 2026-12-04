@@ -16,6 +16,7 @@ import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.
 import { createCowitnessStore, type CowitnessStore } from './store.js'
 import { changePlumaSettings, defaultPlumaCheck, readSwitches } from './pluma-switches.js'
 import { createCowitnessLinks } from './links.js'
+import { createPlumaKeys, plumaAllowed } from './pluma-keys.js'
 import { viewerCopy } from '../receipts.js'
 
 type IdParams = { params: Promise<{ id: string }> }
@@ -98,14 +99,24 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     }
   }
 
+  // Pluma keys: a Mac paired to one member (src/server/pluma-keys.ts).
+  const plumaKeys = createPlumaKeys(host)
+  const plumaOn = () => { if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404) }
+
   // The member's own switches for their Pluma's posts. Session only: no agent key and no pluma key reaches it, so a
-  // Pluma can never switch its own posting on.
+  // Pluma can never switch its own posting on, nor approve its own pairing. A member outside `members` sees
+  // `{ allowed: false }` and nothing else.
   const settings = async (req: Request, change: boolean) => {
-    if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
+    plumaOn()
     const m = await signedIn(req)
-    if (change) await changePlumaSettings(host, m, ((await req.json()) ?? {}) as Record<string, unknown>)
+    let paired: { mac: string } | undefined
+    if (change) paired = (await changePlumaSettings(host, m, ((await req.json()) ?? {}) as Record<string, unknown>)).paired
+    if (!plumaAllowed(host, m)) return Response.json({ allowed: false })
     const sw = await readSwitches(host, m)
-    return Response.json({ posting: sw.posting, kinds: sw.kinds, words: host.pluma.switches.words, kindsList: host.pluma.switches.kinds })
+    return Response.json({
+      allowed: true, posting: sw.posting, kinds: sw.kinds, words: host.pluma!.switches.words, kindsList: host.pluma!.switches.kinds,
+      macs: await plumaKeys.macs(m), ...(paired ? { paired } : {}),
+    })
   }
 
   return {
@@ -113,6 +124,16 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       settings: {
         GET: (req: Request) => handle(() => settings(req, false)),
         POST: (req: Request) => handle(() => settings(req, true)),
+      },
+      // The member's connected Macs (live pluma keys). Session only. DELETE body { id } revokes one of their own.
+      macs: {
+        GET: (req: Request) => handle(async () => { plumaOn(); return Response.json(await plumaKeys.macs(await signedIn(req))) }),
+        DELETE: (req: Request) => handle(async () => {
+          plumaOn()
+          const m = await signedIn(req)
+          const { id } = ((await req.json().catch(() => null)) ?? {}) as { id?: unknown }
+          return Response.json(await plumaKeys.revoke(m, id))
+        }),
       },
     },
     // The Mac posts a snap as one member (Broadcast). The app vouches for the request with its own
@@ -176,8 +197,9 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         // and again here before anything is filed, so a refused post files nothing.
         pluma: (() => {
           const front = async (req: Request) => {
-            if (!features.plumaPosts || !host.pluma) throw new RuleError('not found', 404)
-            const m = await host.pluma.member(req)
+            plumaOn()
+            // A pluma key first (a key that does not act is 401 here, never passed on), then the app's own check.
+            const m = (await plumaKeys.member(req)) ?? (host.pluma!.member ? await host.pluma!.member(req) : null)
             if (!m) throw new RuleError('agent key required', 401)
             const b = ((await req.json()) ?? {}) as Record<string, unknown>
             const extra = validateExtra(b.extra)
@@ -198,6 +220,30 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
           }
           const refusal = (r: PlumaRefusal) => Response.json({ ...(r.refused ? { refused: r.refused } : {}), ...(r.problems ? { problems: r.problems } : {}) }, { status: r.status })
           return {
+            // Pairing (RFC 8628 device grant), no key: the Mac starts a code, the member's yes approves it, the Mac
+            // claims its key once. 428 { pending: true } until the yes.
+            pair: {
+              start: {
+                POST: (req: Request) => handle(async () => {
+                  plumaOn()
+                  const { mac } = ((await req.json().catch(() => null)) ?? {}) as { mac?: unknown }
+                  return Response.json(await plumaKeys.start(mac))
+                }),
+              },
+              claim: {
+                POST: (req: Request) => handle(async () => {
+                  plumaOn()
+                  const { deviceCode } = ((await req.json().catch(() => null)) ?? {}) as { deviceCode?: unknown }
+                  const r = await plumaKeys.claim(deviceCode)
+                  return 'pending' in r ? Response.json(r, { status: 428 }) : Response.json(r)
+                }),
+              },
+            },
+            // On a pluma key: GET lists its member's connected Macs; DELETE revokes this request's own key.
+            macs: {
+              GET: (req: Request) => handle(async () => { plumaOn(); return Response.json(await plumaKeys.macs((await plumaKeys.required(req)).m)) }),
+              DELETE: (req: Request) => handle(async () => { plumaOn(); return Response.json(await plumaKeys.revokeSelf(req)) }),
+            },
             check: {
               POST: (req: Request) => handle(async () => {
                 const { m, b, extra, caption, captionLinks, had } = await front(req)

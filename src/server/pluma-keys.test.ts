@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => Promise<unknown>) => { void fn() } }))
+import { createCowitnessHandlers } from './handlers.js'
+import { createCowitnessStore } from './store.js'
+import { createPlumaKeys } from './pluma-keys.js'
+import { fakeHost, type M } from '../../test/support/fake-host.js'
+import { dncHash } from '../pluma/dnc.js'
+
+const WORDS = { label: 'Your Pluma posts here', line: 'Only your wins.', yes: 'Yes, my Pluma posts' }
+const KINDS = ['shipped', 'freed', 'codified']
+const ENV = { PLUMA_DNC_HASHES: dncHash('zed quill') }
+const SITE = 'https://app.example.com'
+let who: M | null = 'ana'
+
+function setup(o: { members?: M[]; people?: M[]; appMember?: M | null } = {}) {
+  const pluma = {
+    ...(o.appMember !== undefined ? { member: async () => o.appMember } : {}),
+    switches: { kinds: KINDS, words: WORDS, postingDefault: false },
+    collection: 'pl', env: ENV, proof: 'picture',
+    pairUrl: (c: string) => `${SITE}/cowitness/settings?pair=${c}`,
+    ...(o.members ? { members: o.members } : {}),
+  }
+  const { host, f } = fakeHost({ features: { plumaPosts: true }, pluma: pluma as never })
+  host.member = vi.fn(async () => who) as never
+  if (o.people) host.people = async () => o.people!.map((key) => ({ key, role: 'both' as const }))
+  const h = createCowitnessHandlers(host, createCowitnessStore(host))
+  return { host, f, h }
+}
+const json = (path: string, body: unknown, key?: string, method = 'POST') => new Request(`${SITE}/api/snaps/${path}`, {
+  method, body: JSON.stringify(body), headers: key ? { authorization: `Bearer ${key}` } : {},
+})
+const bare = (path: string, key?: string) => new Request(`${SITE}/api/snaps/${path}`, { headers: key ? { authorization: `Bearer ${key}` } : {} })
+const yes = (pair: string) => json('pluma/settings', { posting: true, consent: WORDS.label, pair })
+
+async function started(h: ReturnType<typeof setup>['h'], mac = 'Studio') {
+  const r = await h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac }))
+  expect(r.status).toBe(200)
+  return (await r.json()) as { deviceCode: string; userCode: string; url: string; expiresIn: number; interval: number }
+}
+const claim = (h: ReturnType<typeof setup>['h'], deviceCode: string) => h.agent.pluma.pair.claim.POST(json('agent/pluma/pair/claim', { deviceCode }))
+
+beforeEach(() => { who = 'ana' })
+afterEach(() => { vi.useRealTimers() })
+
+describe('pair start', () => {
+  it('answers a device code, a short code, the settings link, ten minutes and five seconds, and keeps only hashes', async () => {
+    const { h, f } = setup()
+    const s = await started(h)
+    expect(s.userCode).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/)
+    expect(s.deviceCode).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(s).toMatchObject({ url: `${SITE}/cowitness/settings?pair=${s.userCode}`, expiresIn: 600, interval: 5 })
+    const stored = JSON.stringify(f.all('pl'))
+    expect(stored).not.toContain(s.deviceCode)
+    expect(stored).not.toContain(s.userCode)
+    const [doc] = Object.entries(f.all('pl'))
+    expect(doc[0]).toMatch(/^pair:[0-9a-f]{64}$/)
+    expect(doc[1]).toMatchObject({ mac: 'Studio', approvedBy: null, claimedAt: null })
+  })
+  it('refuses a sixth code started inside one minute (429)', async () => {
+    const { h } = setup()
+    for (let i = 0; i < 5; i++) await started(h)
+    expect((await h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', { mac: 'Studio' }))).status).toBe(429)
+  })
+  it('refuses a body with no Mac name (400)', async () => {
+    expect((await setup().h.agent.pluma.pair.start.POST(json('agent/pluma/pair/start', {}))).status).toBe(400)
+  })
+})
+
+describe('pair claim', () => {
+  it('answers 428 pending before the yes', async () => {
+    const { h } = setup()
+    const s = await started(h)
+    const r = await claim(h, s.deviceCode)
+    expect(r.status).toBe(428)
+    expect(await r.json()).toEqual({ pending: true })
+  })
+  it('after the yes, claims a key once; a second claim is 401', async () => {
+    const { h, f } = setup()
+    const s = await started(h)
+    const y = await h.pluma.settings.POST(yes(s.userCode))
+    expect(y.status).toBe(200)
+    const body = await y.json()
+    expect(body.paired).toEqual({ mac: 'Studio' })
+    expect(body.posting.on).toBe(true)
+    const r = await claim(h, s.deviceCode)
+    expect(r.status).toBe(200)
+    const { key } = (await r.json()) as { key: string }
+    expect(key).toMatch(/^cwp1_[A-Za-z0-9]{20}_[A-Za-z0-9_-]{43}$/)
+    const keyId = key.split('_')[1]
+    expect(f.raw('pl', `key:${keyId}`)).toMatchObject({ kind: 'pluma', by: 'ana', mac: 'Studio', revokedAt: null })
+    expect(JSON.stringify(f.all('pl'))).not.toContain(key.split('_')[2])
+    const again = await claim(h, s.deviceCode)
+    expect(again.status).toBe(401)
+    expect(await again.json()).toEqual({ error: 'this code is not active' })
+  })
+  it('an expired code is 401 to the claim and 403 to the yes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'))
+    const { h } = setup()
+    const s = await started(h)
+    vi.setSystemTime(new Date('2026-12-03T10:10:01Z'))
+    expect((await claim(h, s.deviceCode)).status).toBe(401)
+    expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(403)
+  })
+  it('an unknown code is 401', async () => {
+    expect((await claim(setup().h, 'x'.repeat(43))).status).toBe(401)
+  })
+})
+
+describe('the yes with a pair', () => {
+  it('does not turn posting on when the code is refused', async () => {
+    const { h, f } = setup()
+    const r = await h.pluma.settings.POST(yes('ZZZZ-ZZZZ'))
+    expect(r.status).toBe(403)
+    expect(await r.json()).toEqual({ error: 'this code is not active' })
+    expect(f.raw('pl', 'posting:ana')).toBeUndefined()
+  })
+  it('approves a code once: a second yes on the same code is 403', async () => {
+    const { h } = setup()
+    const s = await started(h)
+    expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(200)
+    who = 'ben'
+    expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(403)
+  })
+  it('a member outside members cannot approve (403), and settings says allowed false', async () => {
+    const { h, f } = setup({ members: ['ana'] })
+    const s = await started(h)
+    who = 'ben'
+    expect((await h.pluma.settings.POST(yes(s.userCode))).status).toBe(403)
+    expect(f.raw('pl', 'posting:ben')).toBeUndefined()
+    expect(await (await h.pluma.settings.GET(bare('pluma/settings'))).json()).toEqual({ allowed: false })
+    expect((await claim(h, s.deviceCode)).status).toBe(428)
+    who = 'ana'
+    const g = await (await h.pluma.settings.GET(bare('pluma/settings'))).json()
+    expect(g.allowed).toBe(true)
+    expect(g.macs).toEqual([])
+  })
+})
+
+async function paired(o: Parameters<typeof setup>[0] = {}) {
+  const s = setup(o)
+  const st = await started(s.h)
+  await s.h.pluma.settings.POST(yes(st.userCode))
+  const { key } = (await (await claim(s.h, st.deviceCode)).json()) as { key: string }
+  return { ...s, key, keyId: key.split('_')[1] }
+}
+const postBody = (n: string) => ({ kind: 'photo', photoId: `p${n}`, caption: 'a plain line', extra: { key: `k${n}`, kind: 'freed' } })
+
+describe('a pluma key', () => {
+  it('files a pluma post as its member, with no app member check at all', async () => {
+    const { h, f, key } = await paired()
+    const r = await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))
+    expect(r.status).toBe(201)
+    expect(f.raw('snaps', 'p1')).toMatchObject({ by: 'ana', origin: 'pluma' })
+    expect((await h.agent.pluma.check.POST(json('agent/pluma/check', postBody('2'), key))).status).toBe(200)
+  })
+  it('a wrong secret is 401, and never falls through to the app member check', async () => {
+    const { h, key } = await paired({ appMember: 'ben' })
+    const bad = `${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), bad))).status).toBe(401)
+  })
+  it('still lets the app member check through when no pluma key is sent', async () => {
+    const { h } = await paired({ appMember: 'ana' })
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1')))).status).toBe(201)
+  })
+  it('stops working when its member is no longer one of the app people', async () => {
+    const s = await paired({ people: ['ana', 'ben'] })
+    s.host.people = async () => [{ key: 'ben' as M, role: 'both' as const }]
+    expect((await s.h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), s.key))).status).toBe(401)
+  })
+  it('a revoked key is 401 (revoked from the phone)', async () => {
+    const { h, key, keyId } = await paired()
+    const d = await h.pluma.macs.DELETE(json('pluma/macs', { id: keyId }, undefined, 'DELETE'))
+    expect(d.status).toBe(200)
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(401)
+  })
+  it('a key revoked by the Mac itself is 401', async () => {
+    const { h, key } = await paired()
+    expect((await h.agent.pluma.macs.DELETE(json('agent/pluma/macs', {}, key, 'DELETE'))).status).toBe(200)
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(401)
+  })
+})
+
+describe('connected Macs', () => {
+  it('lists the session member Macs on the settings answer and the macs door, live keys only', async () => {
+    const { h, keyId, key } = await paired()
+    const g = await (await h.pluma.settings.GET(bare('pluma/settings'))).json()
+    expect(g.macs).toEqual([{ id: keyId, mac: 'Studio', createdAt: expect.any(String) }])
+    expect(await (await h.pluma.macs.GET(bare('pluma/macs'))).json()).toEqual(g.macs)
+    expect(await (await h.agent.pluma.macs.GET(bare('agent/pluma/macs', key))).json()).toEqual(g.macs)
+    who = 'ben'
+    expect(await (await h.pluma.macs.GET(bare('pluma/macs'))).json()).toEqual([])
+  })
+  it('DELETE of another member Mac is 404 and leaves the key working', async () => {
+    const { h, keyId, key } = await paired()
+    who = 'ben'
+    expect((await h.pluma.macs.DELETE(json('pluma/macs', { id: keyId }, undefined, 'DELETE'))).status).toBe(404)
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(201)
+  })
+  it('the agent macs door needs a pluma key (401), and the session door needs a session (403)', async () => {
+    const { h } = await paired()
+    expect((await h.agent.pluma.macs.GET(bare('agent/pluma/macs'))).status).toBe(401)
+    who = null
+    expect((await h.pluma.macs.GET(bare('pluma/macs'))).status).toBe(403)
+  })
+})
+
+describe('createPlumaKeys', () => {
+  it('is the same mechanism the handlers use', async () => {
+    const { host } = setup()
+    const k = createPlumaKeys(host)
+    const s = await k.start('Studio')
+    expect(await k.claim(s.deviceCode)).toEqual({ pending: true })
+    expect(await k.macs('ana')).toEqual([])
+  })
+})

@@ -15,7 +15,7 @@ let who: M | null = 'ana'
 
 function setup(o: { postingDefault?: boolean; collections?: { posting: string; kinds: string }; plumaPosts?: boolean; app?: boolean } = {}) {
   const switches = { kinds: KINDS, words: WORDS, postingDefault: o.postingDefault ?? false, ...(o.collections ? { collections: o.collections } : {}) }
-  const { host, f } = fakeHost({ features: { plumaPosts: o.plumaPosts ?? true }, pluma: { member: async () => 'ana' as M, ...(o.app === false ? {} : { check }), switches, collection: 'pl', env: ENV, proof: 'picture' } as never })
+  const { host, f } = fakeHost({ features: { plumaPosts: o.plumaPosts ?? true }, pluma: { member: async () => 'ana' as M, ...(o.app === false ? {} : { check }), switches, collection: 'pl', env: ENV, proof: 'picture', pairUrl: (c: string) => `https://app.example.com/cowitness/settings?pair=${c}` } as never })
   host.member = vi.fn(async () => who) as never
   const h = createCowitnessHandlers(host, createCowitnessStore(host))
   return { host, f, h }
@@ -47,7 +47,7 @@ describe('changePlumaSettings', () => {
   })
   it('turns on with the yes and keeps what was said, off at once, and sets a kind', async () => {
     const { host, f } = setup()
-    const on = await changePlumaSettings(host, 'ana', { posting: true, consent: WORDS.label, pair: 'ABCD-EFGH' }, NOW)
+    const on = await changePlumaSettings(host, 'ana', { posting: true, consent: WORDS.label }, NOW)
     expect(on.posting).toEqual({ on: true, at: NOW.toISOString() })
     expect(f.raw('pl', 'posting:ana')).toEqual({ member: 'ana', on: true, at: NOW.toISOString(), said: WORDS.label })
     expect((await changePlumaSettings(host, 'ana', { kind: 'freed', on: false }, NOW)).kinds.freed).toBe(false)
@@ -125,15 +125,17 @@ describe('the settings door', () => {
     who = 'ana'
     expect((await setup({ plumaPosts: false }).h.pluma.settings.GET(req())).status).toBe(404)
   })
-  it('GET answers the switches, the words and the kinds list', async () => {
+  it('GET answers allowed, the switches, the words, the kinds list and the connected Macs', async () => {
     const r = await setup().h.pluma.settings.GET(req())
-    expect(await r.json()).toEqual({ posting: { on: false, at: null }, kinds: { shipped: true, freed: true, codified: true }, words: WORDS, kindsList: KINDS })
+    expect(await r.json()).toEqual({ allowed: true, posting: { on: false, at: null }, kinds: { shipped: true, freed: true, codified: true }, words: WORDS, kindsList: KINDS, macs: [] })
   })
-  it('POST takes one change as the session member and answers the same shape; a yes with a pair field is not a 400', async () => {
+  it('POST takes one change as the session member and answers the same shape; a yes with an unknown pair saves nothing (403)', async () => {
     const { h, f } = setup()
     expect((await h.pluma.settings.POST(req({ posting: true }))).status).toBe(403)
     expect(f.raw('pl', 'posting:ana')).toBeUndefined()
-    const r = await h.pluma.settings.POST(req({ posting: true, consent: WORDS.label, pair: 'ABCD-EFGH' }))
+    expect((await h.pluma.settings.POST(req({ posting: true, consent: WORDS.label, pair: 'ABCD-EFGH' }))).status).toBe(403)
+    expect(f.raw('pl', 'posting:ana')).toBeUndefined()
+    const r = await h.pluma.settings.POST(req({ posting: true, consent: WORDS.label }))
     expect(r.status).toBe(200)
     expect((await r.json()).posting.on).toBe(true)
     expect((await (await h.pluma.settings.POST(req({ kind: 'freed', on: false }))).json()).kinds.freed).toBe(false)
@@ -142,7 +144,7 @@ describe('the settings door', () => {
 })
 
 describe('start-up with plumaPosts on', () => {
-  const build = (sw: unknown, collection: unknown = 'pl') => () => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', switches: sw, collection } as never }).host)
+  const build = (sw: unknown, collection: unknown = 'pl') => () => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', switches: sw, collection, pairUrl: () => 'u' } as never }).host)
   const good = { kinds: KINDS, words: WORDS, postingDefault: false }
   it('names each missing part', () => {
     expect(build(good)).not.toThrow()
@@ -151,5 +153,6 @@ describe('start-up with plumaPosts on', () => {
     expect(build({ ...good, words: { label: 'a', line: 'b' } })).toThrow(/pluma\.switches\.words with label, line and yes/)
     expect(build({ ...good, postingDefault: undefined })).toThrow(/pluma\.switches\.postingDefault/)
     expect(build(good, '')).toThrow(/pluma\.collection/)
+    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: { switches: good, collection: 'pl' } as never }).host)).toThrow(/pluma\.pairUrl/)
   })
 })
