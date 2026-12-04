@@ -2,7 +2,9 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## 0.6.1 (2026-12-03)
+## 0.6.2 (2026-12-03)
+
+(0.6.1 was tagged but never published: its test file failed the private-words check. 0.6.2 is the same change.)
 
 - A Pluma post's picture no longer says "Snap from <Name>": the poster is the member's Pluma, not the member. Its alt
   text (and the label on a carousel or video) is the post's caption, on one line and cut at a word to 120 characters

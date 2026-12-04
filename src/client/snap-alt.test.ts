@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { snapAlt, ALT_MAX } from './snap-alt.js'
 
-const NAMES = { ana: 'Ana', ben: 'Gary' }
+const NAMES = { ana: 'Ana', ben: 'Ben' }
 
 describe('snapAlt', () => {
   it('a person\'s own snap keeps "Snap from <Name>"', () => {
-    expect(snapAlt({ by: 'ben', caption: 'the view from work' }, NAMES)).toBe('Snap from Gary')
+    expect(snapAlt({ by: 'ben', caption: 'the view from work' }, NAMES)).toBe('Snap from Ben')
   })
 
   it('a Pluma post reads its caption', () => {
@@ -13,8 +13,8 @@ describe('snapAlt', () => {
   })
 
   it('a Pluma post with no caption names the Pluma, not the person', () => {
-    expect(snapAlt({ by: 'ben', caption: '', origin: 'pluma' }, NAMES)).toBe("Picture from Gary's Pluma")
-    expect(snapAlt({ by: 'ben', caption: '   \n ', origin: 'pluma' }, NAMES)).toBe("Picture from Gary's Pluma")
+    expect(snapAlt({ by: 'ben', caption: '', origin: 'pluma' }, NAMES)).toBe("Picture from Ben's Pluma")
+    expect(snapAlt({ by: 'ben', caption: '   \n ', origin: 'pluma' }, NAMES)).toBe("Picture from Ben's Pluma")
   })
 
   it('a long Pluma caption is cut at a word, with an ellipsis, inside the limit', () => {
