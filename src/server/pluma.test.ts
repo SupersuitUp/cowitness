@@ -85,8 +85,8 @@ describe('the pluma door', () => {
     expect((await setup().h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', extra: { kind: 'x' } }))).status).toBe(400)
     expect((await setup(false).h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'ph1', extra }))).status).toBe(404)
   })
-  it('an app that turns the lane on without its check fails when it starts', () => {
-    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true } }).host)).toThrow(/pluma.check/)
+  it('an app that turns the lane on without its member check fails when it starts', () => {
+    expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true } }).host)).toThrow(/pluma.member/)
   })
 })
 
