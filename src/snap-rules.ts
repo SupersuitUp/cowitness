@@ -10,13 +10,16 @@ import { isSingleEmoji, setEmojiReaction } from './discussion.js'
 // snaps-store.ts only reads, calls one of these, and writes.
 
 export const SNAP_CAPTION_MAX = 500
+// A Pluma post's caption may run to 1,000 characters (a few short sentences under the picture); a person's stays at 500.
+// Only the pluma door and the store's pluma filing pass it.
+export const PLUMA_CAPTION_MAX = 1000
 
 // Optional. Blank is fine and means no caption; it is never a reason to refuse the snap.
-export function validateCaption(v: unknown): string {
+export function validateCaption(v: unknown, max: number = SNAP_CAPTION_MAX): string {
   if (v === undefined || v === null) return ''
   if (typeof v !== 'string') throw new RuleError('caption must be text', 400)
   const t = v.trim()
-  if (t.length > SNAP_CAPTION_MAX) throw new RuleError(`caption must be at most ${SNAP_CAPTION_MAX} characters`, 400)
+  if (t.length > max) throw new RuleError(`caption must be at most ${max} characters`, 400)
   return t
 }
 
