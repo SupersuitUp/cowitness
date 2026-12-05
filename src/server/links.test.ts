@@ -318,6 +318,45 @@ describe('sharing a moment into a linked app', () => {
   })
 })
 
+describe('sharing a carousel into a linked app', () => {
+  const carousel = () => {
+    couple.f.seed('snaps', {
+      c1: stored('ana', { more: [
+        { kind: 'photo', width: 3, height: 4, paths: { original: 'p/original/c2.jpg', display: 'p/display/c2.jpg', thumb: 'p/thumb/c2.jpg' } },
+        { kind: 'video', width: 1080, height: 1920, paths: { original: '', display: 'p/display/c3.jpg', thumb: 'p/thumb/c3.jpg' }, video: { path: 'p/video/c3.mp4', posterPath: 'p/poster/c3.jpg', durationSec: 5, contentType: 'video/mp4' } },
+      ] }),
+    })
+    couple.b.put('p/original/c2.jpg', Buffer.from('jpeg-2'), 'image/jpeg')
+    couple.b.put('p/video/c3.mp4', Buffer.from('mp4-3'), 'video/mp4')
+    couple.b.put('p/poster/c3.jpg', Buffer.from('poster-3'), 'image/jpeg')
+  }
+  it('carries every picture and clip, in order, as one moment', async () => {
+    family = makeApp({ self: 'family', links: [coupleApp], people: ['ana', 'ben', 'cy'], features: { carousels: true }, net: () => net })
+    await link()
+    carousel()
+    couple.as('ana')
+    const res = await couple.share('c1', 'family')
+    expect(res.status).toBe(200)
+    const filed = familySnaps()
+    expect(filed).toHaveLength(1)
+    const [[id, snap]] = filed
+    expect(snap).toMatchObject({ by: 'ana', caption: 'the view', more: [{ kind: 'photo' }, { kind: 'video' }] })
+    const extras = (family.host.media.fileMore as ReturnType<typeof vi.fn>).mock.calls[0][1] as { kind: string; photoId: string; meta?: unknown }[]
+    expect(extras.map((e) => e.kind)).toEqual(['photo', 'video'])
+    expect(extras[1].meta).toMatchObject({ durationSec: 5, width: 1080, height: 1920 })
+    expect(family.b.has(`in/${id}.jpg`) && family.b.has(`in/${extras[0].photoId}.jpg`) && family.b.has(`in/${extras[1].photoId}.mp4`) && family.b.has(`in/${extras[1].photoId}.poster.jpg`)).toBe(true)
+  })
+  it('an app that takes one picture a moment refuses it whole: nothing is filed there and nothing is marked shared', async () => {
+    await link()
+    carousel()
+    couple.as('ana')
+    const res = await couple.share('c1', 'family')
+    expect(res.status).toBe(409)
+    expect(familySnaps()).toEqual([])
+    expect(couple.f.raw('snaps', 'c1')?.sharedTo).toBeUndefined()
+  })
+})
+
 describe('"Also share to" on the share sheet', () => {
   it('a filing that names a linked app shares it there after it is filed; one that names none shares nothing', async () => {
     await link()

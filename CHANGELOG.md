@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.4 (2026-12-04)
+
+- Fix: sharing a carousel to a linked app ("Share to ...", and "Also share to") sent only its first picture. The share
+  now uploads every extra on its own ticket, in order, and files ONE moment carrying them in `more`. The receiving
+  door (`links/door`) reads `more`; an app with carousels off refuses the whole moment 400, so it never lands as its
+  first picture alone and is not marked shared.
+
 ## 0.9.3 (2026-12-04)
 
 - `completeCarousel(m, snapId, items, at = 0)` and the agent door's `at`: where the snap's own picture sits in the

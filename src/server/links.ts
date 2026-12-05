@@ -6,6 +6,7 @@ import type { Snap } from '../types.js'
 import type { CowitnessHost } from './host.js'
 import { hashOf, mint, sameHash } from './keys.js'
 import { parseSnapVideoBody } from './parse.js'
+import { parseMoreItems } from '../pluma-rules.js'
 import type { CowitnessStore } from './store.js'
 
 // Linked apps: a person shares a moment of their own from one app built on Cowitness into another,
@@ -137,6 +138,11 @@ export function createCowitnessLinks<M extends string>(
     const sourceId = sourceIdOf(body.sourceId)
     if (typeof body.photoId !== 'string' || !body.photoId) throw new RuleError('photoId is required', 400)
     const photoId = body.photoId
+    // A carousel's extras, ticketed and uploaded before this filing as the main picture is. An app that takes one
+    // picture a moment refuses the whole of it, so it never lands as its first picture alone.
+    const more = kind === 'voice' ? [] : parseMoreItems(body.more, photoId)
+    if (more.length && !store.features.carousels) throw new RuleError('this app takes one picture a moment', 400)
+    const extras = more.length ? { more } : {}
     const ref = receivedRef(c, sourceId)
     const claim: Received = { kind: 'in', by: c.by, from: c.from, sourceId, photoId, snapId: null, at: now() }
     // The first filing of a moment claims it with a create, which only one caller can win; a later
@@ -159,11 +165,11 @@ export function createCowitnessLinks<M extends string>(
     let snap: Snap<M>
     try {
       if (kind === 'photo') {
-        snap = await store.finalizeSnapPhoto(c.by, photoId, { caption: body.caption, clientTakenAt: typeof body.clientTakenAt === 'string' ? body.clientTakenAt : undefined })
+        snap = await store.finalizeSnapPhoto(c.by, photoId, { caption: body.caption, clientTakenAt: typeof body.clientTakenAt === 'string' ? body.clientTakenAt : undefined, ...extras })
       } else if (kind === 'video') {
         const meta = (body.meta ?? {}) as Record<string, unknown>
         const v = parseSnapVideoBody({ photoId, caption: body.caption, takenAt: body.clientTakenAt, durationSec: meta.durationSec, width: meta.width, height: meta.height })
-        snap = await store.finalizeSnapVideo(c.by, photoId, { caption: v.caption, meta: v.meta })
+        snap = await store.finalizeSnapVideo(c.by, photoId, { caption: v.caption, meta: v.meta, ...extras })
       } else {
         const meta = (body.meta ?? {}) as Record<string, unknown>
         snap = (await store.fileVoiceSnap(c.by, { snapId: photoId, contentType: body.contentType, durationSec: meta.durationSec, caption: body.caption })).snap
@@ -264,26 +270,41 @@ export function createCowitnessLinks<M extends string>(
 
     let id: string
     const base = { sourceId: snap.id, caption: snap.caption }
-    if (snap.kind === 'photo') {
-      const t = await ask('/ticket', { kind: 'photo', sourceId: snap.id })
-      if (t.filed) id = String(t.id)
-      else {
-        const { bytes, contentType } = await bytesOf(snap.paths.original)
+    // One picture or clip's bytes into the other app's storage, on a ticket of its own. Returns the ticket, or
+    // { filed, id } when the other app already has this moment.
+    type Media = { kind: 'photo' | 'video'; width: number; height: number; paths: { original: string }; video?: Snap<M>['video'] }
+    const upload = async (x: Media, sourceId: string) => {
+      if (x.kind === 'photo') {
+        const t = await ask('/ticket', { kind: 'photo', sourceId })
+        if (t.filed) return t
+        const { bytes, contentType } = await bytesOf(x.paths.original)
         const headers = t.headers && Object.keys(t.headers).length ? t.headers as Record<string, string> : { 'Content-Type': contentType ?? 'image/jpeg' }
         await put(app, String(t.url), headers, bytes)
-        id = String((await ask('', { ...base, kind: 'photo', photoId: t.photoId, clientTakenAt: snap.takenAt })).id)
+        return t
       }
-    } else if (snap.kind === 'video') {
-      const v = snap.video
+      const v = x.video
       if (!v) throw new RuleError('that video is not ready yet', 409)
       const video = await bytesOf(v.path)
-      const t = await ask('/ticket', { kind: 'video', sourceId: snap.id, contentType: v.contentType, size: video.bytes.length })
+      const t = await ask('/ticket', { kind: 'video', sourceId, contentType: v.contentType, size: video.bytes.length })
+      if (t.filed) return t
+      const rh = t.requiredHeaders as { video: Record<string, string>; poster: Record<string, string> }
+      await put(app, String(t.videoUrl), rh.video, video.bytes)
+      if (v.posterPath) await put(app, String(t.posterUrl), rh.poster, (await bytesOf(v.posterPath)).bytes)
+      return t
+    }
+    const metaOf = (x: Media) => (x.kind === 'video' ? { meta: { durationSec: x.video!.durationSec, width: x.width, height: x.height } } : {})
+    if (snap.kind === 'photo' || snap.kind === 'video') {
+      const main = snap as unknown as Media
+      const t = await upload(main, snap.id)
       if (t.filed) id = String(t.id)
       else {
-        const rh = t.requiredHeaders as { video: Record<string, string>; poster: Record<string, string> }
-        await put(app, String(t.videoUrl), rh.video, video.bytes)
-        if (v.posterPath) await put(app, String(t.posterUrl), rh.poster, (await bytesOf(v.posterPath)).bytes)
-        id = String((await ask('', { ...base, kind: 'video', photoId: t.photoId, clientTakenAt: snap.takenAt, meta: { durationSec: v.durationSec, width: snap.width, height: snap.height } })).id)
+        // A carousel: every extra goes up in order, then ONE filing carries them, so it lands whole or not at all.
+        const more: Record<string, unknown>[] = []
+        for (const [i, x] of ((snap.more ?? []) as unknown as Media[]).entries()) {
+          const e = await upload(x, `${snap.id}-more-${i + 1}`)
+          more.push({ kind: x.kind, photoId: e.photoId, ...metaOf(x) })
+        }
+        id = String((await ask('', { ...base, kind: snap.kind, photoId: t.photoId, clientTakenAt: snap.takenAt, ...metaOf(main), ...(more.length ? { more } : {}) })).id)
       }
     } else {
       const v = snap.voice
