@@ -39,6 +39,11 @@ export interface CowitnessFeatures {
    * exactly as before, and a `more` in a filing is refused 400.
    */
   carousels: boolean
+  /**
+   * The screens are laid out for a wide window too: from 640 px the archive grid shows 4 tiles a row, from 1024 px 5,
+   * so a desktop never draws three tiles each a third of the page. Off: 3 a row at every width, exactly as before.
+   */
+  wide: boolean
 }
 
 /**
@@ -53,6 +58,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
   streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
+  wide: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -88,6 +94,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (typeof out.plumaPosts !== 'boolean') throw new Error('cowitness: plumaPosts must be true or false')
   if (typeof out.memberKeys !== 'boolean') throw new Error('cowitness: memberKeys must be true or false')
   if (typeof out.carousels !== 'boolean') throw new Error('cowitness: carousels must be true or false')
+  if (typeof out.wide !== 'boolean') throw new Error('cowitness: wide must be true or false')
   return out
 }
 

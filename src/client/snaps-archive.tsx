@@ -1,5 +1,5 @@
 'use client'
-import { clientConfig } from './config.js'
+import { clientConfig, clientFeatures } from './config.js'
 
 import Link from 'next/link'
 import { useState } from 'react'
@@ -20,6 +20,8 @@ import { snapAlt } from './snap-alt.js'
 export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add a snap from your day.', tagLabels }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string> }) {
   const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
   const [now] = useState(() => new Date())
+  // With the wide option, more tiles a row as the window grows; without it, 3 at every width as always.
+  const grid = clientFeatures().wide ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-5' : 'grid grid-cols-3 gap-1.5'
   if (rows.length === 0) {
     return <p className="px-6 py-12 text-center text-[17px]" style={{ color: MUTED, fontFamily: SERIF }}>{empty}</p>
   }
@@ -28,7 +30,7 @@ export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add
       {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => (
         <section key={g.day} aria-label={g.day} className="mb-6">
           <SectionLabel className="mb-2 px-1">{g.day}</SectionLabel>
-          <ol className="grid grid-cols-3 gap-1.5">
+          <ol className={grid}>
             {g.rows.map((r) => (
               <li key={r.id}>
                 <Link href={`${clientConfig().pageBase}/${r.id}`} prefetch={false} className="relative block aspect-square overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE, ...(r.origin === 'pluma' ? { outline: `2px solid ${PLUMA}`, outlineOffset: '-2px' } : {}) }}>

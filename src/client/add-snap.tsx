@@ -22,8 +22,10 @@ import { useCowitnessTheme } from './theme.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
 // opens the library; both happen inside the tap, or iOS refuses them. Either one ends as files,
-// and the sheet rises on them, for an optional caption and Send. With the carousels option, the library pickers take
-// several at once (up to SNAP_ITEMS_MAX, photos and videos mixed): they show as a strip to reorder or trim,
+// and the sheet rises on them, for an optional caption and Send. With the carousels option there is ONE library
+// picker, "Share one or more photos or videos", which takes several at once (up to SNAP_ITEMS_MAX, photos and videos
+// mixed): a Photo button beside a Video button read as two kinds of post, and nobody could tell which made a gallery.
+// Picked items show as a strip to reorder or trim,
 // and go as ONE snap whose first item leads and whose rest the snap draws as a carousel. One item
 // is sent exactly as a single snap always was. Each option the app turned on
 // adds its own piece (a voice note, "just us", a tag) and with every option off nothing is added.
@@ -147,28 +149,43 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
         >
           Double camera photo
         </button>}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={() => photos.current?.click()}
-            className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-            style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-          >
-            Photo
-          </button>
-          <button
-            type="button"
-            onClick={() => videos.current?.click()}
-            className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-            style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-          >
-            Video
-          </button>
+        <div className={f.carousels ? 'flex flex-col gap-3 sm:flex-row' : 'flex gap-3'}>
+          {f.carousels ? (
+            // Stacked on a phone, where these words need the whole width; side by side once there is room.
+            <button
+              type="button"
+              onClick={() => photos.current?.click()}
+              className="flex min-h-12 shrink-0 items-center sm:flex-[2] justify-center rounded-2xl px-4 text-center text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
+              style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
+            >
+              Share one or more photos or videos
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => photos.current?.click()}
+                className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
+                style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
+              >
+                Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => videos.current?.click()}
+                className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
+                style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
+              >
+                Video
+              </button>
+            </>
+          )}
           {f.voiceSnaps && (
             <button
               type="button"
               onClick={() => setRecording(true)}
-              className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
+              // In the stacked carousels row a flex-1 would collapse it to nothing on a phone; it grows only beside.
+              className={`flex h-12 ${f.carousels ? 'shrink-0 sm:flex-1' : 'flex-1'} items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none`}
               style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
             >
               Voice note
@@ -179,8 +196,14 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />
       )}
-      <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple={f.carousels} onFiles={picked} />
-      <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple={f.carousels} onFiles={picked} />
+      {f.carousels ? (
+        <PhotoInput ref={photos} label="Choose photos or videos" accept="image/*,video/*" multiple onFiles={picked} />
+      ) : (
+        <>
+          <PhotoInput ref={photos} label="Choose a photo" accept="image/*" multiple={false} onFiles={picked} />
+          <PhotoInput ref={videos} label="Choose a video" accept="video/*" multiple={false} onFiles={picked} />
+        </>
+      )}
       {f.carousels && <PhotoInput ref={more} label="Add more photos or videos" accept="image/*,video/*" multiple onFiles={added} />}
       {recording && (
         <BottomSheet title="Voice note" onClose={() => setRecording(false)}>

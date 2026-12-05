@@ -8,6 +8,7 @@ vi.mock('next/link', () => ({
 }))
 import { render, screen, within } from '@testing-library/react'
 import { SnapsArchive } from './snaps-archive.js'
+import { clientConfig, configure } from './config.js'
 import type { SnapRow } from '../format.js'
 
 const NAMES = { ana: 'Ana', ben: 'Ben' }
@@ -77,5 +78,25 @@ describe('SnapsArchive with options', () => {
     expect(screen.queryByText('t-first')).toBeNull()
     expect(screen.queryByLabelText('Just us')).toBeNull()
     expect(container.querySelectorAll('p')).toHaveLength(1)
+  })
+})
+
+// A desktop drew three tiles a row, each a third of the page. With `wide` the row grows with the window.
+describe('SnapsArchive on a wide window', () => {
+  it('with the wide option, 4 a row from 640 px and 5 from 1024 px, still 3 on a phone', () => {
+    const base = clientConfig()
+    configure({ ...base, features: { wide: true } })
+    try {
+      const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[row()]} />)
+      const grid = container.querySelector('ol')!
+      expect(grid.className).toContain('grid-cols-3')
+      expect(grid.className).toContain('sm:grid-cols-4')
+      expect(grid.className).toContain('lg:grid-cols-5')
+    } finally { configure(base) }
+  })
+
+  it('without it, 3 a row at every width, exactly as before', () => {
+    const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[row()]} />)
+    expect(container.querySelector('ol')!.className).toBe('grid grid-cols-3 gap-1.5')
   })
 })
