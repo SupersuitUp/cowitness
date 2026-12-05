@@ -2,6 +2,15 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.2 (2026-12-04)
+
+- Fix: the Mac's agent door (`agent.file`) dropped a carousel's `more`, so a several-picture post from a Mac was filed
+  as its first picture alone, with no error. It now reads `more` as the member's photo and video doors do: with
+  `features.carousels` on the extras are filed with the main picture as one snap; off, a `more` is refused 400.
+- New store method `completeCarousel(m, snapId, items)`. Posting the same main picture again through the agent door
+  with `more` joins the extras to that member's snap filed without them (nothing else about it changes, nothing is
+  announced again). Refused 404 for another member's snap, 409 for a snap that already has extras.
+
 ## 0.9.1 (2026-12-04)
 
 (0.9.0 was tagged but never published: its composer changed the options-off screens, which the 0.1.3 golden refuses.

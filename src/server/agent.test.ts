@@ -3,12 +3,15 @@ vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/ser
 import { createCowitnessHandlers } from './handlers.js'
 import type { CowitnessHost } from './host.js'
 import type { CowitnessStore } from './store.js'
+import { DEFAULT_FEATURES } from '../features.js'
 
 type M = 'ana' | 'ben'
 const agentMember = vi.fn<(r: Request) => Promise<M | null>>()
 const store = {
   finalizeSnapPhoto: vi.fn(async (m: M, id: string, x: { caption?: string }) => ({ id, by: m, kind: 'photo', caption: x.caption, witnessedAt: null })),
   finalizeSnapVideo: vi.fn(async (m: M, id: string) => ({ id, by: m, kind: 'video', witnessedAt: null })),
+  completeCarousel: vi.fn(async (): Promise<Record<string, unknown> | null> => null),
+  features: undefined as undefined | Record<string, unknown>,
   voiceUploadUrl: vi.fn(async (_m: M, i: { snapId: string }) => ({ snapId: i.snapId, url: 'https://storage.example.com/v', requiredHeaders: { 'Content-Type': 'audio/mp4' } })),
   fileVoiceSnap: vi.fn(async (m: M, i: { snapId: string }) => ({ snap: { id: i.snapId, by: m, kind: 'voice', witnessedAt: null }, created: true })),
   transcribeVoiceSnap: vi.fn(),
@@ -24,6 +27,7 @@ const host = {
   agent: { member: agentMember, photoTicket: vi.fn(async () => ({ photoId: 'ph1', url: 'https://storage.example.com/p' })), videoTicket: vi.fn(async () => ({ photoId: 'vd1', videoUrl: 'v', posterUrl: 'p', requiredHeaders: { video: {}, poster: {} } })) },
 } as unknown as CowitnessHost<M>
 const h = createCowitnessHandlers(host, store as unknown as CowitnessStore<M>)
+const withCarousels = () => createCowitnessHandlers(host, { ...store, features: { ...DEFAULT_FEATURES, carousels: true } } as unknown as CowitnessStore<M>)
 const req = (body?: unknown) => new Request('https://app.example.com/api/snaps/agent', { method: body ? 'POST' : 'GET', ...(body ? { body: JSON.stringify(body) } : {}) })
 
 beforeEach(() => { vi.clearAllMocks(); agentMember.mockResolvedValue('ana') })
@@ -92,5 +96,30 @@ describe('the agent posts a snap', () => {
   })
   it('404 when the snap is absent', async () => {
     expect((await h.agent.snap.GET(req(), { params: Promise.resolve({ id: 'gone' }) })).status).toBe(404)
+  })
+})
+
+describe('the agent posts a carousel', () => {
+  const more = [{ kind: 'photo', photoId: 'ph2' }, { kind: 'video', photoId: 'vd2', meta: { durationSec: 3, width: 1080, height: 1920 } }]
+  it('files the extras with the main picture as one snap, photo or video', async () => {
+    const c = withCarousels()
+    await c.agent.file.POST(req({ kind: 'photo', photoId: 'ph1', caption: 'eight', more }))
+    expect(store.finalizeSnapPhoto.mock.calls[0]![2]).toMatchObject({ caption: 'eight', more: [{ kind: 'photo', photoId: 'ph2' }, { kind: 'video', photoId: 'vd2' }] })
+    await c.agent.file.POST(req({ kind: 'video', photoId: 'vd1', meta: { durationSec: 3, width: 1080, height: 1920 }, more: [{ kind: 'photo', photoId: 'ph3' }] }))
+    expect(store.finalizeSnapVideo.mock.calls[0]![2]).toMatchObject({ more: [{ kind: 'photo', photoId: 'ph3' }] })
+    expect(announce.shared).toHaveBeenCalledTimes(2)
+  })
+  it('refuses extras in an app with carousels off, rather than filing the first picture alone', async () => {
+    const r = await h.agent.file.POST(req({ kind: 'photo', photoId: 'ph1', more }))
+    expect(r.status).toBe(400)
+    expect(store.finalizeSnapPhoto).not.toHaveBeenCalled()
+  })
+  it('joins the extras to its own snap already filed without them, and announces nothing again', async () => {
+    store.completeCarousel.mockResolvedValueOnce({ id: 'ph1', by: 'ana', kind: 'photo', more: [{}, {}] })
+    const r = await withCarousels().agent.file.POST(req({ kind: 'photo', photoId: 'ph1', caption: 'eight', more }))
+    expect(r.status).toBe(200)
+    expect(store.completeCarousel).toHaveBeenCalledWith('ana', 'ph1', expect.arrayContaining([expect.objectContaining({ photoId: 'ph2' })]))
+    expect(store.finalizeSnapPhoto).not.toHaveBeenCalled()
+    expect(announce.shared).not.toHaveBeenCalled()
   })
 })

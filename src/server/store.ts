@@ -212,6 +212,23 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     return { id: photoId, ...data }
   }
 
+  // A snap filed with its main picture only, when its extras never reached the store (the Mac's door dropped `more` before
+  // 0.9.2): the extras are filed now and joined to it, nothing else about it changes. Only its own author's, only once, and
+  // null when there is no such snap, so the caller files a new one as usual.
+  async function completeCarousel(m: M, snapId: string, items: PlumaItem[]): Promise<Snap<M> | null> {
+    if (!items.length) return null
+    const ref = snaps().doc(snapId)
+    const doc = await ref.get()
+    if (!doc.exists) return null
+    const s = snapFrom(doc)
+    if (s.by !== m) throw new RuleError('snap not found', 404)
+    if (s.kind !== 'photo' && s.kind !== 'video') throw new RuleError('only a photo or video snap takes more pictures', 400)
+    if (s.more?.length) throw new RuleError('this snap already carries its pictures', 409)
+    const more = await fileExtras(m, snapId, items)
+    await ref.set({ more }, { merge: true })
+    return { ...s, more }
+  }
+
   // A pluma moment: the app's own pipeline, exactly as a person's share, with the origin set here. No "just us", no tags.
   // One Pluma post, one snap: extras filed first (no record yet), then the main picture with `more` already in its record,
   // so a failure anywhere leaves no snap and the next run retries.
@@ -654,7 +671,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   return {
     features, whoAmI, tagChoices,
-    finalizeSnapPhoto, finalizeSnapVideo, filePlumaPost, filePlumaPhoto, filePlumaVideo, readSnaps, listSnaps, listCowitness, listWitnessed, getSnapView, patchSnap,
+    finalizeSnapPhoto, finalizeSnapVideo, completeCarousel, filePlumaPost, filePlumaPhoto, filePlumaVideo, readSnaps, listSnaps, listCowitness, listWitnessed, getSnapView, patchSnap,
     listQueue, cowitnessSummary, reactionUploadUrl, attachReaction, reactionAudioUrl, transcribeReaction, retranscribeReaction,
     sendDuePrompts, promptSettings, savePromptSettings,
     noticeSettings: notices.of, saveNoticeSettings: notices.save, noticeKinds: notices.kinds, hears: notices.hears, noticeImage,

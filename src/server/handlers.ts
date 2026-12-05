@@ -10,7 +10,7 @@ import { PLUMA_CAPTION_MAX, validateCaption, validateCommentId } from '../snap-r
 import { plumaPostRefusal } from '../pluma/post-check.js'
 import { tagsToAnnounce } from '../tag-rules.js'
 import type { PlumaExtra, Snap, SnapPatch } from '../types.js'
-import type { CowitnessHost, PlumaRefusal } from './host.js'
+import type { CowitnessHost, PlumaItem, PlumaRefusal } from './host.js'
 import { handle as handleWith } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
@@ -243,15 +243,25 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         file: {
           POST: (req: Request) => handle(async () => {
             const m = await asAgent(req)
-            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown } }
+            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; more?: unknown }
+            // A carousel's extras ride in `more`, as on the person's own doors. Before 0.9.2 this door read only the named
+            // fields, so the Mac's carousel was filed as its first picture alone, without a word (8 photos sent, 1 shown).
+            oneUnlessCarousels(b)
+            const more = 'more' in b ? { more: b.more } : {}
+            // The same main picture again, with extras, joins them to the snap already filed without them; announced once only.
+            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length ? store.completeCarousel(m, photoId, extras) : null)
             if (b.kind === 'photo') {
-              const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody({ photoId: b.photoId, caption: b.caption, clientTakenAt: b.clientTakenAt })
+              const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody({ photoId: b.photoId, caption: b.caption, clientTakenAt: b.clientTakenAt, ...more })
+              const done = await completed(photoId, extra.more)
+              if (done) return Response.json(done)
               const snap = await store.finalizeSnapPhoto(m, photoId, { caption, clientTakenAt, ...extra })
               filed(m, snap)
               return Response.json(snap)
             }
             if (b.kind === 'video') {
-              const { photoId, caption, meta, ...extra } = parseSnapVideoBody({ photoId: b.photoId, caption: b.caption, takenAt: b.clientTakenAt, ...(b.meta ?? {}) })
+              const { photoId, caption, meta, ...extra } = parseSnapVideoBody({ photoId: b.photoId, caption: b.caption, takenAt: b.clientTakenAt, ...(b.meta ?? {}), ...more })
+              const done = await completed(photoId, extra.more)
+              if (done) return Response.json(done)
               const snap = await store.finalizeSnapVideo(m, photoId, { caption, meta, ...extra })
               filed(m, snap)
               return Response.json(snap)
