@@ -36,7 +36,7 @@ it('a clip with no poster draws the dark no-poster tile', () => {
   render(<MediaCarousel snap={s} label="x" />)
   expect(document.querySelector('video')!.style.backgroundColor).not.toBe('')
 })
-// Reported 2026-12-04: an 8-picture post showed ONE dot. The dots were drawn in the
+// Reported from a phone: an 8-picture post showed ONE dot. The dots were drawn in the
 // hairline colour on the hairline card, so only the active one could be seen.
 it('every dot can be seen on the card: never the card colour, the active one larger', () => {
   const eight = { id: 'p', by: 'a', kind: 'photo', displayUrl: 'd0', more: Array.from({ length: 7 }, (_, i) => ({ kind: 'photo', displayUrl: `d${i + 1}` })) } as never

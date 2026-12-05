@@ -37,7 +37,7 @@ const MANY = 6
  * A snap with more than one picture or clip: swipe through them. Under the picture, on the card, sits
  * a row of dots (one each, a tap goes to that picture) and the "1 / N" count.
  *
- * The dots and the count sit BELOW the picture, never over it (reported 2026-12-04 from a phone):
+ * The dots and the count sit BELOW the picture, never over it (a report from a phone):
  * the inactive dots were drawn in the hairline colour on the hairline card, so an 8-picture post
  * showed one dot, and the count laid over the top right corner half-covered the edge of a tall,
  * letterboxed screenshot. On the card they read the same on a dark photo or a light one. Inactive
