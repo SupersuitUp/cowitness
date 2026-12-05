@@ -214,8 +214,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   // A snap filed with its main picture only, when its extras never reached the store (the Mac's door dropped `more` before
   // 0.9.2): the extras are filed now and joined to it, nothing else about it changes. Only its own author's, only once, and
-  // null when there is no such snap, so the caller files a new one as usual.
-  async function completeCarousel(m: M, snapId: string, items: PlumaItem[]): Promise<Snap<M> | null> {
+  // null when there is no such snap, so the caller files a new one as usual. `at` is where the snap's own picture sits in
+  // the finished carousel (0, the default, keeps it first), so a carousel keeps the order its pictures were picked in;
+  // a place other than first moves photos only, since a video's own fields cannot be swapped onto a photo's record.
+  async function completeCarousel(m: M, snapId: string, items: PlumaItem[], at = 0): Promise<Snap<M> | null> {
     if (!items.length) return null
     const ref = snaps().doc(snapId)
     const doc = await ref.get()
@@ -224,9 +226,16 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     if (s.by !== m) throw new RuleError('snap not found', 404)
     if (s.kind !== 'photo' && s.kind !== 'video') throw new RuleError('only a photo or video snap takes more pictures', 400)
     if (s.more?.length) throw new RuleError('this snap already carries its pictures', 409)
-    const more = await fileExtras(m, snapId, items)
-    await ref.set({ more }, { merge: true })
-    return { ...s, more }
+    if (!Number.isInteger(at) || at < 0 || at > items.length) throw new RuleError(`at must be a whole number from 0 to ${items.length}`, 400)
+    if (at > 0 && (s.kind !== 'photo' || items[0]!.kind !== 'photo')) throw new RuleError('only a photo may lead in place of a photo', 400)
+    const filed = await fileExtras(m, snapId, items)
+    const own = s as unknown as MediaPaths
+    const all: MediaPaths[] = [...filed]
+    all.splice(at, 0, { kind: own.kind, width: own.width, height: own.height, paths: own.paths })
+    const [lead, ...more] = all
+    const head = at === 0 ? {} : { kind: lead!.kind, width: lead!.width, height: lead!.height, paths: lead!.paths }
+    await ref.set({ ...head, more }, { merge: true })
+    return { ...s, ...head, more } as Snap<M>
   }
 
   // A pluma moment: the app's own pipeline, exactly as a person's share, with the origin set here. No "just us", no tags.

@@ -249,7 +249,10 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             oneUnlessCarousels(b)
             const more = 'more' in b ? { more: b.more } : {}
             // The same main picture again, with extras, joins them to the snap already filed without them; announced once only.
-            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length ? store.completeCarousel(m, photoId, extras) : null)
+            // `at` is the place of that snap's own picture in the finished carousel, so it keeps the order it was picked in.
+            const at = (b as { at?: unknown }).at ?? 0
+            if (!Number.isInteger(at)) throw new RuleError('at must be a whole number', 400)
+            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length ? store.completeCarousel(m, photoId, extras, at as number) : null)
             if (b.kind === 'photo') {
               const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody({ photoId: b.photoId, caption: b.caption, clientTakenAt: b.clientTakenAt, ...more })
               const done = await completed(photoId, extra.more)

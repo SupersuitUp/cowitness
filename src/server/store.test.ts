@@ -404,6 +404,25 @@ describe('a member files several pictures as one snap', () => {
     expect(f.raw('snaps', 'm1')).toMatchObject({ by: 'ana', caption: 'one', more: [{ kind: 'photo' }, { kind: 'photo' }] })
     expect((await store.getSnapView('ana', 'm1'))?.more).toHaveLength(2)
   })
+  it('puts the snap\'s own picture at the place it was picked, `at`, so the carousel keeps the order it was chosen in', async () => {
+    const { host, f, store } = setup()
+    ;(host.media.fileMore as ReturnType<typeof vi.fn>).mockImplementationOnce(async (_m: string, items: { photoId: string }[]) =>
+      items.map((it) => ({ kind: 'photo', width: 1, height: 1, paths: { original: `o/${it.photoId}`, display: `d/${it.photoId}`, thumb: `t/${it.photoId}` } })))
+    await store.finalizeSnapPhoto('ana', 'm1', { caption: 'one' })
+    const own = f.raw('snaps', 'm1')!.paths
+    await store.completeCarousel('ana', 'm1', [{ kind: 'photo', photoId: 'a' }, { kind: 'photo', photoId: 'b' }, { kind: 'photo', photoId: 'c' }], 2)
+    const doc = f.raw('snaps', 'm1')!
+    expect(doc.paths).toEqual({ original: 'o/a', display: 'd/a', thumb: 't/a' })
+    expect(doc.more.map((x: { paths: unknown }) => x.paths)).toEqual([{ original: 'o/b', display: 'd/b', thumb: 't/b' }, own, { original: 'o/c', display: 'd/c', thumb: 't/c' }])
+    expect(doc).toMatchObject({ by: 'ana', caption: 'one', kind: 'photo' })
+    await expect(store.completeCarousel('ana', 'm1', [{ kind: 'photo', photoId: 'z' }], 5)).rejects.toMatchObject({ status: 409 })
+  })
+  it('refuses a place outside the carousel before filing anything', async () => {
+    const { host, store } = setup()
+    await store.finalizeSnapPhoto('ana', 'm1', { caption: 'one' })
+    await expect(store.completeCarousel('ana', 'm1', [{ kind: 'photo', photoId: 'a' }], 2)).rejects.toMatchObject({ status: 400 })
+    expect(host.media.fileMore).not.toHaveBeenCalled()
+  })
   it('completes nothing that is absent, someone else\'s, or already a carousel, and files no extra for it', async () => {
     const { host, store } = setup()
     expect(await store.completeCarousel('ana', 'none', [{ kind: 'photo', photoId: 'm2' }])).toBeNull()

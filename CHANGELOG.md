@@ -2,6 +2,12 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.3 (2026-12-04)
+
+- `completeCarousel(m, snapId, items, at = 0)` and the agent door's `at`: where the snap's own picture sits in the
+  completed carousel, so a repaired carousel keeps the order its pictures were picked in. A place other than first
+  moves photos only; outside 0 to the number of extras is refused 400 before anything is filed.
+
 ## 0.9.2 (2026-12-04)
 
 - Fix: the Mac's agent door (`agent.file`) dropped a carousel's `more`, so a several-picture post from a Mac was filed
