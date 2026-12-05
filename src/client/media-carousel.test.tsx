@@ -36,3 +36,27 @@ it('a clip with no poster draws the dark no-poster tile', () => {
   render(<MediaCarousel snap={s} label="x" />)
   expect(document.querySelector('video')!.style.backgroundColor).not.toBe('')
 })
+// Reported 2026-12-04: an 8-picture post showed ONE dot. The dots were drawn in the
+// hairline colour on the hairline card, so only the active one could be seen.
+it('every dot can be seen on the card: never the card colour, the active one larger', () => {
+  const eight = { id: 'p', by: 'a', kind: 'photo', displayUrl: 'd0', more: Array.from({ length: 7 }, (_, i) => ({ kind: 'photo', displayUrl: `d${i + 1}` })) } as never
+  render(<MediaCarousel snap={eight} label="x" />)
+  const dots = screen.getAllByTestId('carousel-dot')
+  expect(dots).toHaveLength(8)
+  for (const d of dots) expect(d.style.backgroundColor).not.toBe('rgb(236, 236, 236)')
+  expect(parseFloat(dots[0]!.style.width)).toBeGreaterThan(parseFloat(dots[1]!.style.width))
+  // The count sits under the picture with the dots, never laid over a letterboxed photo's edge.
+  expect(screen.getByText('1 / 8').closest('[data-testid="carousel-strip"]')).toBeNull()
+  expect(screen.getByText('1 / 8').className).not.toMatch(/absolute/)
+})
+it('a tap on a dot goes to that picture, and each dot says which picture it is', () => {
+  render(<MediaCarousel snap={snap} label="Snap from Ana" />)
+  const strip = screen.getByTestId('carousel-strip')
+  Object.defineProperty(strip, 'clientWidth', { value: 390 })
+  const third = screen.getByRole('button', { name: 'Show picture 3 of 3' })
+  expect(screen.getByRole('button', { name: 'Show picture 1 of 3' })).toHaveAttribute('aria-current', 'true')
+  fireEvent.click(third)
+  expect(strip.scrollLeft).toBe(780)
+  expect(third).toHaveAttribute('aria-current', 'true')
+  expect(screen.getByText('3 / 3')).toBeInTheDocument()
+})

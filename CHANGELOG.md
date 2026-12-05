@@ -2,6 +2,15 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.5 (2026-12-04)
+
+- Fix: a carousel's page dots could not be seen. The inactive dots were drawn in the hairline colour on the hairline
+  card, so an 8-picture post showed one dot, and the "1 / N" count, laid over the picture's top right corner,
+  half-covered the edge of a tall, letterboxed screenshot. The dots and the count now sit together under the picture:
+  inactive dots in the ink at 60%, the active one in the accent and twice as wide, smaller dots past 6 pictures. Each
+  dot is a button ("Show picture 3 of 8", `aria-current` on the one showing) with a 24px tap target, and a tap goes
+  to that picture.
+
 ## 0.9.4 (2026-12-04)
 
 - Fix: sharing a carousel to a linked app ("Share to ...", and "Also share to") sent only its first picture. The share
