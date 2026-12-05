@@ -216,7 +216,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
             </>
           ) : (
             <div className="relative mx-auto mt-3 aspect-square w-40 overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE }}>
-              {file ? <PickedPreview photo={items[0]} /> : voice && (
+              {file ? <PickedPreview photo={items[0]} fit="contain" /> : voice && (
                 <span className="flex h-full w-full items-center justify-center text-[28px]" style={{ color: INK, fontFamily: SERIF }}>{formatClock(voice.durationSec)}</span>
               )}
             </div>

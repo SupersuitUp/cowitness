@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { drawCameras, drawWithScreen, encodeSnap, previewUrl, snapFile } from './snap-compose.js'
-import { INSET_RADIUS, coverSource, insetRect, panelLayout } from './snap-frames.js'
+import { INSET_RADIUS, containRect, coverSource, insetRect, panelLayout } from './snap-frames.js'
 import type { Frame } from './dual-camera.js'
 import { DEFAULT_THEME } from './theme.js'
 
@@ -31,7 +31,9 @@ describe('composing', () => {
           drawImage: record('drawImage'), roundRect: record('roundRect'), rect: record('rect'),
           beginPath: record('beginPath'), clip: record('clip'), save: record('save'),
           translate: record('translate'), scale: record('scale'),
-          restore: record('restore'), stroke: record('stroke'),
+          restore: record('restore'), stroke: record('stroke'), fillRect: record('fillRect'),
+          set fillStyle(v: string) { ops.push({ op: 'fillStyle', args: [v] }) },
+          set imageSmoothingQuality(_v: string) { /* a hint, nothing to assert */ },
           set lineWidth(v: number) { ops.push({ op: 'lineWidth', args: [v] }) },
           set strokeStyle(v: string) { ops.push({ op: 'strokeStyle', args: [v] }) },
         }),
@@ -93,7 +95,7 @@ describe('composing', () => {
     ops.length = 0
     const screen = frame(1170, 2532, 'screen')
     drawWithScreen(cameras, screen)
-    const panels = panelLayout({ width: 1080, height: 1920 })
+    const panels = panelLayout({ width: 1080, height: 1920 }, { width: 1170, height: 2532 })
     expect(canvases[1]).toEqual(expect.objectContaining({ width: panels.frame.width, height: panels.frame.height }))
     const draws = ops.filter((o) => o.op === 'drawImage')
     expect(draws).toHaveLength(2)
@@ -101,11 +103,25 @@ describe('composing', () => {
     // Whole canvas in, whole panel out: a source rect of anything else silently crops the cameras.
     expect(draws[0].args).toEqual([cameras, 0, 0, 1080, 1920,
       panels.camera.x, panels.camera.y, panels.camera.width, panels.camera.height])
-    const fromScreen = coverSource({ width: 1170, height: 2532 }, panels.screenshot)
-    expect(draws[1].args).toEqual(['screen', fromScreen.x, fromScreen.y, fromScreen.width, fromScreen.height,
-      panels.screenshot.x, panels.screenshot.y, panels.screenshot.width, panels.screenshot.height])
+    // The whole screenshot, every edge of it, into the panel shaped like it.
+    const into = containRect({ width: 1170, height: 2532 }, panels.screenshot)
+    expect(draws[1].args).toEqual(['screen', 0, 0, 1170, 2532, into.x, into.y, into.width, into.height])
     expect(screen.release).toHaveBeenCalledTimes(1)
     expect(canvases[0].toBlobCalls).toBe(encodesBefore)
+  })
+
+  it('draws a landscape desktop screenshot whole, never cropped to the photo\'s portrait shape', () => {
+    const cameras = drawCameras({ back: frame(1080, 1920, 'back'), front: null })
+    ops.length = 0
+    drawWithScreen(cameras, frame(2880, 1620, 'screen'), '#123456')
+    const shot = ops.filter((o) => o.op === 'drawImage')[1]
+    // Source rect is the whole screenshot.
+    expect(shot.args.slice(0, 5)).toEqual(['screen', 0, 0, 2880, 1620])
+    // Destination keeps 16:9.
+    const [w, h] = [shot.args[7] as number, shot.args[8] as number]
+    expect(Math.abs(w / h / (16 / 9) - 1)).toBeLessThan(0.02)
+    // And it is stacked under the photo at the photo's full width, not squeezed beside it.
+    expect(w).toBe(canvases[1].width)
   })
 
   it('encodes the pixels exactly once, when the snap is finally taken', async () => {

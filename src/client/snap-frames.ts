@@ -46,30 +46,61 @@ export function coverSource(source: Size, dest: Size): Rect {
 /** The composed frame and the two panels inside it, when a screenshot is part of the snap. */
 export interface Panels { frame: Size; camera: Rect; screenshot: Rect }
 
+/** The box a snap is looked at in: a phone's width by the 70dvh the feed and detail allow, about 2:3. */
+export const VIEW_ASPECT = 2 / 3
+
+// How much of a 2:3 viewing box a frame of this shape fills when shown whole (object-contain).
+function viewFill(frame: Size): number {
+  const aspect = frame.width / frame.height
+  return aspect > VIEW_ASPECT ? VIEW_ASPECT / aspect : aspect / VIEW_ASPECT
+}
+
 // A screenshot shrunk into a corner is unreadable, and it is the densest of the three pictures,
 // so with one in the snap the composite stops being a photo with corners and becomes two panels.
 //
-// The seam follows the frames' own orientation rather than a preference: the frame doubles along
-// its SHORT axis, so tall pictures sit side by side and wide ones stack. Either way each panel
-// keeps the camera's own shape, which is also close to a phone screenshot's, and neither is
-// crushed. A square frame counts as tall, so the seam is always somewhere.
-export function panelLayout(camera: Size): Panels {
-  const tall = camera.height >= camera.width
-  const frame = tall
-    ? fitWithin(camera.width * 2, camera.height)
-    : fitWithin(camera.width, camera.height * 2)
-  if (tall) {
-    const half = Math.round(frame.width / 2)
+// EACH PANEL KEEPS ITS OWN PICTURE'S SHAPE. The screenshot panel used to copy the camera's
+// shape and the screenshot was cover-cropped into it, which only looked right for a phone
+// screenshot beside a phone photo: a landscape desktop screenshot lost two thirds of its width,
+// and a square or a panorama lost its edges. Now the panels meet along one shared edge (side by
+// side share a height, stacked share a width) and the screenshot panel is the screenshot's own
+// aspect, so nothing in it is cut away whatever device it came from.
+//
+// Which seam is the one that shows both pictures biggest on a phone: the arrangement whose
+// composed frame fills more of a 2:3 viewing box. A tall screenshot beside a tall photo goes
+// side by side; a wide screenshot, or any screenshot with a wide photo, stacks.
+export function panelLayout(camera: Size, screen: Size = camera): Panels {
+  const sa = screen.width / screen.height
+  const beside: Size = { width: camera.width + camera.height * sa, height: camera.height }
+  const stacked: Size = { width: camera.width, height: camera.height + camera.width / sa }
+  const sideBySide = viewFill(beside) >= viewFill(stacked)
+  const raw = sideBySide ? beside : stacked
+  const frame = fitWithin(Math.max(2, Math.round(raw.width)), Math.max(2, Math.round(raw.height)))
+  if (sideBySide) {
+    const camWidth = Math.min(frame.width - 1, Math.max(1, Math.round(camera.width * frame.height / camera.height)))
     return {
       frame,
-      camera: { x: 0, y: 0, width: half, height: frame.height },
-      screenshot: { x: half, y: 0, width: frame.width - half, height: frame.height },
+      camera: { x: 0, y: 0, width: camWidth, height: frame.height },
+      screenshot: { x: camWidth, y: 0, width: frame.width - camWidth, height: frame.height },
     }
   }
-  const half = Math.round(frame.height / 2)
+  const camHeight = Math.min(frame.height - 1, Math.max(1, Math.round(camera.height * frame.width / camera.width)))
   return {
     frame,
-    camera: { x: 0, y: 0, width: frame.width, height: half },
-    screenshot: { x: 0, y: half, width: frame.width, height: frame.height - half },
+    camera: { x: 0, y: 0, width: frame.width, height: camHeight },
+    screenshot: { x: 0, y: camHeight, width: frame.width, height: frame.height - camHeight },
+  }
+}
+
+// Where a source lands inside a box when shown WHOLE: as large as fits, centred, the aspect kept.
+// Used for the screenshot, whose every edge may be the part that matters (a timestamp, a total).
+export function containRect(source: Size, box: Rect): Rect {
+  const scale = Math.min(box.width / source.width, box.height / source.height)
+  const width = Math.max(1, Math.round(source.width * scale))
+  const height = Math.max(1, Math.round(source.height * scale))
+  return {
+    x: box.x + Math.round((box.width - width) / 2),
+    y: box.y + Math.round((box.height - height) / 2),
+    width,
+    height,
   }
 }

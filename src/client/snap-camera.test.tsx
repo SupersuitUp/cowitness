@@ -226,7 +226,7 @@ describe('SnapCamera', () => {
     })
     // The camera CANVAS is what the screenshot is laid beside, so those pixels reach the encoder
     // having been through no encoder at all.
-    expect(drawWithScreen).toHaveBeenCalledWith(cameraCanvas, expect.objectContaining({ image: 'screenshot' }))
+    expect(drawWithScreen).toHaveBeenCalledWith(cameraCanvas, expect.objectContaining({ image: 'screenshot' }), expect.any(String))
     expect(freeCanvas).toHaveBeenCalledWith(cameraCanvas)
     expect(encodeSnap).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add a screenshot' })).toBeNull())
