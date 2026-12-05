@@ -399,6 +399,7 @@ const m = await memberFromKey(host, req, 'sessions')
 // 403 'this key does not open that door': a live key without that door.
 await grantDoors(host, m, keyId, ['read'])           // adds doors to the member's own live key; 404 otherwise
 await connectedMembers(host)                         // [{ member, mac, createdAt, doors }] for every live key
+await memberKeyIds(host, m)                          // ids of m's live keys, oldest first, for grantDoors; no session
 ```
 
 A key paired before 0.8.0 carries no doors and reads as `['pluma']`, so it keeps posting Pluma moments. The Pluma

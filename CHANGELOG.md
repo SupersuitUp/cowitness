@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- Add: `memberKeyIds(host, member)` from `@supersuit/cowitness/server` lists the ids of a member's live keys, oldest
+  first, with no session. A host widening a member's keys (the family template's `keys-widen`) passes each id to
+  `grantDoors` instead of reading the `key:<id>` records, so a change to the record layout cannot make it find
+  nothing and answer 0 (#8). `macs` reads its list through the same function.
+
 ## 0.9.5 (2026-12-04)
 
 - Fix: a carousel's page dots could not be seen. The inactive dots were drawn in the hairline colour on the hairline

@@ -171,6 +171,24 @@ export async function connectedMembers<M extends string>(host: CowitnessHost<M>)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
+/** One member's live keys, oldest first: the one reading of the `key:<id>` record layout, for `macs` and `memberKeyIds`. */
+async function liveKeysOf<M extends string>(host: CowitnessHost<M>, m: M): Promise<ConnectedMac[]> {
+  const found = await storeOf(host).where('by', '==', m).get()
+  return found.docs
+    .map((d) => ({ id: d.id, rec: d.data() as PlumaKeyRecord }))
+    .filter((x) => x.rec.kind === 'pluma' && !x.rec.revokedAt && x.id.startsWith('key:'))
+    .map((x) => ({ id: x.id.slice('key:'.length), mac: x.rec.mac, createdAt: x.rec.createdAt, doors: doorsOf(x.rec) }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
+
+/**
+ * The ids of `m`'s live keys, oldest first, with no session: what a host passes to `grantDoors` to widen a member's
+ * keys without reading the key records itself (#8). A revoked key is left out. 404 when neither key option is set up.
+ */
+export async function memberKeyIds<M extends string>(host: CowitnessHost<M>, m: M): Promise<string[]> {
+  return (await liveKeysOf(host, m)).map((k) => k.id)
+}
+
 export function createPlumaKeys<M extends string>(host: CowitnessHost<M>) {
   const records = () => storeOf(host)
   const memberKeys = () => resolveFeatures(host.features).memberKeys && !!host.keys
@@ -278,14 +296,7 @@ export function createPlumaKeys<M extends string>(host: CowitnessHost<M>) {
     return m
   }
 
-  async function macs(m: M): Promise<ConnectedMac[]> {
-    const found = await records().where('by', '==', m).get()
-    return found.docs
-      .map((d) => ({ id: d.id, rec: d.data() as PlumaKeyRecord }))
-      .filter((x) => x.rec.kind === 'pluma' && !x.rec.revokedAt && x.id.startsWith('key:'))
-      .map((x) => ({ id: x.id.slice('key:'.length), mac: x.rec.mac, createdAt: x.rec.createdAt, doors: doorsOf(x.rec) }))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  }
+  const macs = (m: M): Promise<ConnectedMac[]> => liveKeysOf(host, m)
 
   // Only the member's own live key; anyone else's id, or an id that is no key, is 404.
   async function revoke(m: M, keyId: unknown): Promise<{ revoked: true }> {

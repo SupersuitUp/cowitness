@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => Promise<unknown>) => { void fn() } }))
 import { createCowitnessHandlers } from './handlers.js'
 import { createCowitnessStore } from './store.js'
-import { connectedMembers, createPlumaKeys, grantDoors, memberFromKey } from './pluma-keys.js'
+import { connectedMembers, createPlumaKeys, grantDoors, memberFromKey, memberKeyIds } from './pluma-keys.js'
 import { fakeHost, type M } from '../../test/support/fake-host.js'
 import { dncHash } from '../pluma/dnc.js'
 
@@ -530,6 +530,26 @@ describe('member keys', () => {
     await s.h.keys.macs.DELETE(json('keys/macs', { id: benKey.split('_')[1] }, undefined, 'DELETE'))
     expect((await connectedMembers(s.host)).map((x) => x.member)).toEqual(['ana'])
   })
+  // #8: a host widened a member's keys by reading the key:<id> records itself, so a layout change here would make
+  // it find nothing and answer 0. memberKeyIds is the export it uses instead.
+  it('memberKeyIds lists one member\'s live key ids, oldest first, each one grantDoors accepts (#8)', async () => {
+    const s = await connected()
+    who = 'ana'
+    const st = await started(s.h as never, 'Air')
+    await connect(s.h, st.userCode)
+    const { key: second } = (await (await claim(s.h as never, st.deviceCode)).json()) as { key: string }
+    const secondId = second.split('_')[1]
+    expect(await memberKeyIds(s.host, 'ana')).toEqual([s.keyId, secondId])
+    expect(await memberKeyIds(s.host, 'ben')).toEqual([])
+    let granted = 0
+    for (const id of await memberKeyIds(s.host, 'ana')) {
+      expect((await grantDoors(s.host, 'ana', id, ['bio'])).doors).toContain('bio')
+      granted++
+    }
+    expect(granted).toBe(2)
+    await s.h.keys.macs.DELETE(json('keys/macs', { id: secondId }, undefined, 'DELETE'))
+    expect(await memberKeyIds(s.host, 'ana')).toEqual([s.keyId])
+  })
   it('assertHostFits refuses a keys.collection that is not pluma.collection when both options are on', () => {
     const { host } = setupKeys()
     host.keys = { ...host.keys!, collection: 'other' }
@@ -548,6 +568,7 @@ describe('member keys', () => {
     expect(await memberFromKey(host, asKey(`cwp1_${'a'.repeat(20)}_${'b'.repeat(43)}`), 'read')).toBeNull()
     await expect(grantDoors(host, 'ana', 'a'.repeat(20), ['read'])).rejects.toMatchObject({ status: 404, message: 'not found' })
     await expect(connectedMembers(host)).rejects.toMatchObject({ status: 404, message: 'not found' })
+    await expect(memberKeyIds(host, 'ana')).rejects.toMatchObject({ status: 404, message: 'not found' })
   })
   it('a pluma-allowed member key without the pluma door is 403 at the Pluma post door and the ticket door', async () => {
     const s = await connected()
