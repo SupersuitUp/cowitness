@@ -163,7 +163,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
     setBusy(true)
     setTrouble('')
     try {
-      const next = drawWithScreen(cameras, await frameFrom(picked))
+      const next = drawWithScreen(cameras, await frameFrom(picked), edge)
       freeCanvas(cameras)
       composed.current = next
       setPreview(previewUrl(next))

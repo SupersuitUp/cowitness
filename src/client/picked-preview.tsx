@@ -19,7 +19,10 @@ export interface PickedPhoto {
 
 // A small square preview. It owns its object URL, so the URL is given back when
 // the item is removed or the sheet closes, and a StrictMode remount makes a fresh one.
-export function PickedPreview({ photo }: { photo: PickedPhoto }) {
+// `fit="contain"` shows the whole picture (the one-picture preview, where a composed snap of any
+// shape must be seen whole); the default fills a small square tile.
+export function PickedPreview({ photo, fit = 'cover' }: { photo: PickedPhoto; fit?: 'cover' | 'contain' }) {
+  const fill = fit === 'contain' ? 'object-contain' : 'object-cover'
   const video = isVideoFile(photo.file)
   const [url, setUrl] = useState<string | null>(photo.src ?? null)
   useEffect(() => {
@@ -42,7 +45,7 @@ export function PickedPreview({ photo }: { photo: PickedPhoto }) {
     return (
       <>
         {/* #t skips a black first frame; iOS draws that frame without playing. */}
-        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className={`h-full w-full ${fill}`} />
         <VideoMark durationSec={photo.durationSec} small />
       </>
     )
@@ -50,7 +53,7 @@ export function PickedPreview({ photo }: { photo: PickedPhoto }) {
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview, nothing for the image optimizer to do */}
-      <img src={url} alt="" className="h-full w-full object-cover" draggable={false} decoding="async" loading="lazy" />
+      <img src={url} alt="" className={`h-full w-full ${fill}`} draggable={false} decoding="async" loading="lazy" />
       {video && <VideoMark durationSec={photo.durationSec} small />}
     </>
   )

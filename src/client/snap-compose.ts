@@ -1,5 +1,5 @@
 import { JPEG_QUALITY, decodeFrame } from './reencode.js'
-import { INSET_RADIUS, coverSource, frameSize, insetRect, panelLayout, type Rect } from './snap-frames.js'
+import { INSET_RADIUS, containRect, coverSource, frameSize, insetRect, panelLayout, type Rect } from './snap-frames.js'
 import type { Frame, Shot } from './dual-camera.js'
 import { DEFAULT_THEME } from './theme.js'
 
@@ -30,9 +30,12 @@ export function drawCameras(shot: Omit<Shot, 'screen'>, edge: string = DEFAULT_T
 }
 
 // A screenshot beside the cameras. It takes the CANVAS rather than the composed jpeg, so the
-// camera half arrives at the encoder having been through no encoder at all.
-export function drawWithScreen(cameras: HTMLCanvasElement, screen: Frame): HTMLCanvasElement {
-  const panels = panelLayout({ width: cameras.width, height: cameras.height })
+// camera half arrives at the encoder having been through no encoder at all. The screenshot panel
+// takes the screenshot's own shape (panelLayout) and the screenshot is drawn WHOLE into it, so a
+// landscape desktop capture, a square or a panorama is never cropped; any rounding sliver left
+// round it is the theme's bg, never stretched pixels.
+export function drawWithScreen(cameras: HTMLCanvasElement, screen: Frame, edge: string = DEFAULT_THEME.bg): HTMLCanvasElement {
+  const panels = panelLayout({ width: cameras.width, height: cameras.height }, { width: screen.width, height: screen.height })
   const canvas = document.createElement('canvas')
   canvas.width = panels.frame.width
   canvas.height = panels.frame.height
@@ -40,7 +43,14 @@ export function drawWithScreen(cameras: HTMLCanvasElement, screen: Frame): HTMLC
   try {
     ctx.drawImage(cameras, 0, 0, cameras.width, cameras.height,
       panels.camera.x, panels.camera.y, panels.camera.width, panels.camera.height)
-    cover(ctx, screen, panels.screenshot)
+    const into = containRect(screen, panels.screenshot)
+    if (into.width < panels.screenshot.width || into.height < panels.screenshot.height) {
+      ctx.fillStyle = edge
+      ctx.fillRect(panels.screenshot.x, panels.screenshot.y, panels.screenshot.width, panels.screenshot.height)
+    }
+    // A small screenshot is scaled up to its panel; the smoother filter keeps its text legible.
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(screen.image, 0, 0, screen.width, screen.height, into.x, into.y, into.width, into.height)
   } finally {
     screen.release()
   }

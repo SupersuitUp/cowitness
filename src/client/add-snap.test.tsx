@@ -31,7 +31,8 @@ import { clientConfig, configure } from './config.js'
 import { sendVoiceSnap } from './voice-snap.js'
 import { forget } from './recording-vault.js'
 
-const pick = (file: File) => fireEvent.change(screen.getByLabelText('Choose a photo'), { target: { files: [file] } })
+const LIBRARY = /^Choose (a photo|photos or videos)$/
+const pick = (file: File) => fireEvent.change(screen.getByLabelText(LIBRARY), { target: { files: [file] } })
 
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:preview')
@@ -66,9 +67,40 @@ describe('AddSnap', () => {
 
     it('the pickers select several: iOS Safari\'s library picker selects many when the input says multiple', () => {
       render(<AddSnap />)
-      expect((screen.getByLabelText('Choose a photo') as HTMLInputElement).multiple).toBe(true)
-      expect((screen.getByLabelText('Choose a video') as HTMLInputElement).multiple).toBe(true)
-      expect((screen.getByLabelText('Choose a photo') as HTMLInputElement).accept).toBe('image/*')
+      expect((screen.getByLabelText('Choose photos or videos') as HTMLInputElement).multiple).toBe(true)
+      expect((screen.getByLabelText('Choose photos or videos') as HTMLInputElement).accept).toBe('image/*,video/*')
+    })
+
+    // One door to the library, never a Photo button beside a Video button: two pickers read as two kinds of post,
+    // and nobody could tell which one made a gallery.
+    it('offers ONE library picker for photos and videos together, named for sharing one or more', () => {
+      render(<AddSnap />)
+      expect(screen.getByRole('button', { name: 'Share one or more photos or videos' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Photo' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Video' })).toBeNull()
+      expect(screen.queryByLabelText('Choose a video')).toBeNull()
+    })
+
+    // On a phone the picker and Voice note stack, each a full 48 px tall; a flex-1 in that column had squashed
+    // Voice note to a sliver.
+    it('stacks the picker and Voice note on a phone at full height, side by side only from 640 px', () => {
+      configure({ ...base, features: { carousels: true, voiceSnaps: true } })
+      render(<AddSnap />)
+      const voice = screen.getByRole('button', { name: 'Voice note' })
+      expect(voice.parentElement!.className).toContain('flex-col')
+      expect(voice.parentElement!.className).toContain('sm:flex-row')
+      expect(voice.className).toContain('h-12')
+      expect(voice.className).not.toMatch(/(^| )flex-1( |$)/)
+      expect(voice.className).toContain('sm:flex-1')
+    })
+
+    it('takes photos and a video in one pick, as one gallery post', async () => {
+      vi.mocked(postSnapItems).mockReset().mockResolvedValue()
+      render(<AddSnap />)
+      pickMany('Choose photos or videos', files('a.jpg', 'b.mov'))
+      expect(screen.getByRole('list', { name: 'Picked' }).querySelectorAll('li')).toHaveLength(2)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+      expect(names()).toEqual(['a.jpg', 'b.mov'])
     })
 
     it('one picked still sends exactly as a single snap, with the large preview and no strip', async () => {
@@ -88,7 +120,7 @@ describe('AddSnap', () => {
     it('shows them as a strip and sends them as ONE snap, in the order picked', async () => {
       vi.mocked(postSnapItems).mockReset().mockResolvedValue()
       render(<AddSnap />)
-      pickMany('Choose a photo', files('a.jpg', 'b.jpg', 'c.jpg'))
+      pickMany('Choose photos or videos', files('a.jpg', 'b.jpg', 'c.jpg'))
       const strip = screen.getByRole('list', { name: 'Picked' })
       expect(strip.querySelectorAll('li')).toHaveLength(3)
       expect(screen.getByText('3 in one post. The first one leads.')).toBeInTheDocument()
@@ -104,7 +136,7 @@ describe('AddSnap', () => {
       vi.mocked(postSnapItems).mockReset().mockResolvedValue()
       vi.mocked(postSnap).mockReset()
       render(<AddSnap />)
-      pickMany('Choose a photo', files('a.jpg', 'b.jpg', 'c.jpg'))
+      pickMany('Choose photos or videos', files('a.jpg', 'b.jpg', 'c.jpg'))
       fireEvent.click(screen.getByRole('button', { name: 'Remove 1 of 3' }))
       fireEvent.click(screen.getByRole('button', { name: 'Move 2 of 2 earlier' }))
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
@@ -114,7 +146,7 @@ describe('AddSnap', () => {
     it('adds photos and videos to the open sheet, and keeps at most ten', async () => {
       vi.mocked(postSnapItems).mockReset().mockResolvedValue()
       render(<AddSnap />)
-      pickMany('Choose a video', files('a.mov'))
+      pickMany('Choose photos or videos', files('a.mov'))
       expect((screen.getByLabelText('Add more photos or videos') as HTMLInputElement).accept).toBe('image/*,video/*')
       pickMany('Add more photos or videos', files(...Array.from({ length: 12 }, (_, i) => `p${i}.jpg`)))
       expect(screen.getByRole('list', { name: 'Picked' }).querySelectorAll('li')).toHaveLength(10)
@@ -129,7 +161,7 @@ describe('AddSnap', () => {
       vi.mocked(postSnap).mockReset().mockResolvedValue()
       vi.mocked(postSnapItems).mockReset()
       render(<AddSnap />)
-      pickMany('Choose a photo', files('a.jpg', 'b.jpg'))
+      pickMany('Choose photos or videos', files('a.jpg', 'b.jpg'))
       fireEvent.click(screen.getByRole('button', { name: 'Remove 2 of 2' }))
       expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
@@ -205,7 +237,7 @@ describe('AddSnap with options', () => {
     vi.mocked(postSnap).mockReset().mockResolvedValue()
     vi.mocked(postSnapItems).mockReset()
     render(<AddSnap />)
-    fireEvent.change(screen.getByLabelText('Choose a photo'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' }), new File(['y'], 'b.jpg', { type: 'image/jpeg' })] } })
+    fireEvent.change(screen.getByLabelText(LIBRARY), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' }), new File(['y'], 'b.jpg', { type: 'image/jpeg' })] } })
     expect(screen.queryByRole('list', { name: 'Picked' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })

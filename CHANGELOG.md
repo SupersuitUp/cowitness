@@ -2,8 +2,24 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.6 (2026-12-05)
 
+- Fix: a screenshot added to a front/back snap looked right only when it was a phone screenshot. Its panel copied the
+  camera photo's shape and the screenshot was cover-cropped into it, so a landscape desktop capture lost about two
+  thirds of its width, and a square, an iPad capture, a panorama or a long scroll lost its edges. The screenshot panel
+  now takes the screenshot's own shape and the screenshot is drawn whole (`panelLayout(camera, screen)`,
+  `containRect`); the two panels meet along whichever seam shows both biggest in a phone's 2:3 viewing box, so a tall
+  screenshot sits beside a portrait photo and a wide one stacks under it. The photo panel keeps the photo's shape, so
+  the selfie corner is never cut. A square photo and square screenshot now stack rather than sit 2:1 side by side.
+  The one-picture preview in the New snap sheet shows the whole snap (`PickedPreview fit="contain"`) instead of
+  cropping it to a square.
+- Change: with `features.carousels` on, the share buttons offer ONE library picker, "Share one or more photos or
+  videos" (`Choose photos or videos`, `image/*,video/*`, multiple), in place of a Photo button and a Video button. Two
+  pickers read as two kinds of post, and nobody could tell which one made a gallery. On a phone the picker and Voice
+  note stack, each 48px tall (Voice note had been squashed to a sliver in the stack); from 640px they sit side by side.
+  With carousels off the buttons are exactly as before.
+- Add: `features.wide` (default off). From 640px the archive grid shows 4 tiles a row and from 1024px 5, so a desktop
+  no longer draws three tiles each a third of the page. Off: 3 a row at every width, as before.
 - Add: `memberKeyIds(host, member)` from `@supersuit/cowitness/server` lists the ids of a member's live keys, oldest
   first, with no session. A host widening a member's keys (the family template's `keys-widen`) passes each id to
   `grantDoors` instead of reading the `key:<id>` records, so a change to the record layout cannot make it find
