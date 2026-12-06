@@ -2,8 +2,15 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.7 (2026-12-06)
 
+- Change: a video is made small on the phone before it goes up. `sendVideoBytes` re-encodes the phone's clip with
+  WebCodecs (Mediabunny, loaded only when a video is sent) to at most 1920 on the long edge, H.264 at 3.5 Mbps, at
+  most 30 fps, the sound copied, as an MP4, and sends that. A 30 s 4K iPhone clip goes from 84 MB to about 13 MB. The
+  original goes up unchanged when the browser has no WebCodecs, cannot decode or encode a track, would drop a track,
+  makes a copy whose length differs, or saves less than 40%; an already-small clip is never re-encoded. HDR (HLG)
+  comes out in standard colour, and the copy plays on phones and browsers without HEVC. New export
+  `shrinkVideo`/`planShrink` from `@supersuit/cowitness/client`. The server is unchanged: it gets a `video/mp4` ticket.
 - Add: `features.autoAdvance` (default off). The witness session shows an Auto next switch, off until the person turns
   it on, and their choice is kept on their phone (`AUTO_ADVANCE_KEY`). On, a photo moves to the next snap after
   `AUTO_ADVANCE_SEC` (8) quiet seconds, shown beside the count as "Next in Ns", saved exactly as Next saves it; a video

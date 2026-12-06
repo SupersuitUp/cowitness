@@ -728,6 +728,24 @@ it is.
 - `sendReaction(snapId, blob, durationSec, commentId, member?)` files a spoken reply under a snap, for an
   app whose own conversation (`renderThread`) records spoken replies.
 
+### A video is made small on the phone before it goes up
+
+An iPhone films 4K HEVC at about 22 Mbps (170 MB a minute), and a cellular uplink moves a few Mbps, so
+the phone's own file took minutes per clip. `sendVideoBytes` (every snap and carousel video) now
+re-encodes it on the phone first with WebCodecs (through [Mediabunny](https://mediabunny.dev), loaded
+only when a video is sent): at most 1920 on the long edge, H.264 at 3.5 Mbps, at most 30 frames a
+second, the sound copied as it was, as an MP4. That is about 27 MB a minute, a fifth of a 4K original,
+and it plays on every phone and browser, which HEVC does not. The phone's rotation is baked into the
+pixels, and each frame passes through a drawing pass that turns HDR (HLG) into standard colour.
+
+The original goes up unchanged whenever the copy is not clearly better or certainly right: no
+WebCodecs, a track the browser cannot decode or encode, a copy that would drop a track, a copy whose
+length differs from the original by more than 0.75 s, or one that saves less than 40%. A clip that is
+already small (`planShrink`) is never re-encoded. The poster frame is still taken from the original.
+The shrinking is the first 30% of the progress bar (`SHRINK_SHARE`). The server sees an ordinary
+`video/mp4` ticket, so no app's pipeline changes. `shrinkVideo(file, meta)` is exported from
+`@supersuit/cowitness/client` for an app's own video uploads.
+
 ### Why an iPhone asks for permission every time
 
 In an app added to the home screen, iOS does not remember camera, microphone or motion
