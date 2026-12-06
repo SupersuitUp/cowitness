@@ -6,6 +6,7 @@ describe('resolveFeatures', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
       streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false, wide: false,
+      autoAdvance: false, reviewAtEnd: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
   })
@@ -24,6 +25,12 @@ describe('resolveFeatures', () => {
   it('wide is off by default, and refuses a value that is not true or false', () => {
     expect(resolveFeatures({ wide: true }).wide).toBe(true)
     expect(() => resolveFeatures({ wide: 'yes' as unknown as boolean })).toThrow(/wide/)
+  })
+  it('autoAdvance and reviewAtEnd are off by default, and refuse a value that is not true or false (#9)', () => {
+    expect(resolveFeatures({ autoAdvance: true }).autoAdvance).toBe(true)
+    expect(resolveFeatures({ reviewAtEnd: true }).reviewAtEnd).toBe(true)
+    expect(() => resolveFeatures({ autoAdvance: 'yes' as unknown as boolean })).toThrow(/autoAdvance/)
+    expect(() => resolveFeatures({ reviewAtEnd: 1 as unknown as boolean })).toThrow(/reviewAtEnd/)
   })
   it('links are off by default, and on names this app and each linked app with the way moments go', () => {
     const links = {

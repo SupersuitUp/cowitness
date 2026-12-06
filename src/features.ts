@@ -44,6 +44,18 @@ export interface CowitnessFeatures {
    * so a desktop never draws three tiles each a third of the page. Off: 3 a row at every width, exactly as before.
    */
   wide: boolean
+  /**
+   * The witness session offers an Auto next switch. It starts off, and each person's choice is kept on their phone. On: a
+   * photo moves to the next snap after AUTO_ADVANCE_SEC quiet seconds, shown as a countdown; a video moves when it ends; a
+   * voice snap waits for Next. The countdown stops while the person types, talks, reacts or saves. Off: no switch, and
+   * the session moves only on Next or a swipe up, exactly as before.
+   */
+  autoAdvance: boolean
+  /**
+   * The end of a witness session lists the snaps just witnessed, each one tap from its own page to react or comment, and
+   * stays open until Close. Off: "You're all caught up" closes itself after two seconds, exactly as before.
+   */
+  reviewAtEnd: boolean
 }
 
 /**
@@ -58,7 +70,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
   streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
-  wide: false,
+  wide: false, autoAdvance: false, reviewAtEnd: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -95,6 +107,8 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (typeof out.memberKeys !== 'boolean') throw new Error('cowitness: memberKeys must be true or false')
   if (typeof out.carousels !== 'boolean') throw new Error('cowitness: carousels must be true or false')
   if (typeof out.wide !== 'boolean') throw new Error('cowitness: wide must be true or false')
+  if (typeof out.autoAdvance !== 'boolean') throw new Error('cowitness: autoAdvance must be true or false')
+  if (typeof out.reviewAtEnd !== 'boolean') throw new Error('cowitness: reviewAtEnd must be true or false')
   return out
 }
 

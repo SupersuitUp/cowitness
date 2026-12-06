@@ -2,6 +2,17 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- Add: `features.autoAdvance` (default off). The witness session shows an Auto next switch, off until the person turns
+  it on, and their choice is kept on their phone (`AUTO_ADVANCE_KEY`). On, a photo moves to the next snap after
+  `AUTO_ADVANCE_SEC` (8) quiet seconds, shown beside the count as "Next in Ns", saved exactly as Next saves it; a video
+  moves when it ends; a voice snap waits for Next. The countdown stops while the person types, has typed a reply, has
+  the keyboard up, reacts or saves, and starts again whenever they talk, so a reply is never cut short (#9).
+- Add: `features.reviewAtEnd` (default off). "You're all caught up" lists the snaps the session witnessed, each a link
+  to its own page to react or comment, and stays open until Close instead of closing itself after two seconds. A link
+  takes the session's history entry off first, so Back from the snap's page lands on the page underneath (#9).
+
 ## 0.9.6 (2026-12-05)
 
 - Fix: a screenshot added to a front/back snap looked right only when it was a phone screenshot. Its panel copied the

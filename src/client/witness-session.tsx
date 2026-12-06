@@ -1,18 +1,19 @@
 'use client'
-import { clientConfig } from './config.js'
+import { clientConfig, clientFeatures } from './config.js'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import type { Member, MemberNames } from '../types.js'
 import type { SnapView, EmojiReaction } from '../types.js'
 import { MESSAGE_MAX } from '../shared-rules.js'
 import { REACTION_MAX_SEC } from '../snap-rules.js'
-import { useHistoryLayer } from './history-layer.js'
+import { layersIn, useHistoryLayer } from './history-layer.js'
 import { formatWhen } from './format-when.js'
 import { advance, begin, isDone, isSwipeUp, progressLabel, sendsRecording, witnessPatch } from './witness-flow.js'
 import { noPosterBg } from './video-mark.js'
 import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap, pickMimeType } from './recorder.js'
 import { meterWidth } from './hearing.js'
-import { SPEECH_FLOOR_SEC, shouldKeep, startTally, tally, type SpeechTally } from './speech.js'
+import { SPEECH_FLOOR_SEC, SPEECH_LEVEL, shouldKeep, startTally, tally, type SpeechTally } from './speech.js'
 import { analyserListener, type Listener } from './mic-level.js'
 import { reactionKey, sendHeld, sendReaction } from './reaction-send.js'
 import {
@@ -43,6 +44,12 @@ const CAUGHT_UP_MS = 2000
 const POLL_MS = 100
 // A recorder that neither stops nor errors (a browser bug, a suspended page) must not hold Next.
 const STOP_GIVE_UP_MS = 3000
+/** With features.autoAdvance and the person's Auto next switch on: how long a photo stays before the session moves on. */
+export const AUTO_ADVANCE_SEC = 8
+/** Where the person's Auto next choice is kept on their phone ('on' or 'off'). */
+export const AUTO_ADVANCE_KEY = 'cowitness:auto-advance'
+const readAuto = () => { try { return window.localStorage.getItem(AUTO_ADVANCE_KEY) === 'on' } catch { return false } }
+const keepAuto = (on: boolean) => { try { window.localStorage.setItem(AUTO_ADVANCE_KEY, on ? 'on' : 'off') } catch { /* no storage: this session only */ } }
 
 // A witness session: each waiting snap in turn, oldest first, full screen. Next (or a swipe up)
 // saves whatever was said, marks the snap witnessed, and shows the next. Stopping halfway is
@@ -54,6 +61,7 @@ const STOP_GIVE_UP_MS = 3000
 // and lets it go when nothing was; the witness itself never waits on the upload.
 export function WitnessSession({ queue, me, names, onClose, mic, listen, onRequestVoice }: Props) {
   const { serif: SERIF, accent: ACCENT, accentSoft: ACCENT_SOFT } = useCowitnessTheme()
+  const { autoAdvance, reviewAtEnd } = clientFeatures()
   // The queue as it was when the session opened. A router.refresh() underneath would drop the
   // snaps just witnessed and shift every index, so the session walks its own copy.
   const [items] = useState(() => queue)
@@ -70,6 +78,12 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   const [mode, setMode] = useState<'voice' | 'typing'>('voice')
   const [clock, setClock] = useState({ sec: 0, level: 0, live: false, capped: false })
   const [sending, setSending] = useState(0)
+  // Auto next (features.autoAdvance): the person's own switch, read from the phone after mount.
+  const [auto, setAuto] = useState(false)
+  const [autoLeft, setAutoLeft] = useState(AUTO_ADVANCE_SEC)
+  const lastSpokeAt = useRef(0)
+  // What this session witnessed, in order, for the list at the end (features.reviewAtEnd).
+  const [seen, setSeen] = useState<SnapView[]>([])
   const touchY = useRef<number | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const listener = useRef<Listener | null>(null)
@@ -104,7 +118,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   leaveRef.current = leave
 
   useEffect(() => {
-    if (!done) return
+    if (!done || reviewAtEnd) return
     autoClose.current = setTimeout(() => { autoClose.current = null; leaveRef.current() }, CAUGHT_UP_MS)
     return () => { if (autoClose.current !== null) { clearTimeout(autoClose.current); autoClose.current = null } }
   }, [done])
@@ -224,6 +238,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
       const now = Date.now()
       const level = listener.current?.level() ?? 0
       speech.current = tally(speech.current, level, now)
+      if (level >= SPEECH_LEVEL) lastSpokeAt.current = now
       const sec = Math.floor((now - t.startedAt) / 1000)
       if (atCap(sec, REACTION_MAX_SEC)) {
         setClock({ sec, level: 0, live: false, capped: true })
@@ -327,12 +342,52 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
       if (micState === 'on' && mode === 'voice') void record(snap.id)
       return
     }
+    if (res?.ok) setSeen((list) => [...list, snap])
     setTyped('')
     reactedNow.current = false
     setReactionError(false)
     setMode('voice')
     setClock({ sec: 0, level: 0, live: false, capped: false })
     setSession(advance)
+  }
+
+  const nextRef = useRef(next)
+  nextRef.current = next
+
+  // Auto next. Counts down only on a photo, and only while the person is doing nothing that a move
+  // would cut short: typing, a typed reply waiting, the keyboard up, a reaction or a save in flight,
+  // or the three minute stop. Talking starts the count again, so a spoken reply is never cut off.
+  useEffect(() => { if (autoAdvance) setAuto(readAuto()) }, [autoAdvance])
+  const autoOn = autoAdvance && auto
+  const counting = autoOn && !!snap && snap.kind !== 'video' && snap.kind !== 'voice'
+    && !typed.trim() && mode !== 'typing' && !saving && !reacting && !clock.capped
+  useEffect(() => {
+    if (!counting) return
+    let left = AUTO_ADVANCE_SEC
+    setAutoLeft(left)
+    const timer = setInterval(() => {
+      left = Date.now() - lastSpokeAt.current < 1000 ? AUTO_ADVANCE_SEC : left - 1
+      if (left <= 0) { clearInterval(timer); void nextRef.current(); return }
+      setAutoLeft(left)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [counting, snap?.id])
+  const toggleAuto = () => { const on = !auto; setAuto(on); keepAuto(on) }
+  // A video moves on when it ends, unless the person has started a reply.
+  const videoEnded = () => {
+    if (!autoOn || typedNow.current.trim() || mode === 'typing') return
+    void nextRef.current()
+  }
+
+  // A link at the end leaves this page for the snap's own. The session's history entry is taken
+  // off first, so Back from the snap's page lands on this page rather than on a closed session.
+  const leaveForSnap = () => {
+    if (autoClose.current !== null) { clearTimeout(autoClose.current); autoClose.current = null }
+    left.current = true
+    const state = window.history.state
+    if (layersIn(state).includes('witness')) {
+      window.history.replaceState({ ...(state as object), usLayers: layersIn(state).filter((l) => l !== 'witness') }, '')
+    }
   }
 
   // Only a listening mic hides the box. While the phone is still asking for the microphone the
@@ -342,7 +397,12 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   return (
     <div role="dialog" aria-modal="true" aria-label="Witness" className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
-        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}</span>
+        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}{counting ? ` · Next in ${autoLeft}s` : ''}</span>
+        {autoAdvance && !done && (
+          <button type="button" aria-pressed={auto} onClick={toggleAuto} className="ml-auto mr-2 h-9 rounded-full border border-white/40 px-3 text-sm" style={auto ? { backgroundColor: '#ffffff', color: '#000000' } : undefined}>
+            Auto next
+          </button>
+        )}
         <button type="button" onClick={leave} aria-label="End session" className="-mr-2 flex h-11 w-11 items-center justify-center text-2xl">
           <span aria-hidden="true">×</span>
         </button>
@@ -352,6 +412,26 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
           <p className="text-center text-2xl" style={{ fontFamily: SERIF }}>You&apos;re all caught up</p>
           {sending > 0 && <p className="text-sm text-white/70">Still sending {sending === 1 ? 'one reaction' : `${sending} reactions`}.</p>}
+          {reviewAtEnd && seen.length > 0 && (
+            <div className="w-full max-w-md">
+              <p className="mb-3 text-center text-sm text-white/80">Tap one to react or comment.</p>
+              <ul className="grid grid-cols-3 gap-2">
+                {seen.map((s) => {
+                  const pic = s.kind === 'video' ? (s.posterUrl ?? s.thumbUrl) : s.thumbUrl ?? s.displayUrl
+                  return (
+                    <li key={s.id}>
+                      <Link href={`${clientConfig().pageBase}/${s.id}`} prefetch={false} onClick={leaveForSnap}
+                        aria-label={`React or comment: ${s.caption?.trim() || snapAlt(s, names)}`}
+                        className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-xs text-white/80">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
+                        {s.kind !== 'voice' && pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">Voice</span>}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
           <button type="button" onClick={leave} className="h-12 rounded-full bg-white px-8 text-[17px] font-medium text-black">Close</button>
         </div>
       ) : snap && (
@@ -370,7 +450,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
             {snap.kind === 'voice'
               ? <div key={snap.id} className="w-full"><VoiceMedia snap={snap} me={me} tone="dark" /></div>
               : snap.kind === 'video'
-              ? <WitnessVideo key={snap.id} snap={snap} label={snapAlt(snap, names)} />
+              ? <WitnessVideo key={snap.id} snap={snap} label={snapAlt(snap, names)} onEnded={videoEnded} />
               // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
               : <img key={snap.id} src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-full max-w-full object-contain" />}
           </div>
@@ -431,7 +511,7 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // is the gesture a phone wants before it plays sound; if it still refuses, a tap plays it.
 // It carries the phone's own controls, so a witness can pause and seek back as on a snap's own
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
-function WitnessVideo({ snap, label }: { snap: SnapView; label: string }) {
+function WitnessVideo({ snap, label, onEnded }: { snap: SnapView; label: string; onEnded?(): void }) {
   const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
@@ -446,7 +526,7 @@ function WitnessVideo({ snap, label }: { snap: SnapView; label: string }) {
     <div className="relative flex max-h-full max-w-full items-center justify-center">
       <video
         ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
-        playsInline controls preload="auto" className="max-h-full max-w-full"
+        playsInline controls preload="auto" onEnded={onEnded} className="max-h-full max-w-full"
         style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
       />
       {blocked && (
