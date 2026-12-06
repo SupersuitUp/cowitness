@@ -1,6 +1,7 @@
 import { VIDEO_MAX_BYTES } from '../shared-rules.js'
 import { clientConfig } from './config.js'
 import { takenAtOf } from './photo-date.js'
+import { shrinkVideo, type ShrinkOptions, type ShrinkResult } from './shrink-video.js'
 import { capturePoster, readVideoMeta, videoContentType, type VideoMeta } from './video-meta.js'
 
 // The four upload helpers Cowitness needs, moved from the app it was built in. The bytes go up on
@@ -27,24 +28,36 @@ interface Ticket {
 /** A video whose bytes are in storage but whose record is not filed yet. */
 export interface SentVideo { photoId: string; meta: VideoMeta }
 
-// A video goes up as the phone's own file, unchanged, straight to storage, with its poster when the
-// phone can draw one. Filing it is the caller's.
-export async function sendVideoBytes(file: File, opts: { meta?: VideoMeta | null; onProgress?(fraction: number): void } = {}): Promise<SentVideo> {
-  const contentType = videoContentType(file)
-  if (!contentType || file.size > VIDEO_MAX_BYTES) throw new Error('video cannot be added')
+/** How much of a video's progress bar the shrinking takes; the upload takes the rest. */
+export const SHRINK_SHARE = 0.3
+
+// A video is first made small on the phone (shrink-video.ts), then goes up straight to storage, with its
+// poster when the phone can draw one. When no small copy is made, the phone's own file goes up unchanged.
+// Filing it is the caller's.
+export async function sendVideoBytes(file: File, opts: {
+  meta?: VideoMeta | null; onProgress?(fraction: number): void
+  shrink?: (file: File, meta: VideoMeta, opts: ShrinkOptions) => Promise<ShrinkResult>
+} = {}): Promise<SentVideo> {
+  if (!videoContentType(file) || file.size > VIDEO_MAX_BYTES) throw new Error('video cannot be added')
   const meta = opts.meta ?? (await readVideoMeta(file))
   if (!meta) throw new Error('video unreadable')
-  // Before the ticket, so its 15 minutes all go to the upload itself.
+  // Before the ticket, so its 15 minutes all go to the upload itself. The poster comes from the original.
   const poster = await capturePoster(file)
-  const issued = await postJson(clientConfig().uploadUrls.video, { contentType, size: file.size })
+  const shrunk = await (opts.shrink ?? shrinkVideo)(file, meta, { onProgress: (p) => opts.onProgress?.(p * SHRINK_SHARE) })
+  const body = shrunk.file
+  const sentMeta = shrunk.shrunk && shrunk.meta ? shrunk.meta : meta
+  const contentType = videoContentType(body)
+  if (!contentType) throw new Error('video cannot be added')
+  const issued = await postJson(clientConfig().uploadUrls.video, { contentType, size: body.size })
   if (!issued.ok) throw new Error('no upload url')
   const t = (await issued.json()) as Ticket
-  await putWithProgress(t.videoUrl, file, t.requiredHeaders.video, opts.onProgress)
+  const start = shrunk.shrunk ? SHRINK_SHARE : 0
+  await putWithProgress(t.videoUrl, body, t.requiredHeaders.video, opts.onProgress && ((f) => opts.onProgress!(start + f * (1 - start))))
   if (poster) {
     // A missing poster only means a dark tile, so its failure never costs the video.
     await fetch(t.posterUrl, { method: 'PUT', headers: t.requiredHeaders.poster, body: poster }).catch(() => null)
   }
-  return { photoId: t.photoId, meta }
+  return { photoId: t.photoId, meta: sentMeta }
 }
 
 // fetch cannot report upload progress, and a phone video can take minutes, so the PUT goes

@@ -63,6 +63,7 @@
   ],
   "dependencies": {
     "@supersuit/streak-steward": "^0.1.1",
+    "mediabunny": "1.66.5",
     "server-only": "^0.0.1"
   },
   "peerDependencies": {

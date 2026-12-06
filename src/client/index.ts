@@ -42,3 +42,8 @@ export { sendVoiceSnap, sendHeldVoiceSnaps, voiceSnapKey, type VoiceSnapMeta, ty
 export { sendReaction, sendHeld, reactionKey } from './reaction-send.js'
 export { keepMeta, keepNoteId } from './recording-vault.js'
 export { DiscussionInput, DiscussionSend, EmojiReactions, EmojiFreePick, readDiscussionDraft, writeDiscussionDraft, clearDiscussionDraft } from './discussion-controls.js'
+// A phone video is made small on the phone before it goes up; an app's own video uploads can use it too.
+export {
+  shrinkVideo, planShrink, webCodecsEngine, SHRINK_LONG_EDGE, SHRINK_VIDEO_BPS, SHRINK_MAX_FPS, SHRINK_KEEP_RATIO,
+  type ShrinkResult, type ShrinkOptions, type ShrinkEngine, type ShrinkTarget,
+} from './shrink-video.js'
