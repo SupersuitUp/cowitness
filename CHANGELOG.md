@@ -2,7 +2,7 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.7 (2026-12-06)
 
 - Change: a video is made small on the phone before it goes up. `sendVideoBytes` re-encodes the phone's clip with
   WebCodecs (Mediabunny, loaded only when a video is sent) to at most 1920 on the long edge, H.264 at 3.5 Mbps, at
