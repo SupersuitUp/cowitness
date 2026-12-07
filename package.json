@@ -79,7 +79,7 @@
     }
   },
   "devDependencies": {
-    "@supersuit/components": "^0.7.11",
+    "@supersuit/components": "^0.7.12",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
