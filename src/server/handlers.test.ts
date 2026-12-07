@@ -244,6 +244,12 @@ describe('the reactions API', () => {
     expect(res.headers.get('location')).toBe('https://signed/audio')
   })
 
+  it('plays a recording kept at a path on this app (a local store) through an absolute redirect', async () => {
+    mocked.reactionAudioUrl.mockResolvedValue('/api/local/storage/a.m4a?a=read&s=sig')
+    const res = await audioGET(new Request('https://app.example/api/snaps/s1/reactions/c9/audio'), { params: Promise.resolve({ id: 's1', commentId: 'c9' }) })
+    expect([res.status, res.headers.get('location')]).toEqual([302, 'https://app.example/api/local/storage/a.m4a?a=read&s=sig'])
+  })
+
   it('403s a stranger on every route', async () => {
     requireMember.mockResolvedValue(null)
     expect((await ticketPOST(post({}), { params })).status).toBe(403)
