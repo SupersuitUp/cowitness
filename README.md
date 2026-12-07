@@ -596,6 +596,13 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 
 ### Shared discussions and optional voice
 
+`<Discussion>`'s reply bar is the component library's voice field (`@supersuit/components/voice-field`, a peer
+dependency from 0.9.10, ^0.7.12, its styles imported by the package) with `keepAudio` on: a take waits in the box with play and
+remove, Send files it as a kept voice reply (`sendDiscussionVoice`: ticket, bytes, filing), and the take leaves the
+phone only once the filing answered. Typed words go as a typed reply. The field keeps its drafts and takes in the
+browser database `<vaultName>-voice-field`. With `voice="none"` the field draws no microphone. The box takes the
+provider's look through `--vf-*` variables, and its words give way in a narrow column (cowitness#11).
+
 `DiscussionInput` and `DiscussionSend` are controlled client components for the host's own
 composer. The input keeps a 17px font and both preserve a 44px minimum touch target. Hosts keep
 their authorization, send transport and attachments. `readDiscussionDraft`, `writeDiscussionDraft`

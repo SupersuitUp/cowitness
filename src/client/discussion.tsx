@@ -1,21 +1,24 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import '@supersuit/components/voice-field/styles.css'
+import { deviceVoiceStore, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { applyDiscussionPatch, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
 import { NOTHING_HEARD } from '../shared-rules.js'
-import { REACTION_MAX_SEC } from '../snap-rules.js'
 import { clientConfig } from './config.js'
 import { CompactAudio } from './compact-audio.js'
-import { DiscussionInput, DiscussionSend, EmojiReactions } from './discussion-controls.js'
+import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
-import { AUDIO_BITS_PER_SECOND, MIC_CONSTRAINTS, formatClock, pickMimeType } from './recorder.js'
-import { audioOf, beginRecording, endRecording, forget, indexedDbVault, isEmpty, keepChunk, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
+import { audioOf, forget, indexedDbVault, isEmpty, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
 
 // THE CONVERSATION UNDER A SHARED ITEM (a simulation, a bio, an expense, a day): anyone who sees the
 // item reacts with any one emoji on it and on each message, and writes back, voice first. A voice
-// reply is kept: it plays, and its transcript is written under it when it arrives. Each message has
+// reply is kept: it plays, and its transcript is written under it when it arrives. The reply bar is
+// the component library's voice field (@supersuit/components/voice-field) with
+// keepAudio on: a take waits in the box with play and remove, Send files it (ticket, bytes, filing),
+// and the field lets the take go from the phone only once the filing answered. Each message has
 // its own address on the page (#m-<id>), which is what a notice opens. `apiBase` is the item's
 // discussion route; names arrive as props, so this file never holds them. Moved from the Cofounders
 // template's discussion and widened to kept voice and any group.
@@ -25,13 +28,14 @@ const DISCUSSION_VAULT = 'cowitness-discussion-recordings'
 const POLL_MS = 4000
 const POLL_MAX_MS = 5 * 60 * 1000
 const noteKey = (apiBase: string) => `discussion:${apiBase}`
+const NOT_SENT = 'Not sent yet. It is kept on this phone; tap Send to try again.'
 const newMessageId = () => `m-${newRecordingId().slice(2)}`
 
-function vaultOf(name?: string): VaultStore {
-  let db = name
-  if (!db) { try { db = clientConfig().vaultName } catch { db = DISCUSSION_VAULT } }
-  return indexedDbVault(db) ?? memoryVault()
+function vaultDbName(name?: string): string {
+  if (name) return name
+  try { return clientConfig().vaultName ?? DISCUSSION_VAULT } catch { return DISCUSSION_VAULT }
 }
+const vaultOf = (name?: string): VaultStore => indexedDbVault(vaultDbName(name)) ?? memoryVault()
 
 /**
  * A kept voice reply, sent the way a spoken reaction is: a ticket, the bytes straight to storage, then
@@ -65,7 +69,13 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   /** For a card: the item's reactions and how many replies, nothing else. */
   compact?: boolean
 }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER } = useCowitnessTheme()
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, onInk: ON_INK, placeholder: PLACEHOLDER, accent: ACCENT, bg: BG } = useCowitnessTheme()
+  // The app's look on the library's box: its ink to press, its hairline round the box, its own red to record.
+  const fieldLook = {
+    '--vf-field': BG, '--vf-card': BG, '--vf-text': INK, '--vf-mute': MUTED, '--vf-placeholder': PLACEHOLDER,
+    '--vf-line': HAIRLINE, '--vf-border': HAIRLINE, '--vf-accent': INK, '--vf-filled': INK, '--vf-on-filled': ON_INK,
+    '--vf-rec': ACCENT, '--vf-rec-text': DANGER,
+  } as CSSProperties
   // What the page shows: the server's discussion, with this person's change drawn the instant they make it (by the same
   // pure rules the server applies), then replaced by what the server says it became. A refused or failed change goes
   // back to how it was, with why.
@@ -82,6 +92,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   useEffect(() => { setOnPhone(true) }, [])
   const vault = useRef<VaultStore | null>(null)
   const vaultNow = () => (vault.current ??= vaultOf(vaultName))
+  // The voice field's own store (drafts and takes), beside the vault and never inside it: a database of a different shape.
+  const voiceStore = useRef<VoiceStore | null>(null)
+  const voiceStoreNow = () => (voiceStore.current ??= deviceVoiceStore(`${vaultDbName(vaultName)}-voice-field`))
   const keepsVoice = voice === 'kept' && !compact
   const server = (next: Talk) => { confirmed.current = next; setD(next) }
 
@@ -118,20 +131,30 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     void change({ kind: 'react', emoji, value, message: at })
   }
 
-  async function sendVoice(rec: { blob: Blob; durationSec: number; id: string }) {
+  // Send from the voice field: each kept take is filed as a voice reply (its key is the message id, so a resend
+  // after a lost answer is filed once), then any words as a typed reply. A failure throws, and the field keeps the
+  // takes on the phone and in the box.
+  async function sendFromField(sent?: VoiceSend) {
+    const text = (sent?.text ?? reply).trim()
+    const audio = sent?.audio ?? []
+    if (!audio.length) { if (text) await sendTyped(); return }
+    setSending(true)
     setNote('Sending your voice reply…')
     try {
-      server(await sendDiscussionVoice(apiBase, rec.blob, rec.durationSec, rec.id))
-      latest.current += 1
+      for (const a of audio) {
+        server(await sendDiscussionVoice(apiBase, a.blob, Math.max(1, Math.round(a.ms / 1000)), a.key))
+        latest.current += 1
+      }
       setNote('')
-      void forget(vaultNow(), rec.id).catch(() => {})
-    } catch {
-      setNote('Not sent yet. It is kept on this phone and goes the next time this page opens.')
-    }
+    } catch (err) {
+      setNote(NOT_SENT)
+      throw err
+    } finally { setSending(false) }
+    if (text) await sendTyped()
   }
 
-  // A voice reply this phone kept because the server never confirmed it is sent on the next visit,
-  // and let go only once the server has it.
+  // A voice reply an earlier version's recorder kept in the vault because the server never confirmed it is
+  // sent on the next visit, and let go only once the server has it. Nothing new is written there now.
   const resent = useRef(false)
   useEffect(() => {
     if (!keepsVoice || resent.current) return
@@ -238,14 +261,11 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
       <div className="mt-4">
         {composer
           ? composer(send)
-          : <div className="rounded-3xl p-3" style={{ border: `1px solid ${HAIRLINE}` }}>
-              <div className="flex items-center gap-3">
-                {voice === 'kept' && <VoiceReply vault={vaultNow} noteId={noteKey(apiBase)} onRecorded={(rec) => { void sendVoice(rec) }} />}
-                <DiscussionInput aria-label={`Write a reply about this ${noun}`} placeholder="Or type a reply…" value={reply}
-                  onChange={(e) => setReply(e.target.value)} rows={1} />
-                <DiscussionSend busy={sending} canSend={!!reply.trim()} onSend={() => void sendTyped()} />
-              </div>
-              {voice === 'kept' && <p className="mt-2 text-sm" style={{ color: MUTED }}>One tap to talk. Tap the square to send.</p>}
+          : <div className="cw-voice-reply" style={fieldLook}>
+              <VoiceField store={voiceStoreNow()} id={`discussion:${apiBase}`} label={`Write a reply about this ${noun}`} placeholder="Say it, or type a reply…"
+                multiline value={reply} onChange={setReply} keepAudio={keepsVoice} newKey={newMessageId}
+                onSend={(sent) => sendFromField(sent)} sendDisabled={sending || !reply.trim()}
+                toast={(t) => setNote(t.text)} {...(keepsVoice ? {} : { Mic: NoMic })} />
             </div>}
         {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
         <p className="mt-2 text-sm" style={{ color: MUTED }}>{told}</p>
@@ -278,96 +298,5 @@ function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message;
   )
 }
 
-// The microphone, first in the reply bar. One tap starts; the square stops it and sends it. Every
-// second goes into the phone's vault as it is made, under the id it is filed with, so a dropped
-// connection or a closed tab loses nothing. The permission is asked on the first tap, never before.
-function VoiceReply({ vault, noteId, onRecorded }: { vault: () => VaultStore; noteId: string; onRecorded(rec: { blob: Blob; durationSec: number; id: string }): void }) {
-  const { ink: INK, onInk: ON_INK, accent: ACCENT, danger: DANGER } = useCowitnessTheme()
-  const [state, setState] = useState<'idle' | 'recording' | 'failed'>('idle')
-  const [sec, setSec] = useState(0)
-  const rec = useRef<{ r: MediaRecorder; stream: MediaStream; id: string; started: number } | null>(null)
-  const mounted = useRef(true)
-
-  // Walk away from what is being recorded: nothing handed back, the microphone off, the held copy forgotten.
-  const discard = () => {
-    const cur = rec.current
-    rec.current = null
-    if (!cur) return
-    cur.r.ondataavailable = null
-    cur.r.onstop = null
-    try { if (cur.r.state === 'recording') cur.r.stop() } catch { /* already stopped */ }
-    cur.stream.getTracks().forEach((t) => t.stop())
-    void forget(vault(), cur.id).catch(() => {})
-  }
-  const stop = () => { if (rec.current?.r.state === 'recording') rec.current.r.stop(); setState('idle') }
-  useEffect(() => {
-    if (state !== 'recording') return
-    const t = setInterval(() => {
-      const now = rec.current ? (Date.now() - rec.current.started) / 1000 : 0
-      setSec(now)
-      if (now >= REACTION_MAX_SEC) stop()
-    }, 250)
-    return () => clearInterval(t)
-  }, [state])
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; discard() } }, [])
-
-  const start = async () => {
-    let stream: MediaStream | null = null
-    let id: string | null = null
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS })
-      if (!mounted.current) { stream.getTracks().forEach((t) => t.stop()); return }
-      const mimeType = pickMimeType((t) => MediaRecorder.isTypeSupported(t))
-      const r = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
-      id = newRecordingId()
-      const started = Date.now()
-      const chunks: Blob[] = []
-      const store = vault()
-      await beginRecording(store, { id, noteId, mimeType: r.mimeType || mimeType })
-      const opened = stream
-      r.ondataavailable = (e) => { chunks.push(e.data); void keepChunk(store, id!, e.data, (Date.now() - started) / 1000) }
-      r.onstop = () => {
-        const durationSec = Math.max(1, Math.round((Date.now() - started) / 1000))
-        opened.getTracks().forEach((t) => t.stop())
-        rec.current = null
-        void endRecording(store, id!, durationSec)
-        onRecorded({ blob: new Blob(chunks, { type: r.mimeType || mimeType }), durationSec, id: id! })
-      }
-      rec.current = { r, stream, id, started }
-      r.start(1000)
-      setSec(0)
-      setState('recording')
-    } catch {
-      stream?.getTracks().forEach((t) => t.stop())
-      if (id) void forget(vault(), id).catch(() => {})
-      if (mounted.current) setState('failed')
-    }
-  }
-
-  if (state === 'recording') {
-    return (
-      <div className="flex flex-1 flex-col gap-2 rounded-2xl p-3" style={{ backgroundColor: INK, color: ON_INK }}>
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: DANGER }} />
-          <span aria-live="polite" className="flex-1 text-sm tabular-nums">{formatClock(sec)} · Saved on this phone</span>
-          <button type="button" aria-label="Stop and send" onClick={stop} className="flex shrink-0 items-center justify-center rounded-full"
-            style={{ width: 56, height: 56, backgroundColor: ON_INK }}>
-            <span aria-hidden="true" className="block h-[18px] w-[18px] rounded-[3px]" style={{ backgroundColor: DANGER }} />
-          </button>
-        </div>
-        <button type="button" onClick={() => { discard(); setState('idle') }} className="self-start text-sm underline underline-offset-2" style={{ minHeight: 44 }}>Cancel</button>
-      </div>
-    )
-  }
-  return (
-    <div className="flex shrink-0 flex-col items-center">
-      <button type="button" aria-label="Record a voice reply" onClick={() => { void start() }} className="flex items-center justify-center rounded-full"
-        style={{ width: 56, height: 56, backgroundColor: ACCENT, color: ON_INK }}>
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-        </svg>
-      </button>
-      {state === 'failed' && <p role="alert" className="mt-1 max-w-[10rem] text-xs" style={{ color: DANGER }}>The microphone did not open. Check the permission and try again.</p>}
-    </div>
-  )
-}
+// Where the discussion keeps no voice, the field draws no microphone.
+function NoMic() { return null }

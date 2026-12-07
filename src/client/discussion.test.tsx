@@ -10,6 +10,17 @@ vi.mock('./recording-vault.js', async (orig) => {
   return { ...real, indexedDbVault: () => (held.store ??= real.memoryVault()) }
 })
 vi.mock('./upload.js', async (orig) => ({ ...(await orig<object>()), putWithProgress: vi.fn(async () => {}) }))
+// The library's voice field as it ships, with only its microphone stood in: the test hands it a take the way the
+// real mic would once a person taps it twice. Its store is the one in memory the test can read.
+const { mic } = vi.hoisted(() => ({ mic: { take: null as null | ((r: { key: string; blob: Blob; ms: number }) => void), store: null as null | import('@supersuit/components/voice-field').VoiceStore } }))
+vi.mock('@supersuit/components/voice-field', async (orig) => {
+  const real = await orig<typeof import('@supersuit/components/voice-field')>()
+  const FakeMic = (p: import('@supersuit/components/voice-field').RecorderProps) => {
+    mic.take = (r) => { void p.store.put('blobs', r.key, r.blob).then(() => p.onTake(r)) }
+    return <button type="button" data-voice-control="" aria-label={p.label} />
+  }
+  return { ...real, deviceVoiceStore: () => (mic.store ??= real.memoryStore()), VoiceField: (p: Parameters<typeof real.VoiceField>[0]) => <real.VoiceField {...p} Mic={p.Mic ?? FakeMic} /> }
+})
 import { Discussion } from './discussion.js'
 import { beginRecording, endRecording, keepChunk, memoryVault } from './recording-vault.js'
 
@@ -21,6 +32,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 beforeEach(() => {
   calls = []
   held.store = memoryVault()
+  mic.store = null
+  mic.take = null
   answer = () => json(200, { discussion: {} })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
@@ -129,17 +142,56 @@ describe('the conversation under an item', () => {
     expect(screen.queryByText('x', { selector: 'li p' })).toBeNull()
   })
 
-  it('puts the microphone first in the reply bar, big enough for a thumb', () => {
+  // The reply bar is the component library's voice field: the words, the mic and Send in
+  // one box, whose own rules let the words give way in a narrow column (a bio's, about 280 px; cowitness#11).
+  it('the reply bar is the library\'s voice field: words, mic and Send inside one box', () => {
     draw()
-    const mic = screen.getByRole('button', { name: 'Record a voice reply' })
-    expect(mic.style.width).toBe('56px')
-    expect(mic.compareDocumentPosition(screen.getByRole('textbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByText('One tap to talk. Tap the square to send.')).toBeInTheDocument()
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    expect(box).not.toBeNull()
+    expect(box.classList.contains('vf-box')).toBe(true)
+    const field = within(box).getByRole('textbox', { name: 'Write a reply about this simulation' })
+    expect(field.classList.contains('vf-input')).toBe(true)
+    expect(within(box).getByRole('button', { name: 'Say it: Write a reply about this simulation' })).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Send' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Record a voice reply' })).toBeNull()
+  })
+
+  it('a voice reply waits in the box, then goes up with its audio on Send, and leaves the phone once filed', async () => {
+    const voiced = { ...talk, messages: [...talk.messages, { id: 'm-new0000001', by: 'ada', text: '', at: AT, recording: { path: 'p/n.webm', contentType: 'audio/webm', durationSec: 7, status: 'transcribing' as const, startedAt: AT }, reactions: [] }] }
+    answer = (url) => url.endsWith('/upload-url') ? json(200, { url: 'https://signed', requiredHeaders: {} }) : json(200, { discussion: voiced })
+    draw()
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'm-new0000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 7200 }) })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    expect(await within(box).findByRole('button', { name: 'Play recording' })).toBeInTheDocument()
+    expect(calls).toEqual([])
+    await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls.map((c) => c.url)).toEqual([`${API}/voice/upload-url`, `${API}/voice`]))
+    expect(calls[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(calls[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    const posted = await waitFor(() => document.getElementById('m-m-new0000001')!)
+    expect(within(posted).getByText('Writing down what was said…')).toBeInTheDocument()
+    await waitFor(() => expect(within(box).queryByRole('button', { name: 'Play recording' })).toBeNull())
+    expect(await mic.store!.get('blobs', 'm-new0000001')).toBeUndefined()
+  })
+
+  it('a voice reply whose upload fails stays in the box and on the phone, and says so', async () => {
+    answer = () => json(503, { error: 'down' })
+    draw()
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'm-new0000002', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 3000 }) })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await within(box).findByRole('button', { name: 'Play recording' })
+    await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('Not sent yet. It is kept on this phone; tap Send to try again.')).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Play recording' })).toBeInTheDocument()
+    expect(await mic.store!.get('blobs', 'm-new0000002')).toBeDefined()
   })
 
   it('draws no microphone where voice is not kept, and an app\'s own composer in its place when given', async () => {
     const { unmount } = draw({ voice: 'none' })
-    expect(screen.queryByRole('button', { name: 'Record a voice reply' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Say it/ })).toBeNull()
     unmount()
     draw({ composer: (send) => <button type="button" onClick={() => { void send('said aloud', true) }}>Say it</button> })
     expect(screen.queryByRole('textbox')).toBeNull()
