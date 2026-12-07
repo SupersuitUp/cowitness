@@ -69,7 +69,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   // keeps a re-render (or React's double effect in development) from sending it twice.
   const witnessedOnOpen = useRef(false)
   useEffect(() => {
-    if (witnessedOnOpen.current || snap.origin === 'pluma' || !witnessesOnOpen(snap, me)) return
+    if (witnessedOnOpen.current || !witnessesOnOpen(snap, me)) return
     witnessedOnOpen.current = true
     void fetch(`${clientConfig().apiBase}/${snap.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(witnessPatch('')),

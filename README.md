@@ -362,8 +362,10 @@ from `extra` are `kind`, `proofs` (`{ url, repo, ref }`, at most nine), `named`,
 from `host.pluma.env`, else process.env. `host.pluma.proof: 'picture'` swaps the proof rule for the picture rule (the post needs an item, and its words carry no commit, issue number or link; `extra.proofs` may be absent). The do-not-contact check runs under both and cannot be turned off. A Pluma's reply can be
 checked by the app with `plumaReplyRefusal(text)`.
 
-A pluma moment never counts toward a streak, never waits in the witness queue or its count, announces
-nothing when filed or opened, and is never shared to a linked app (403). `host.pluma.viewers` names who
+A pluma moment waits in the witness queue and its count, like any post, for each person who sees it (never its own
+member's). Witnessing it, in a session or by opening its page, stamps it and tells its member as for any post, and it
+moves from the home to the witnessed shelf. It never counts toward a streak, announces nothing when filed, and is never
+shared to a linked app (403). `host.pluma.viewers` names who
 sees pluma moments; left out, everyone who sees the app does.
 
 On screen, a pluma tile has a navy ring and a feather, with "<member>'s pluma" under it, and the streak

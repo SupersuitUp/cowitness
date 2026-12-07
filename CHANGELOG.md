@@ -2,6 +2,14 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- Change: a Pluma post is witnessed like any post. It now waits in the witness queue (and its waiting count) of each
+  person who may see it, never its own member's; witnessing it, in a session or by opening its page, stamps it, tells
+  its member through `announce.witnessed`, and moves it from the home to the witnessed shelf. Before, nobody was ever
+  asked to witness one, so it stayed on the home forever. It still never counts toward a streak, announces nothing
+  when filed, and is never also-shared.
+
 ## 0.9.7 (2026-12-06)
 
 - Change: a video is made small on the phone before it goes up. `sendVideoBytes` re-encodes the phone's clip with

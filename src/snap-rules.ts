@@ -207,9 +207,9 @@ export function coverOf(snaps: Snap[], m: Member, ctx?: Circle): Snap | null {
 export function queueOf<T extends Snap>(snaps: T[], m: Member, ctx?: Circle): T[] {
   if (ctx?.witnessing === 'audience') {
     if (!ctx.witnesses.has(m)) return []
-    return snaps.filter((s) => s.by !== m && s.origin !== 'pluma' && s.hiddenAt === null && canSeeSnap(s, m, ctx) && s.witnessedBy?.[m] === undefined).sort(oldestFirst)
+    return snaps.filter((s) => s.by !== m && s.hiddenAt === null && canSeeSnap(s, m, ctx) && s.witnessedBy?.[m] === undefined).sort(oldestFirst)
   }
-  return snaps.filter((s) => s.by !== m && s.origin !== 'pluma' && s.hiddenAt === null && s.witnessedAt === null && canSeeSnap(s, m, ctx)).sort(oldestFirst)
+  return snaps.filter((s) => s.by !== m && s.hiddenAt === null && s.witnessedAt === null && canSeeSnap(s, m, ctx)).sort(oldestFirst)
 }
 
 export function cowitnessTile(snaps: Snap[], m: Member, lastSeenAt: string, coverUrl: string | null, ctx?: Circle): CowitnessSummary {
