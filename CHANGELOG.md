@@ -2,6 +2,18 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.10 (2026-12-07)
+
+- `<Discussion>`'s reply bar is now the component library's voice field (`@supersuit/components` 0.7.11, `keepAudio`),
+  in place of its own hand-built recorder ("Don't we have a super sweet voice dictation, voice like
+  message component"). A voice reply still keeps its audio, plays back and shows its transcript: the take waits in the
+  box with play and remove, Send files it through the same voice routes, and the take is deleted from the phone only
+  once the filing answered. A failed send keeps it in the box. Typed replies, reactions, `composer` and the
+  agent/CLI path are unchanged. A recording an earlier version kept in the vault is still sent on the next visit.
+- Fix (cowitness#11): the reply box no longer clips Send in a narrow column (a bio's, about 280 px). The words, the
+  microphone and Send sit in the field's one box, whose words give way.
+- `@supersuit/components` ^0.7.11 is a new peer dependency; the package imports its voice field styles.
+
 ## 0.9.9 (2026-12-07)
 
 - Fix: a voice note (a discussion's, or a spoken reply under a snap) plays when the app keeps its files in a local
