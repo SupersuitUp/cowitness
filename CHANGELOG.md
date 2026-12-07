@@ -9,6 +9,32 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
   its member through `announce.witnessed`, and moves it from the home to the witnessed shelf. Before, nobody was ever
   asked to witness one, so it stayed on the home forever. It still never counts toward a streak, announces nothing
   when filed, and is never also-shared.
+- Add: the discussion rules from the package root (`discussion-thread`): `Discussion`, `Message`, `Mark`,
+  `DiscussionPatch`, `DiscussionError` (a `RuleError`), `emptyDiscussion`, `awaitingWord`, `parseDiscussionPatch`,
+  `applyDiscussionPatch`, `messageIndex`, `addVoiceMessage`, `settleTranscript`, `retryTranscript` and
+  `discussionRecipients`, with the caps `DISCUSSION_MESSAGE_MAX` (4000) and `DISCUSSION_MESSAGES_MAX` (300). Moved from
+  the Cofounders template and widened: any one emoji (`isSingleEmoji`) on the item and on each message, message ids (a
+  resent reply with the same id, author and words is filed once; anything else under that id is 409), a reaction on a
+  message by its id or its place, kept voice notes whose transcript becomes their words (Try again by the author
+  only, once failed or stuck past 120 s), and who is told for any group size.
+- Add: `createDiscussions(host)` from `@supersuit/cowitness/server`, the conversation's store and routes for every
+  tile an app lists (`DiscussionHost`, `DiscussionTileSpec`). The host says who sees an item, who owns it, and how its
+  old replies seed its conversation (written once, in the first read's transaction). A reply tells the owner and
+  every earlier author, a reaction the owner or that message's author, never the actor; only an add made by the
+  request is news. Kept voice (`voice: 'kept'`): a create-once signed PUT issued to the member, at most 180 s, an
+  attach that checks the uploader, the transcript written in after the answer, a play link and Try again. `deleteIn`
+  deletes a conversation in the caller's transaction and `deleteVoice` its notes after. With `on()` false every route
+  answers 404.
+- Add: `features.commentReactions` (default off). Any one emoji on each message under a snap: `Comment.reactions`,
+  written by the patch kind `comment-reaction` (refused as an unknown kind while the option is off), drawn as a row
+  under each message through the thread slot's `commentReactions(c)`. An old heart counts as that person's ❤️
+  (`commentMarks`) and is taken back through `comment-heart`; no record is rewritten. `announce.commentReacted` tells the
+  message's author; without it a ❤️ is announced through `heart` and any other emoji is quiet.
+- Add: `<Discussion>` from `@supersuit/cowitness/client`: the item's reaction row, each message at `#m-<id>` with its
+  own row, kept voice replies with `CompactAudio` and their transcript ("Writing down what was said…" while it works,
+  the reason and Try again when it fails), and a voice-first reply bar (a 56px microphone, one tap to start, the square
+  to stop and send, held on the phone until the server has it). `composer` swaps in an app's own reply bar, `compact`
+  draws only the reactions and the reply count. `sendDiscussionVoice` is the send it uses.
 
 ## 0.9.7 (2026-12-06)
 
