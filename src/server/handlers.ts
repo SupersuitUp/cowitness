@@ -53,6 +53,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     } catch (err) { failed(err) }
   }
   const tell = (m: M, snap: Snap<M>, patch: SnapPatch, now: string, before?: Snap<M>) => {
+    if (patch.kind === 'comment-reaction') return tellCommentReaction(m, snap, patch, now)
     const a = announcementOf(m, snap, patch, now, features.witnessing)
     if (!a) return
     if (a.kind === 'message') quietly('message', () => host.announce.message(m, snap, a.comment))
@@ -64,6 +65,14 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       const ids = tagsToAnnounce(before ?? {}, snap)
       if (ids && host.announce.tagged) quietly('tagged', () => host.announce.tagged!(m, snap, ids))
     }
+  }
+  // Only the request that put the mark on is news (its stamp is this request's `now`), and never to the message's own author.
+  const tellCommentReaction = (m: M, snap: Snap<M>, patch: Extract<SnapPatch, { kind: 'comment-reaction' }>, now: string) => {
+    if (!patch.value) return
+    const c = snap.comments?.find((x) => x.id === patch.comment)
+    if (!c || c.by === m || !c.reactions?.some((r) => r.by === m && r.emoji === patch.emoji && r.at === now)) return
+    if (host.announce.commentReacted) quietly('comment reaction', () => host.announce.commentReacted!(m, snap, c, patch.emoji))
+    else if (patch.emoji === '❤️') quietly('heart', () => host.announce.heart(m, snap, c))
   }
   // A snap filed with tags is announced as tagged too, after it is announced as shared.
   const filed = (m: M, snap: Snap<M>) => {
@@ -417,7 +426,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         const m = await signedIn(req)
         const id = (await params).id
         // With an option off its patch is refused with the words it always had, before the store is touched.
-        const parsed = parseSnapPatch(await req.json(), { tags: features.tags, justUs: features.justUs })
+        const parsed = parseSnapPatch(await req.json(), { tags: features.tags, justUs: features.justUs, commentReactions: features.commentReactions })
         const patch = host.commentImages ? await host.commentImages.claim(m, parsed) : parsed
         const now = new Date().toISOString()
         let before: Snap<M> | undefined

@@ -35,6 +35,17 @@ describe('snap request bodies', () => {
   })
 })
 
+describe('a reaction on one message', () => {
+  it('is a patch only where commentReactions is on, and is refused exactly as before where it is off', () => {
+    const body = { kind: 'comment-reaction', comment: 'c1', emoji: '🦄', value: true }
+    expect(parseSnapPatch(body, { commentReactions: true })).toEqual(body)
+    expect(() => parseSnapPatch(body)).toThrow('unknown patch kind')
+    for (const bad of [{ ...body, comment: '' }, { ...body, emoji: 3 }, { ...body, value: 'yes' }]) {
+      expect(() => parseSnapPatch(bad, { commentReactions: true })).toThrow(RuleError)
+    }
+  })
+})
+
 describe('the option fields', () => {
   it('passes justUs and tags through only when the body carries them', () => {
     expect(Object.keys(parseSnapPhotoBody({ photoId: 'p1' })).sort()).toEqual(['caption', 'clientTakenAt', 'photoId'])

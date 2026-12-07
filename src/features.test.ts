@@ -6,7 +6,7 @@ describe('resolveFeatures', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
       streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false, wide: false,
-      autoAdvance: false, reviewAtEnd: false,
+      autoAdvance: false, reviewAtEnd: false, commentReactions: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
   })
@@ -21,6 +21,10 @@ describe('resolveFeatures', () => {
   it('carousels are off by default, and refuse a value that is not true or false', () => {
     expect(resolveFeatures({ carousels: true }).carousels).toBe(true)
     expect(() => resolveFeatures({ carousels: 'yes' as unknown as boolean })).toThrow(/carousels/)
+  })
+  it('commentReactions is off by default, and refuses a value that is not true or false', () => {
+    expect(resolveFeatures({ commentReactions: true }).commentReactions).toBe(true)
+    expect(() => resolveFeatures({ commentReactions: 'yes' as unknown as boolean })).toThrow(/commentReactions/)
   })
   it('wide is off by default, and refuses a value that is not true or false', () => {
     expect(resolveFeatures({ wide: true }).wide).toBe(true)

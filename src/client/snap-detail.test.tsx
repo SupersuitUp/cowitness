@@ -6,6 +6,7 @@ const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }))
 
 import { SnapDetail } from './snap-detail.js'
+import { clientConfig, configure } from './config.js'
 import type { SnapView } from '../types.js'
 
 const NAMES = { ana: 'Ana', ben: 'Ben' }
@@ -289,5 +290,56 @@ describe('SnapDetail with options', () => {
     render(<SnapDetail me="ana" names={NAMES} tagLabels={{ 't-first': 'First', 't-second': 'Second' }} snap={snap({ by: 'ana', justUs: true, tags: ['t-first', 't-second'] })} />)
     expect(screen.getByText('Just us')).toBeInTheDocument()
     expect(screen.getByText('First, Second')).toBeInTheDocument()
+  })
+})
+
+describe('reactions on each message (commentReactions)', () => {
+  const base = clientConfig()
+  const talk = snap({ comments: [{ id: 'c1', by: 'ben', text: 'look at this', at: '2026-09-27T19:01:00.000Z', hearts: { ana: '2026-09-27T19:02:00.000Z' }, reactions: [{ by: 'ben', emoji: '🙏', at: '2026-09-27T19:03:00.000Z' }] }] })
+  let calls: { url: string; body: unknown }[]
+  beforeEach(() => {
+    calls = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      // The server's answer: the message as the tap left it.
+      return new Response(JSON.stringify({ ...talk, comments: [{ ...talk.comments![0], reactions: [...talk.comments![0].reactions!, { by: 'ana', emoji: '🙏', at: 'x' }] }] }))
+    }))
+  })
+  afterEach(() => { configure(base); vi.unstubAllGlobals() })
+
+  it('draws no row where the option is off', () => {
+    render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
+    expect(screen.queryByRole('group', { name: "Reactions on Ben's message" })).toBeNull()
+  })
+
+  it('draws an old heart as a ❤️ beside the emoji, and sends any emoji on one message', async () => {
+    configure({ ...base, features: { commentReactions: true } })
+    render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
+    const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
+    expect(row.textContent).toContain('❤️1')
+    expect(row.textContent).toContain('🙏1')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
+    expect(row.textContent).toContain('🙏2')
+    expect(calls.at(-1)).toEqual({ url: '/api/us/snaps/s1', body: { kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'React to this message' })) })
+    expect(screen.getByRole('button', { name: 'Add any emoji' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add 🔥' }).style.minHeight).toBe('44px')
+  })
+
+  it('takes an old heart back through the heart it is', async () => {
+    configure({ ...base, features: { commentReactions: true } })
+    render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^❤️/ })) })
+    expect(calls.at(-1)?.body).toEqual({ kind: 'comment-heart', commentId: 'c1', value: false })
+  })
+
+  it('puts a refused tap back as it was, and says so', async () => {
+    configure({ ...base, features: { commentReactions: true } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"no"}', { status: 400 })))
+    render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
+    const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
+    expect(row.textContent).toContain('🙏1')
+    expect(screen.getByText('Not saved. Try again.')).toBeInTheDocument()
   })
 })

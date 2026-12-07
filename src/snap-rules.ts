@@ -1,7 +1,7 @@
 import type { Member } from './types.js'
 import type { Circle } from './features.js'
 import type { CaptionLink } from './caption-links.js'
-import type { Comment, CowitnessSummary, FiledMedia, MediaPaths, PlumaExtra, Recording, Snap, SnapPatch } from './types.js'
+import type { Comment, CowitnessSummary, EmojiReaction, FiledMedia, MediaPaths, PlumaExtra, Recording, Snap, SnapPatch } from './types.js'
 import { TAGS_MAX_DEFAULT, validateJustUs, validateTags } from './tag-rules.js'
 import { RuleError, addComment, heartComment, lastMessageFromOther, validateClip, audioExtension, MESSAGE_MAX, NOTHING_HEARD } from './shared-rules.js'
 import { isSingleEmoji, setEmojiReaction } from './discussion.js'
@@ -61,6 +61,16 @@ export function newSnap(m: Member, media: FiledMedia, caption: string, now: stri
   }
 }
 
+const HEART = '❤️'
+
+/** Every mark on one message: its old hearts as ❤️, then its emoji reactions, one per person and emoji. */
+export function commentMarks<M extends string>(c: Pick<Comment<M>, 'hearts' | 'reactions'>): EmojiReaction<M>[] {
+  const hearts = Object.entries(c.hearts ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')
+    .sort((a, b) => a[1].localeCompare(b[1])).map(([by, at]) => ({ by: by as M, emoji: HEART, at }))
+  const seen = new Set(hearts.map((h) => `${h.by} ${h.emoji}`))
+  return [...hearts, ...(c.reactions ?? []).filter((r) => !seen.has(`${r.by} ${r.emoji}`))]
+}
+
 export function applySnapPatch(
   s: Snap, actor: Member, patch: SnapPatch,
   opts: { now?: string; id?: string; ctx?: Circle; tags?: ReadonlySet<string>; maxTags?: number; justUs?: boolean; receipts?: boolean } = {},
@@ -77,6 +87,16 @@ export function applySnapPatch(
       if (!isSingleEmoji(patch.emoji) || typeof patch.value !== 'boolean') throw new RuleError('unsupported emoji reaction', 400)
       const result = setEmojiReaction(s.reactions ?? [], { by: actor, emoji: patch.emoji, at: now }, patch.value)
       return result.changed ? { ...s, reactions: result.reactions } : s
+    }
+    // Any one emoji on one message. An old heart from the same person already is its ❤️, so that is no second mark;
+    // taking it back goes through comment-heart, which owns the heart.
+    case 'comment-reaction': {
+      if (!isSingleEmoji(patch.emoji) || typeof patch.value !== 'boolean') throw new RuleError('unsupported emoji reaction', 400)
+      const c = s.comments?.find((x) => x.id === patch.comment && !x.discardedAt)
+      if (!c) throw new RuleError('message not found', 400)
+      if (patch.emoji === HEART && patch.value && c.hearts?.[actor]) return s
+      const result = setEmojiReaction(c.reactions ?? [], { by: actor, emoji: patch.emoji, at: now }, patch.value)
+      return result.changed ? { ...s, comments: s.comments!.map((x) => (x.id === c.id ? { ...x, reactions: result.reactions } : x)) } : s
     }
     case 'discard-reaction': {
       const c = s.comments?.find((c) => c.id === patch.commentId)

@@ -17,6 +17,9 @@ import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
 import { SectionLabel } from './section-label.js'
+import { EmojiReactions } from './discussion-controls.js'
+import { setEmojiReaction } from '../discussion.js'
+import { commentMarks } from '../snap-rules.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
 // reason would be meaningless once it is transcribing again, and an old startedAt would make it
@@ -184,6 +187,31 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
     finally { discussionBusy.current = false }
   }
 
+  // The commentReactions option: any one emoji on one message, drawn the instant it is tapped and put back if refused.
+  // An old heart is that person's ❤️, so taking a ❤️ back from someone with an old heart takes the heart back.
+  const commentReactions = clientFeatures().commentReactions
+  const reactToComment = async (commentId: string, emoji: string, value: boolean) => {
+    const was = comments?.find((c) => c.id === commentId)
+    if (!was) return
+    setRetryNote(null)
+    const viaHeart = emoji === '❤️' && !value && !!was.hearts?.[me]
+    const now = new Date().toISOString()
+    const drawn: Comment = viaHeart
+      ? { ...was, hearts: Object.fromEntries(Object.entries(was.hearts ?? {}).filter(([k]) => k !== me)) }
+      : { ...was, reactions: setEmojiReaction(was.reactions ?? [], { by: me, emoji, at: now }, value).reactions }
+    commit((cs) => (cs ?? []).map((c) => (c.id === commentId ? drawn : c)))
+    const patch: SnapPatch = viaHeart ? { kind: 'comment-heart', commentId, value: false } : { kind: 'comment-reaction', comment: commentId, emoji, value }
+    try {
+      const res = await fetch(`${clientConfig().apiBase}/${snap.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+      if (!res.ok) throw new Error('not saved')
+      const saved = ((await res.json()) as SnapView).comments?.find((c) => c.id === commentId)
+      if (saved) setComments((cs) => (cs ?? []).map((c) => (c.id === commentId ? saved : c)))
+    } catch {
+      commit((cs) => (cs ?? []).map((c) => (c.id === commentId ? was : c)))
+      setRetryNote('Not saved. Try again.')
+    }
+  }
+
   return (
     <div className="px-4">
       <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
@@ -238,7 +266,27 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
         onDiscard: (commentId) => { void patchDiscussion({ kind: 'discard-reaction', commentId }) },
         audioSrc: (c) => (c.recording ? `${clientConfig().apiBase}/${snap.id}/reactions/${c.id}/audio` : null),
         onRetranscribe: (id) => { void retranscribe(id) },
+        ...(commentReactions ? {
+          commentReactions: (c: Comment) => <CommentReactionRow c={c} me={me} names={names} onToggle={(emoji, value) => { void reactToComment(c.id, emoji, value) }} />,
+        } : {}),
       })}
+    </div>
+  )
+}
+
+// The row under one message: its marks (old hearts as ❤️), and "React to this message", which opens the six and any emoji.
+function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member; names: MemberNames; onToggle(emoji: string, value: boolean): void }) {
+  const { muted: MUTED } = useCowitnessTheme()
+  const [open, setOpen] = useState(false)
+  const marks = commentMarks(c)
+  return (
+    <div role="group" aria-label={`Reactions on ${names[c.by] ?? c.by}'s message`} className="mt-1 flex flex-wrap items-center gap-1">
+      {open
+        ? <EmojiReactions me={me} names={names} marks={marks} anyEmoji onToggle={(emoji, value) => { setOpen(false); onToggle(emoji, value) }} />
+        : <>
+            {marks.length > 0 && <EmojiReactions me={me} names={names} marks={marks} existingOnly onToggle={onToggle} />}
+            <button type="button" onClick={() => setOpen(true)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>React to this message</button>
+          </>}
     </div>
   )
 }

@@ -97,6 +97,11 @@ export interface CowitnessHost<M extends string> {
     heart(m: M, s: Snap<M>, c: Comment<M>): void
     /** Optional: a fresh emoji reaction. Removals and retries are quiet. */
     reacted?(m: M, s: Snap<M>, emoji: string): void
+    /**
+     * Optional: a fresh emoji on one message (the commentReactions option), from someone who did not write it. Removals
+     * and repeats are quiet. Absent: a ❤️ is announced through `heart`, and any other emoji is quiet.
+     */
+    commentReacted?(m: M, s: Snap<M>, c: Comment<M>, emoji: string): void
     /** Optional: a spoken reaction was filed (its words arrive later). Without it, a spoken reaction is announced as nothing. */
     spoken?(m: M, s: Snap<M>, c: Comment<M>): void
     /** Optional: a snap's tags were set. `ids` is the full list now on the snap. */

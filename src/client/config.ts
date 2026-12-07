@@ -18,6 +18,8 @@ export interface ThreadSlotProps {
   audioSrc(c: Comment): string | null
   /** Transcribe this message's recording again. */
   onRetranscribe(commentId: string): void
+  /** The commentReactions option: the reaction row to draw under one message. Absent: the option is off, and nothing is drawn. */
+  commentReactions?(c: Comment): ReactNode
 }
 
 /** What a Pluma post's slot is given: the app draws its kind, proofs and picture source from `extra`. */
