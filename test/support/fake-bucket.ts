@@ -20,7 +20,7 @@ export function fakeBucket() {
     getSignedUrl: async (opts: { action: string }) => [`https://signed.example/${opts.action}/${name}`] as [string],
   })
   return {
-    bucket: { file } as unknown as Bucket,
+    bucket: { file, deleteFiles: async (o: { prefix: string }) => { for (const k of [...objects.keys()]) if (k.startsWith(o.prefix)) objects.delete(k) } } as unknown as Bucket,
     // `metadata` is the object's custom metadata, which a signed PUT sets from its x-goog-meta-* headers.
     put(name: string, bytes: Buffer, contentType?: string, metadata?: Record<string, string>) { objects.set(name, { bytes, contentType, metadata }) },
     has: (name: string) => objects.has(name),

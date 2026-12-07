@@ -47,3 +47,5 @@ export {
   shrinkVideo, planShrink, webCodecsEngine, SHRINK_LONG_EDGE, SHRINK_VIDEO_BPS, SHRINK_MAX_FPS, SHRINK_KEEP_RATIO,
   type ShrinkResult, type ShrinkOptions, type ShrinkEngine, type ShrinkTarget,
 } from './shrink-video.js'
+// The conversation under any shared item: reactions on it and on each message, typed and kept voice replies.
+export { Discussion, sendDiscussionVoice } from './discussion.js'

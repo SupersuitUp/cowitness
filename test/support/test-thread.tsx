@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ThreadSlotProps } from '../../src/client/config.js'
 import type { Comment } from '../../src/types.js'
 
-export function TestThread({ snapId, me, names, comments, onSent, audioSrc, onRetranscribe }: ThreadSlotProps) {
+export function TestThread({ snapId, me, names, comments, onSent, audioSrc, onRetranscribe, commentReactions }: ThreadSlotProps) {
   const [text, setText] = useState('')
   const send = async () => {
     const res = await fetch(`/api/us/snaps/${snapId}`, {
@@ -20,6 +20,7 @@ export function TestThread({ snapId, me, names, comments, onSent, audioSrc, onRe
           {c.text && <p>{c.text}</p>}
           {audioSrc(c) && <audio aria-label={`Voice message from ${names[c.by]}`} src={audioSrc(c) ?? undefined} />}
           {c.recording?.status === 'transcribing' && <span>Transcribing</span>}
+          {commentReactions?.(c)}
           {c.recording?.status === 'failed' && (
             <>
               <p>{`Could not be transcribed${c.recording.reason ? `: ${c.recording.reason}` : ''}. The voice is still here.`}</p>

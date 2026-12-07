@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore'
 
 // An in-memory stand-in for the slice of the Firestore Admin API the stores use: collections of
-// documents, one equality where(), whole-collection reads, transactions and batches. Every write
+// documents, one equality or inequality where(), whole-collection reads, transactions and batches. Every write
 // stores a deep copy and every read hands one back, so a store that edits what it read and forgets
 // to write it is caught rather than hidden.
 type Data = Record<string, unknown>
@@ -51,8 +51,10 @@ export function fakeFirestore() {
   const db = {
     collection: (name: string) => ({
       doc: (id?: string) => ref(name, id ?? `auto${++auto}`),
+      // != leaves out a record without the field, as Firestore's does.
       where: (field: string, op: string, value: unknown) => {
-        if (op !== '==') throw new Error(`the fake supports == only, not ${op}`)
+        if (op === '!=') return query(name, (d) => d[field] !== undefined && d[field] !== value)
+        if (op !== '==') throw new Error(`the fake supports == and != only, not ${op}`)
         return query(name, (d) => d[field] === value)
       },
       get: async () => query(name, () => true).get(),

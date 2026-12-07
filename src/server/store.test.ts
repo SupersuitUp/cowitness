@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuleError } from '../errors.js'
 import { createCowitnessStore } from './store.js'
+import { createCowitnessHandlers } from './handlers.js'
+import { commentMarks } from '../snap-rules.js'
 import { fakeHost } from '../../test/support/fake-host.js'
 
 const stored = (by: string, o: Record<string, unknown> = {}) => ({
@@ -444,5 +446,74 @@ describe('a member files several pictures as one snap', () => {
     await store.completeCarousel('ana', 'm1', [{ kind: 'photo', photoId: 'm2' }])
     await expect(store.completeCarousel('ana', 'm1', [{ kind: 'photo', photoId: 'm3' }])).rejects.toMatchObject({ status: 409 })
     expect(host.media.fileMore).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('reactions on one message (commentReactions)', () => {
+  const thread = () => setup({ features: { commentReactions: true } })
+  const seedThread = (f: ReturnType<typeof setup>['f']) => f.seed('snaps', {
+    x1: stored('ben', { comments: [{ id: 'c1', by: 'ana', text: 'so good', at: '2026-09-30T09:01:00.000Z', hearts: { ben: '2026-09-30T09:02:00.000Z' } }] }),
+  })
+  const patch = (body: unknown) => new Request('https://x', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const id = { params: Promise.resolve({ id: 'x1' }) }
+
+  it('puts any one emoji on a message and takes it back, without rewriting its old hearts', async () => {
+    const { f, store } = thread()
+    seedThread(f)
+    await store.patchSnap('ben', 'x1', { kind: 'comment-reaction', comment: 'c1', emoji: '🦄', value: true }, { now: '2026-09-30T09:03:00.000Z' })
+    expect(f.raw('snaps', 'x1')?.comments).toEqual([{ id: 'c1', by: 'ana', text: 'so good', at: '2026-09-30T09:01:00.000Z', hearts: { ben: '2026-09-30T09:02:00.000Z' }, reactions: [{ by: 'ben', emoji: '🦄', at: '2026-09-30T09:03:00.000Z' }] }])
+    await store.patchSnap('ben', 'x1', { kind: 'comment-reaction', comment: 'c1', emoji: '🦄', value: false })
+    expect((f.raw('snaps', 'x1')?.comments as { reactions?: unknown[] }[])[0].reactions).toEqual([])
+    await expect(store.patchSnap('ben', 'x1', { kind: 'comment-reaction', comment: 'nope', emoji: '🦄', value: true })).rejects.toMatchObject({ status: 400 })
+    await expect(store.patchSnap('ben', 'x1', { kind: 'comment-reaction', comment: 'c1', emoji: '🦄🦄', value: true })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('reads an old heart as a ❤️, so a ❤️ from the same person is not a second mark', async () => {
+    const { f, store } = thread()
+    seedThread(f)
+    const same = await store.patchSnap('ben', 'x1', { kind: 'comment-reaction', comment: 'c1', emoji: '❤️', value: true })
+    expect(same.comments?.[0].reactions).toBeUndefined()
+    expect(commentMarks(same.comments![0])).toEqual([{ by: 'ben', emoji: '❤️', at: '2026-09-30T09:02:00.000Z' }])
+    const more = await store.patchSnap('ana', 'x1', { kind: 'comment-reaction', comment: 'c1', emoji: '❤️', value: true }, { now: '2026-09-30T09:04:00.000Z' })
+    expect(commentMarks(more.comments![0])).toEqual([{ by: 'ben', emoji: '❤️', at: '2026-09-30T09:02:00.000Z' }, { by: 'ana', emoji: '❤️', at: '2026-09-30T09:04:00.000Z' }])
+  })
+
+  it('tells the message\'s author through announce.commentReacted, once, never on a take-back', async () => {
+    const { f, host } = thread()
+    seedThread(f)
+    const commentReacted = vi.fn()
+    host.announce.commentReacted = commentReacted
+    vi.mocked(host.member).mockResolvedValue('ben')
+    const routes = createCowitnessHandlers(host)
+    // Every request in the same millisecond: a repeat must still not be news.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-30T12:00:00.000Z'))
+    try {
+      expect((await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)).status).toBe(200)
+      await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)
+      await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: false }), id)
+    } finally { vi.useRealTimers() }
+    expect(commentReacted).toHaveBeenCalledTimes(1)
+    expect(commentReacted).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 'x1' }), expect.objectContaining({ id: 'c1', by: 'ana' }), '🙏')
+    expect(host.announce.heart).not.toHaveBeenCalled()
+  })
+
+  it('without announce.commentReacted, a ❤️ is announced as a heart and any other emoji is quiet', async () => {
+    const { f, host } = thread()
+    f.seed('snaps', { x1: stored('ben', { comments: [{ id: 'c1', by: 'ana', text: 'so good', at: '2026-09-30T09:01:00.000Z' }] }) })
+    vi.mocked(host.member).mockResolvedValue('ben')
+    const routes = createCowitnessHandlers(host)
+    await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🔥', value: true }), id)
+    expect(host.announce.heart).not.toHaveBeenCalled()
+    await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '❤️', value: true }), id)
+    expect(host.announce.heart).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 'x1' }), expect.objectContaining({ id: 'c1' }))
+  })
+
+  it('is refused as an unknown kind where the option is off', async () => {
+    const { f, host } = setup()
+    seedThread(f)
+    vi.mocked(host.member).mockResolvedValue('ben')
+    const res = await createCowitnessHandlers(host).snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)
+    expect([res.status, await res.json()]).toEqual([400, { error: 'unknown patch kind' }])
   })
 })

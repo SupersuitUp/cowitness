@@ -43,8 +43,8 @@ export function parseSnapVideoBody(body: unknown): {
   return { photoId, caption: b.caption, meta: { ...dims, takenAt: localTakenAt(b.takenAt) }, ...('justUs' in b ? { justUs: b.justUs } : {}), ...('tags' in b ? { tags: b.tags } : {}), ...moreOf(b, photoId) }
 }
 
-export function parseSnapPatch(body: unknown, allow: { tags?: boolean; justUs?: boolean } = {}): SnapPatch {
-  const b = (body ?? {}) as { kind?: unknown; text?: unknown; commentId?: unknown; value?: unknown; images?: unknown; ids?: unknown; emoji?: unknown }
+export function parseSnapPatch(body: unknown, allow: { tags?: boolean; justUs?: boolean; commentReactions?: boolean } = {}): SnapPatch {
+  const b = (body ?? {}) as { kind?: unknown; text?: unknown; commentId?: unknown; value?: unknown; images?: unknown; ids?: unknown; emoji?: unknown; comment?: unknown }
   switch (b.kind) {
     case 'comment':
       return parseCommentBody(b)
@@ -72,6 +72,10 @@ export function parseSnapPatch(body: unknown, allow: { tags?: boolean; justUs?: 
       if (!allow.justUs) throw new RuleError('unknown patch kind', 400)
       if (typeof b.value !== 'boolean') throw new RuleError('value must be a boolean', 400)
       return { kind: 'just-us', value: b.value }
+    case 'comment-reaction':
+      if (!allow.commentReactions) throw new RuleError('unknown patch kind', 400)
+      if (typeof b.emoji !== 'string' || typeof b.value !== 'boolean') throw new RuleError('emoji and boolean value are required', 400)
+      return { kind: 'comment-reaction', comment: id(b.comment, 'comment'), emoji: b.emoji, value: b.value }
     default:
       throw new RuleError('unknown patch kind', 400)
   }

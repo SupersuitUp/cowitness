@@ -20,6 +20,8 @@ export interface Comment<M extends string = string> {
   /** A wordless recording its author chose to remove from the conversation. Bytes are retained. */
   discardedAt?: string
   hearts?: Partial<Record<M, string>>; recording?: Recording; quote?: string; images?: CommentImage[]
+  /** Any one emoji on this message (the commentReactions option). An old heart reads as a ❤️ beside them (commentMarks). */
+  reactions?: EmojiReaction<M>[]
 }
 export interface EmojiReaction<M extends string = string> { by: M; emoji: string; at: string }
 export type MediaKind = 'photo' | 'video'
@@ -93,6 +95,7 @@ export type SnapView<M extends string = string> = Omit<Snap<M>, 'more'> & MediaU
 export type SnapPatch =
   | { kind: 'comment'; text: string; images?: CommentImage[] }
   | { kind: 'comment-heart'; commentId: string; value: boolean }
+  | { kind: 'comment-reaction'; comment: string; emoji: string; value: boolean }
   | { kind: 'reaction'; emoji: string; value: boolean }
   | { kind: 'discard-reaction'; commentId: string }
   | { kind: 'hide' }

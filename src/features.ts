@@ -56,6 +56,11 @@ export interface CowitnessFeatures {
    * stays open until Close. Off: "You're all caught up" closes itself after two seconds, exactly as before.
    */
   reviewAtEnd: boolean
+  /**
+   * Any one emoji on each message under a snap, drawn as a reaction row under it (patch kind 'comment-reaction'). An old
+   * heart counts as a ❤️ in the row. Off: the patch is refused as an unknown kind and no row is drawn, exactly as before.
+   */
+  commentReactions: boolean
 }
 
 /**
@@ -70,7 +75,7 @@ export interface Links { self: string; apps: LinkedApp[] }
 export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
   streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
-  wide: false, autoAdvance: false, reviewAtEnd: false,
+  wide: false, autoAdvance: false, reviewAtEnd: false, commentReactions: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -109,6 +114,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (typeof out.wide !== 'boolean') throw new Error('cowitness: wide must be true or false')
   if (typeof out.autoAdvance !== 'boolean') throw new Error('cowitness: autoAdvance must be true or false')
   if (typeof out.reviewAtEnd !== 'boolean') throw new Error('cowitness: reviewAtEnd must be true or false')
+  if (typeof out.commentReactions !== 'boolean') throw new Error('cowitness: commentReactions must be true or false')
   return out
 }
 
