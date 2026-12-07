@@ -7,3 +7,4 @@ export type { Bucket, CowitnessHost, Destination, PlumaCheckInput, PlumaRefusal 
 export { createNoticeSettings, type NoticeSettings } from './notices.js'
 export { readSwitches, changePlumaSettings, defaultPlumaCheck, type Switches } from './pluma-switches.js'
 export { memberFromKey, grantDoors, connectedMembers, memberKeyIds, doorsFor, type ConnectedMac, type ConnectedMember, type PairRecord, type PlumaKeyRecord } from './pluma-keys.js'
+export { createDiscussions, type DiscussionHost, type DiscussionTileSpec, type DiscussionNews, type DiscussionCount, type Discussions } from './discussions.js'
