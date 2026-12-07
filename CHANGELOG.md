@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.9 (2026-12-07)
+
+- Fix: a voice note (a discussion's, or a spoken reply under a snap) plays when the app keeps its files in a local
+  store whose read links are paths on the app itself. The audio routes answered 500 there, because a redirect needs an
+  absolute address; the link is now resolved against the request first (`redirectToFile`). A cloud store's absolute
+  link is unchanged.
+
 ## 0.9.8 (2026-12-07)
 
 - Change: a Pluma post is witnessed like any post. It now waits in the witness queue (and its waiting count) of each

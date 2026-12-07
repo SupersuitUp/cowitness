@@ -11,7 +11,7 @@ import { plumaPostRefusal } from '../pluma/post-check.js'
 import { tagsToAnnounce } from '../tag-rules.js'
 import type { PlumaExtra, Snap, SnapPatch } from '../types.js'
 import type { CowitnessHost, PlumaItem, PlumaRefusal } from './host.js'
-import { handle as handleWith } from './http.js'
+import { handle as handleWith, redirectToFile } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
 import { createCowitnessStore, type CowitnessStore } from './store.js'
 import { changePlumaSettings, defaultPlumaCheck, readSwitches } from './pluma-switches.js'
@@ -480,7 +480,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       GET: (req: Request, { params }: ReactionParams) => handle(async () => {
         const m = await signedIn(req)
         const { id, commentId } = await params
-        return Response.redirect(await store.reactionAudioUrl(m, id, commentId), 302)
+        return redirectToFile(await store.reactionAudioUrl(m, id, commentId), req)
       }),
     },
     // A person's own reminder times and "not today". The app runs sendDuePrompts from its own timer.

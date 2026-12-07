@@ -14,7 +14,7 @@ const settle = () => Promise.all(scheduled.splice(0))
 
 // A family-sized host: ana shared session s1, ben and cy see it too; a stranger sees nothing. The
 // session's old replies are the seed. Voice is kept for sessions and not for bios.
-function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buffer) => Promise<string> } = {}) {
+function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buffer) => Promise<string>; signedUrl?: (path: string) => Promise<string> } = {}) {
   const f = fakeFirestore()
   const b = fakeBucket()
   f.seed('sessions', { s1: { sharedBy: 'ana', replies: [{ by: 'ben', text: 'Old reply', at: '2031-01-01T00:00:00.000Z' }] }, s2: { sharedBy: 'ben' } })
@@ -40,7 +40,7 @@ function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buff
     seed: seed as unknown as DiscussionHost<M, T>['seed'],
     announce, index, count,
     storage: { bucket: () => b.bucket, prefix: 'p/' },
-    signedUrl: async (path) => `https://signed.example/read/${path}`,
+    signedUrl: opts.signedUrl ?? (async (path) => `https://signed.example/read/${path}`),
     transcription: { languages: ['en', 'fr'], transcribe },
     languageOf: async () => 'fr',
     on: () => opts.on ?? true,
@@ -210,6 +210,16 @@ describe('createDiscussions: kept voice', () => {
     // It plays from a short-lived link, for anyone who sees the item.
     const audio = await v.audio.GET(json('GET'), ctx({ id: 's1', messageId: 'm-voice0001' }))
     expect([audio.status, audio.headers.get('location')]).toEqual([302, `https://signed.example/read/${PATH}`])
+  })
+
+  it('plays a voice note kept at a path on this app (a local store) through an absolute redirect', async () => {
+    const { d, b } = setup({ signedUrl: async (path: string) => `/api/local/storage/${encodeURIComponent(path)}?a=read` })
+    const v = d.voiceHandlers('sessions', 'id')
+    await v.uploadUrl.POST(json('POST', ticket), ctx({ id: 's1' }))
+    b.put(PATH, Buffer.from('abcd'), 'audio/mp4', { 'cowitness-by': 'ana' })
+    await v.attach.POST(json('POST', filed), ctx({ id: 's1' }))
+    const audio = await v.audio.GET(json('GET'), ctx({ id: 's1', messageId: 'm-voice0001' }))
+    expect([audio.status, audio.headers.get('location')]).toEqual([302, `https://x/api/local/storage/${encodeURIComponent(PATH)}?a=read`])
   })
 
   it('refuses a note over three minutes, bytes another person put there, and a tile that does not keep voice', async () => {

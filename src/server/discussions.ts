@@ -12,7 +12,7 @@ import {
 } from '../discussion-thread.js'
 import type { Recording } from '../types.js'
 import type { Bucket, CowitnessHost } from './host.js'
-import { handle as handleWith } from './http.js'
+import { handle as handleWith, redirectToFile } from './http.js'
 
 // THE CONVERSATION UNDER A SHARED ITEM, for every tile an app lists: one Firestore record per item,
 // under the item's own id, the pure rules in ../discussion-thread.ts deciding everything, and this
@@ -363,7 +363,7 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
         GET: (req: Request, ctx: Ctx) => handle(async () => {
           const m = await signedIn(req)
           const p = await ctx.params
-          return Response.redirect(await audioUrl(tile, m, p[param], p.messageId), 302)
+          return redirectToFile(await audioUrl(tile, m, p[param], p.messageId), req)
         }),
       },
       transcribe: {

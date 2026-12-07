@@ -27,3 +27,11 @@ export async function handle(fn: () => Promise<Response>, isRefusal: (err: unkno
     return Response.json({ error: 'something went wrong' }, { status: 500 })
   }
 }
+
+/**
+ * A 302 to a stored file's read link. A cloud store signs an absolute address; a local store (an app's own storage
+ * route) signs a path on this app, which Response.redirect refuses, so a path is resolved against the request first.
+ */
+export function redirectToFile(url: string, req: Request): Response {
+  return Response.redirect(new URL(url, req.url), 302)
+}
