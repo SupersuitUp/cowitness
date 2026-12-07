@@ -53,7 +53,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     } catch (err) { failed(err) }
   }
   const tell = (m: M, snap: Snap<M>, patch: SnapPatch, now: string, before?: Snap<M>) => {
-    if (patch.kind === 'comment-reaction') return tellCommentReaction(m, snap, patch, now)
+    if (patch.kind === 'comment-reaction') return tellCommentReaction(m, snap, patch, now, before)
     const a = announcementOf(m, snap, patch, now, features.witnessing)
     if (!a) return
     if (a.kind === 'message') quietly('message', () => host.announce.message(m, snap, a.comment))
@@ -66,9 +66,12 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       if (ids && host.announce.tagged) quietly('tagged', () => host.announce.tagged!(m, snap, ids))
     }
   }
-  // Only the request that put the mark on is news (its stamp is this request's `now`), and never to the message's own author.
-  const tellCommentReaction = (m: M, snap: Snap<M>, patch: Extract<SnapPatch, { kind: 'comment-reaction' }>, now: string) => {
+  // Only the request that put the mark on is news (the snap as read had none, and the mark is stamped with this request's
+  // `now`), and never to the message's own author. Two taps in one millisecond are told once.
+  const tellCommentReaction = (m: M, snap: Snap<M>, patch: Extract<SnapPatch, { kind: 'comment-reaction' }>, now: string, before?: Snap<M>) => {
     if (!patch.value) return
+    const marked = (s?: Snap<M>) => s?.comments?.find((x) => x.id === patch.comment)?.reactions?.some((r) => r.by === m && r.emoji === patch.emoji)
+    if (marked(before)) return
     const c = snap.comments?.find((x) => x.id === patch.comment)
     if (!c || c.by === m || !c.reactions?.some((r) => r.by === m && r.emoji === patch.emoji && r.at === now)) return
     if (host.announce.commentReacted) quietly('comment reaction', () => host.announce.commentReacted!(m, snap, c, patch.emoji))
@@ -430,7 +433,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         const patch = host.commentImages ? await host.commentImages.claim(m, parsed) : parsed
         const now = new Date().toISOString()
         let before: Snap<M> | undefined
-        const snap = await store.patchSnap(m, id, patch, patch.kind === 'tag' || patch.kind === 'reaction' ? { now, before: (s) => { before = s } } : { now })
+        const snap = await store.patchSnap(m, id, patch, patch.kind === 'tag' || patch.kind === 'reaction' || patch.kind === 'comment-reaction' ? { now, before: (s) => { before = s } } : { now })
         // The comment is saved. Attaching its pictures is the app's bookkeeping, and a failure there
         // must not turn a saved comment into an error: the phone would send it again.
         if (host.commentImages) {

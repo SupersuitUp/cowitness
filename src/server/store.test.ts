@@ -485,9 +485,14 @@ describe('reactions on one message (commentReactions)', () => {
     host.announce.commentReacted = commentReacted
     vi.mocked(host.member).mockResolvedValue('ben')
     const routes = createCowitnessHandlers(host)
-    expect((await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)).status).toBe(200)
-    await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)
-    await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: false }), id)
+    // Every request in the same millisecond: a repeat must still not be news.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-30T12:00:00.000Z'))
+    try {
+      expect((await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)).status).toBe(200)
+      await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true }), id)
+      await routes.snap.PATCH(patch({ kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: false }), id)
+    } finally { vi.useRealTimers() }
     expect(commentReacted).toHaveBeenCalledTimes(1)
     expect(commentReacted).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 'x1' }), expect.objectContaining({ id: 'c1', by: 'ana' }), '🙏')
     expect(host.announce.heart).not.toHaveBeenCalled()
