@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answered, isPluma, livePlumaByKey, parsePlumaItems, personMoments, plumaOf, sameFiling, validateExtra, visibleMoments } from './pluma-rules.js'
-import { newSnap, queueOf } from './snap-rules.js'
+import { applySnapPatch, newSnap, openOf, queueOf, witnessedOf } from './snap-rules.js'
 import type { Snap } from './types.js'
 
 const snap = (id: string, by: string, o: Partial<Snap> = {}): Snap => ({
@@ -23,8 +23,21 @@ describe('pluma moments', () => {
     expect(() => validateExtra([])).toThrow(/object/)
     expect(() => validateExtra({ key: 'k', blob: 'x'.repeat(16_400) })).toThrow(/16384/)
   })
-  it('never puts a pluma moment in the witness queue', () => {
-    expect(queueOf([p1, snap('s2', 'ana')], 'ben').map((s) => s.id)).toEqual(['s2'])
+  it('puts a pluma moment in the witness queue like any post, never its author\'s own', () => {
+    expect(queueOf([p1, snap('s2', 'ana', { createdAt: '2026-12-03T09:00:00.000Z' })], 'ben').map((s) => s.id)).toEqual(['p1', 's2'])
+    expect(queueOf([p1], 'ana')).toEqual([])
+  })
+  it('moves a witnessed pluma moment off the home to the witnessed shelf, and the streak stays the same', () => {
+    const before = [p1, s1]
+    const streak = personMoments(before).map((s) => s.id)
+    expect(queueOf(before, 'ben').map((s) => s.id)).toContain('p1')
+    const seen = applySnapPatch(p1, 'ben', { kind: 'witness' }, { now: '2026-12-04T10:00:00.000Z' })
+    const after = [seen, s1]
+    expect(seen.witnessedAt).toBe('2026-12-04T10:00:00.000Z')
+    expect(queueOf(after, 'ben').map((s) => s.id)).not.toContain('p1')
+    expect(openOf(after, 'ben').map((s) => s.id)).not.toContain('p1')
+    expect(witnessedOf(after, 'ben').map((s) => s.id)).toContain('p1')
+    expect(personMoments(after).map((s) => s.id)).toEqual(streak)
   })
   it('keeps the streak to what a person shared', () => {
     expect(personMoments([p1, s1]).map((s) => s.id)).toEqual(['s1'])

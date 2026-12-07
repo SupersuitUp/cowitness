@@ -131,6 +131,12 @@ describe('the snaps API', () => {
     expect(announce.witnessed).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 's1' }), 'so good')
   })
 
+  it('a witness of a Pluma post tells its member, as for any post', async () => {
+    mocked.patchSnap.mockImplementation(async (_m: unknown, _id: unknown, _p: unknown, opts?: { now?: string }) => ({ id: 's1', origin: 'pluma', witnessedAt: opts?.now, comments: [] }) as never)
+    await onePATCH(json('PATCH', { kind: 'witness' }), { params })
+    expect(announce.witnessed).toHaveBeenCalledWith('ben', expect.objectContaining({ id: 's1', origin: 'pluma' }), '')
+  })
+
   it('hiding is never news', async () => {
     mocked.patchSnap.mockResolvedValue({ id: 's1', hiddenAt: 'x', comments: [] } as never)
     await onePATCH(json('PATCH', { kind: 'hide' }), { params })

@@ -88,6 +88,10 @@ describe('SnapDetail', () => {
     expect(witnessed[0][0]).toBe('/api/us/snaps/s1')
     expect(witnessed[0][1]).toEqual(expect.objectContaining({ method: 'PATCH' }))
   })
+  it('opening the other member\'s Pluma post here counts as seeing it too', async () => {
+    await act(async () => { render(<SnapDetail snap={snap({ origin: 'pluma', extra: { key: 'k1' } })} me="ana" names={NAMES} />) })
+    expect(fetchMock.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.body === JSON.stringify({ kind: 'witness' }))).toHaveLength(1)
+  })
   it('opening my own snap, or one already seen, marks nothing', async () => {
     const { unmount } = await act(async () => render(<SnapDetail snap={snap()} me="ben" names={NAMES} />))
     unmount()

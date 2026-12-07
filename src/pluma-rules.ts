@@ -4,8 +4,9 @@ import type { PlumaItem } from './server/host.js'
 import type { PlumaExtra, PlumaOf, Snap } from './types.js'
 
 // Pluma moments, as rules. A pluma moment is filed by a member's Pluma through the app's pluma door; the server sets its
-// origin from that door and key, never from the request. It never counts toward a streak, never waits in the witness
-// queue, announces nothing when it is filed, and is never also-shared. `extra` is the app's own data, stored as sent.
+// origin from that door and key, never from the request. It waits in the witness queue of each person who may see it
+// and is witnessed and shelved like any post, but it never counts toward a streak, announces nothing when it is filed,
+// and is never also-shared. `extra` is the app's own data, stored as sent.
 export const PLUMA_KEY = /^[A-Za-z0-9_-]{1,64}$/
 export const PLUMA_EXTRA_MAX_BYTES = 16_384
 

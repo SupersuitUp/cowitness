@@ -55,7 +55,6 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   const tell = (m: M, snap: Snap<M>, patch: SnapPatch, now: string, before?: Snap<M>) => {
     const a = announcementOf(m, snap, patch, now, features.witnessing)
     if (!a) return
-    if (a.kind === 'witnessed' && isPluma(snap)) return
     if (a.kind === 'message') quietly('message', () => host.announce.message(m, snap, a.comment))
     else if (a.kind === 'heart') quietly('heart', () => host.announce.heart(m, snap, a.comment))
     else if (a.kind === 'reaction' && host.announce.reacted && !before?.reactions?.some((r) => r.by === m && r.emoji === a.emoji)) quietly('reaction', () => host.announce.reacted!(m, snap, a.emoji))

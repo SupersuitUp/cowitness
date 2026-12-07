@@ -76,15 +76,28 @@ describe('reading with the streak switched off', () => {
 
 const SW = { kinds: ['shipped'], words: { label: 'l', line: 'n', yes: 'y' }, postingDefault: true }
 describe('pluma moments in a store', () => {
-  it('stay out of the streak rows, the queue and the waiting count, and appear on the home', async () => {
+  it('stay out of the streak rows, wait in the queue and its count, and appear on the home', async () => {
     const { f, store } = setup({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma', pairUrl: () => 'u' } })
     f.seed('snaps', { pm: stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' }) })
     const home = await store.listCowitness('ana')
     expect(home.rows.map((r) => r.id)).toContain('pm')
     expect(home.rows.find((r) => r.id === 'pm')?.origin).toBe('pluma')
     expect(home.streak.map((r) => r.id)).not.toContain('pm')
+    expect(home.queue.map((s) => s.id)).toContain('pm')
+    expect((await store.cowitnessSummary('ana', '2026-09-01T00:00:00.000Z')).waiting).toBe(2)
+  })
+  it('once witnessed, a pluma moment leaves the home and the queue for the witnessed shelf, and no streak moves', async () => {
+    const { f, store } = setup({ features: { plumaPosts: true }, pluma: { member: async () => 'ana', check: async () => null, switches: SW, collection: 'pluma', pairUrl: () => 'u' } })
+    f.seed('snaps', { pm: stored('ben', { origin: 'pluma', extra: { key: 'k1' }, createdAt: '2026-09-30T12:00:00.000Z' }) })
+    const streakOf = async (m: 'ana' | 'ben') => (await store.listCowitness(m)).streak.map((r) => r.id).sort()
+    const before = { ana: await streakOf('ana'), ben: await streakOf('ben') }
+    await store.patchSnap('ana', 'pm', { kind: 'witness' })
+    const home = await store.listCowitness('ana')
+    expect(home.rows.map((r) => r.id)).not.toContain('pm')
     expect(home.queue.map((s) => s.id)).not.toContain('pm')
-    expect((await store.cowitnessSummary('ana', '2026-09-01T00:00:00.000Z')).waiting).toBe(1)
+    expect((await store.listWitnessed('ana')).map((r) => r.id)).toContain('pm')
+    expect(f.raw('snaps', 'pm')).toMatchObject({ witnessedAt: expect.any(String) })
+    expect({ ana: await streakOf('ana'), ben: await streakOf('ben') }).toEqual(before)
   })
 })
 
