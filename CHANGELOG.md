@@ -7,8 +7,9 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 - **The reply box lifts off the page.** `useVoiceFieldLook` set the voice field's fill to the page's own colour, so on a
   cream page the box read only by its hairline, while the approved mockups (2026-12-08) draw it white on cream. The fill
   is now `fieldOn(theme)`: a new optional `field` token where the app names one, else white on a light page and the page
-  lifted 6% toward the ink on a dark one. Every app that takes its box from Cowitness (the Family template has no
-  override) gets it on this version. Fixes family-template#30; us-template#25 and cofounders-template#29 also set the
+  lifted 6% toward the ink on a dark one. A page given as a CSS variable (an app that follows the phone's dark mode)
+  cannot be read, so it keeps the page colour and the app names `field`. Every app with a #rrggbb page that takes its
+  box from Cowitness (the Family template has no override) gets it on this version. Fixes family-template#30; us-template#25 and cofounders-template#29 also set the
   fill in their own thread and change there.
 - **The posted bubble's waveform draws the voice field's take** (fixes #13). The wave row now fills the bubble and draws
   as many 3 px bars, 3 px apart, as fit it (32 until it is measured), so the length sits at the bubble's right edge in a

@@ -71,6 +71,11 @@ describe('the voice field\'s box on the app\'s page', () => {
 
   it('an app that names its own field colour gets it', () => {
     expect(lookFor({ bg: '#F6F1E7', field: '#FFFDF8' })['--vf-field']).toBe('#FFFDF8')
+    expect(lookFor({ bg: 'var(--paper)', field: 'var(--field)' })['--vf-field']).toBe('var(--field)')
+  })
+
+  it('a page given as a CSS variable cannot be read, so it is never guessed white: the app names its field', () => {
+    expect(lookFor({ bg: 'var(--paper)' })['--vf-field']).toBe('var(--paper)')
   })
 })
 
