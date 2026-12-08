@@ -41,6 +41,7 @@ export { useLinkedApps, type MyLinkedApp } from './linked-apps.js'
 export { sendVoiceSnap, sendHeldVoiceSnaps, voiceSnapKey, type VoiceSnapMeta, type VoiceSnapOptions, type DroppedVoiceSnap } from './voice-snap.js'
 export { sendReaction, sendHeld, reactionKey } from './reaction-send.js'
 export { keepMeta, keepNoteId } from './recording-vault.js'
+export { ReplyAction, type ReplyActionIcon } from './reply-action.js'
 export { DiscussionInput, DiscussionSend, EmojiReactions, EmojiFreePick, readDiscussionDraft, writeDiscussionDraft, clearDiscussionDraft } from './discussion-controls.js'
 // A phone video is made small on the phone before it goes up; an app's own video uploads can use it too.
 export {
