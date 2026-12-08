@@ -212,6 +212,38 @@ describe('createDiscussions: kept voice', () => {
     expect([audio.status, audio.headers.get('location')]).toEqual([302, `https://signed.example/read/${PATH}`])
   })
 
+  // The phone sends the shape of the sound with the filing (peaks it read from the decoded take, 0 to 1), so every
+  // phone draws the real waveform without fetching the audio. Nothing else may ride in that field.
+  it('keeps the waveform the phone read from the take, rounded, and refuses one that is not a list of 0 to 1', async () => {
+    const { d, b, f } = setup()
+    b.put(PATH, Buffer.from('abcd'), 'audio/mp4', { 'cowitness-by': 'ana' })
+    const peaks = Array.from({ length: 32 }, (_, i) => Math.min(1, (i % 8) / 7 + 0.0001))
+    await d.attachVoice('sessions', 'ana', 's1', { ...filed, peaks })
+    const rec = (f.raw('fy_session_discussions', 's1') as { messages: { recording?: { peaks?: number[] } }[] }).messages[1].recording!
+    expect(rec.peaks).toHaveLength(32)
+    expect(rec.peaks![1]).toBe(0.14)
+    expect(rec.peaks![7]).toBe(1)
+    for (const bad of [[2], ['x'], Array(65).fill(0.5), 'loud']) {
+      expect((await refusal(d.attachVoice('sessions', 'ana', 's1', { ...filed, messageId: 'm-voice0002', peaks: bad }))).status).toBe(400)
+    }
+  })
+
+  // Words the person already read over in the box go with the note: it is filed written down, and the transcriber is
+  // never asked again.
+  it('files a note with the words sent with it as already written down, and never transcribes it', async () => {
+    const { d, b, f, transcribe, index } = setup()
+    b.put(PATH, Buffer.from('abcd'), 'audio/mp4', { 'cowitness-by': 'ana' })
+    const res = await d.voiceHandlers('sessions', 'id').attach.POST(json('POST', { ...filed, text: '  file it in three places  ' }), ctx({ id: 's1' }))
+    const body = (await res.json()) as { discussion: Discussion }
+    expect(body.discussion.messages.at(-1)).toMatchObject({ id: 'm-voice0001', text: 'file it in three places' })
+    expect(body.discussion.messages.at(-1)!.recording).not.toHaveProperty('status')
+    await settle()
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(index).toHaveBeenCalledWith('sessions', 's1')
+    expect((f.raw('fy_session_discussions', 's1') as { messages: { text: string }[] }).messages[1].text).toBe('file it in three places')
+    expect((await refusal(d.attachVoice('sessions', 'ana', 's1', { ...filed, messageId: 'm-voice0003', text: 'x'.repeat(5000) }))).status).toBe(400)
+  })
+
   it('plays a voice note kept at a path on this app (a local store) through an absolute redirect', async () => {
     const { d, b } = setup({ signedUrl: async (path: string) => `/api/local/storage/${encodeURIComponent(path)}?a=read` })
     const v = d.voiceHandlers('sessions', 'id')

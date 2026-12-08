@@ -2,6 +2,24 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.11 (2026-12-08)
+
+The voice note and reading column design, approved by the owner.
+
+- A posted voice reply is one bubble (`VoiceBubble`, exported): the approved waveform row (round play button, bars
+  that fill in the accent as it plays, the time left in tabular figures) with the transcript under it inside the same
+  bubble; no separate "Transcript" label. At most 400 px wide on any screen. "Writing down what was said…" and Try
+  again sit inside the bubble. The old range slider is gone from discussions (`CompactAudio` is still exported).
+- The waveform is the recording's own: the phone reads 32 levels from the decoded take and files them as `peaks`
+  (the server keeps them on the recording, refusing anything but up to 64 levels from 0 to 1). Older notes are read
+  from their audio where the browser can decode it, and drawn flat until then; never invented.
+- A discussion is a reading column, at most 640 px wide, centered in its area.
+- The reply box asks "Send the recording too", ticked by default (`@supersuit/components` ^0.7.14,
+  `attachRecording: 'ask'`). Unticked, only the words are posted and the take leaves the phone.
+- `transcribeUrl` on `<Discussion>` (and `transcriberAt(url)`): a take's words fill in under it in the box, and a
+  ticked Send files the note with them (`text` on the voice filing), filed already written down so the transcriber is
+  not asked twice. The voice filing route takes optional `peaks` and `text`; old clients are unchanged.
+
 ## 0.9.10 (2026-12-07)
 
 - `<Discussion>`'s reply bar is now the component library's voice field (`@supersuit/components` 0.7.11+, `keepAudio`),

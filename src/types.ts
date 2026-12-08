@@ -12,6 +12,8 @@ export interface Recording {
   reason?: string
   // Stamped every time the recording moves to 'transcribing'; Try again measures staleness from here.
   startedAt?: string
+  /** The shape of the sound, read on the phone from the decoded take when it was filed: up to 64 levels, 0 to 1. */
+  peaks?: number[]
 }
 export interface CommentImage { id: string; width: number; height: number }
 // One message under a snap. Sent, never edited. `hearts` maps a member to when they hearted it.

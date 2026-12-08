@@ -68,18 +68,51 @@ describe('the conversation under an item', () => {
     expect(screen.getByText('Everyone who sees it is told.')).toBeInTheDocument()
   })
 
-  it('a voice reply plays, with its transcript under it; one still being written down says so', () => {
+  // One bubble (the approved voice note design): play, the waveform, the time left, and the transcript under them inside the same
+  // bubble, never wider than 400 px; while the words are written down, that says so inside the bubble.
+  it('a voice reply is one bubble: play, waveform, time left, and its transcript inside it; one still being written down says so inside it', () => {
     draw()
     const done = document.getElementById('m-m-voice00001')!
-    expect(within(done).getByRole('button', { name: 'Play voice reply from Ada' })).toBeInTheDocument()
-    expect(done.querySelector('audio')).toHaveAttribute('src', `${API}/voice/m-voice00001/audio`)
-    expect(within(done).getByText('Transcript')).toBeInTheDocument()
-    expect(within(done).getByText('She searched first.')).toBeInTheDocument()
+    const bubble = done.querySelector('[data-voice-bubble]') as HTMLElement
+    expect(bubble).not.toBeNull()
+    expect(bubble.style.maxWidth).toBe('400px')
+    expect(within(bubble).getByRole('button', { name: 'Play voice reply from Ada' })).toBeInTheDocument()
+    expect(bubble.querySelector('audio')).toHaveAttribute('src', `${API}/voice/m-voice00001/audio`)
+    expect(bubble.querySelectorAll('[data-wave] i')).toHaveLength(32)
+    expect(within(bubble).getByText('0:42')).toBeInTheDocument()
+    expect(within(bubble).getByText('She searched first.')).toBeInTheDocument()
+    expect(within(done).queryByText('Transcript')).toBeNull()
+    expect(done.querySelector('input[type="range"]')).toBeNull()
     const waiting = document.getElementById('m-m-voice00002')!
-    expect(within(waiting).getByRole('button', { name: 'Play voice reply from Cy' })).toBeInTheDocument()
-    expect(within(waiting).getByText('Writing down what was said…')).toBeInTheDocument()
+    const waitingBubble = waiting.querySelector('[data-voice-bubble]') as HTMLElement
+    expect(within(waitingBubble).getByRole('button', { name: 'Play voice reply from Cy' })).toBeInTheDocument()
+    expect(within(waitingBubble).getByText('Writing down what was said…')).toBeInTheDocument()
     // It can be reacted to at once.
     expect(within(waiting).getByRole('button', { name: 'React to this message' })).toBeInTheDocument()
+  })
+
+  it('the waveform is the recording\'s own shape, kept when it was filed, and fills in the accent as it plays, with the time left', async () => {
+    const peaks = Array.from({ length: 32 }, (_, i) => (i % 4 === 0 ? 1 : 0.25))
+    const shaped: Talk = { ...talk, messages: [{ ...talk.messages[1], recording: { ...talk.messages[1].recording!, durationSec: 40, peaks } }] }
+    draw({ discussion: shaped })
+    const bubble = document.querySelector('[data-voice-bubble]') as HTMLElement
+    const bars = [...bubble.querySelectorAll<HTMLElement>('[data-wave] i')]
+    expect(bars[0].style.height).toBe('100%')
+    expect(bars[1].style.height).toBe('25%')
+    expect(bars.filter((b) => b.hasAttribute('data-played'))).toHaveLength(0)
+    const audio = bubble.querySelector('audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'currentTime', { configurable: true, value: 10 })
+    await act(async () => { audio.dispatchEvent(new Event('timeupdate')) })
+    expect(bars.filter((b) => b.hasAttribute('data-played'))).toHaveLength(8)
+    expect(within(bubble).getByText('0:30')).toBeInTheDocument()
+  })
+
+  it('a discussion is a reading column, at most 640 px wide and centered', () => {
+    draw()
+    const section = screen.getByRole('region', { name: 'Conversation about this simulation' })
+    expect(section.style.maxWidth).toBe('640px')
+    expect(section.style.marginLeft).toBe('auto')
+    expect(section.style.marginRight).toBe('auto')
   })
 
   it('a failed one keeps its audio and its reason, and only its author is offered Try again', async () => {
@@ -164,15 +197,63 @@ describe('the conversation under an item', () => {
     await act(async () => { mic.take!({ key: 'm-new0000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 7200 }) })
     const box = document.querySelector('[data-voice-field]') as HTMLElement
     expect(await within(box).findByRole('button', { name: 'Play recording' })).toBeInTheDocument()
+    expect(within(box).getByRole('checkbox', { name: 'Send the recording too' })).toBeChecked()
     expect(calls).toEqual([])
     await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(calls.map((c) => c.url)).toEqual([`${API}/voice/upload-url`, `${API}/voice`]))
     expect(calls[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
     expect(calls[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(within(box).queryByRole('checkbox', { name: 'Send the recording too' })).toBeNull()
     const posted = await waitFor(() => document.getElementById('m-m-new0000001')!)
     expect(within(posted).getByText('Writing down what was said…')).toBeInTheDocument()
     await waitFor(() => expect(within(box).queryByRole('button', { name: 'Play recording' })).toBeNull())
     expect(await mic.store!.get('blobs', 'm-new0000001')).toBeUndefined()
+  })
+
+  // Send the recording too, on by default here: unticked, only the words go, and the take leaves
+  // the phone once they landed.
+  it('unticked, Send posts only the words and the recording leaves the phone', async () => {
+    answer = () => json(200, { discussion: { ...talk, messages: [...talk.messages, { id: 'm-words00001', by: 'ada', text: 'Just the words', at: AT, reactions: [] }] } })
+    const user = userEvent.setup()
+    draw()
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'm-new0000003', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 4000 }) })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await within(box).findByRole('button', { name: 'Play recording' })
+    await user.type(within(box).getByRole('textbox'), 'Just the words')
+    await user.click(within(box).getByRole('checkbox', { name: 'Send the recording too' }))
+    await user.click(within(box).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Just the words' } })
+    await waitFor(() => expect(within(box).queryByRole('button', { name: 'Play recording' })).toBeNull())
+    expect(await mic.store!.get('blobs', 'm-new0000003')).toBeUndefined()
+  })
+
+  it('with a transcriber, the words fill in under the take, and Send files the note with those words and its waveform', async () => {
+    const decoded = { getChannelData: () => Float32Array.from({ length: 3200 }, (_, i) => (Math.floor(i / 100) % 2 ? 0.8 : 0.2)) }
+    vi.stubGlobal('AudioContext', class { decodeAudioData = async () => decoded; close = async () => {} })
+    const voiced = { ...talk, messages: [...talk.messages, { id: 'm-new0000004', by: 'ada', text: 'Filed in three places', at: AT, recording: { path: 'p/n.webm', contentType: 'audio/webm', durationSec: 6 }, reactions: [] }] }
+    answer = (url) => url === '/api/hear' ? json(200, { text: 'Filed in three places' })
+      : url.endsWith('/upload-url') ? json(200, { url: 'https://signed', requiredHeaders: {} }) : json(200, { discussion: voiced })
+    // With a decoder here, notes filed before their shape was kept read it from their audio: those GETs are not this test's.
+    const sent = () => calls.filter((c) => !c.url.endsWith('/audio'))
+    draw({ transcribeUrl: '/api/hear' })
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'm-new0000004', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 6000 }) })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await waitFor(() => expect(within(box).getByRole('textbox')).toHaveValue('Filed in three places'))
+    expect(sent()[0]).toMatchObject({ url: '/api/hear', method: 'POST' })
+    expect(within(box).getByRole('checkbox', { name: 'Send the recording too' })).toBeChecked()
+    await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent().map((c) => c.url)).toEqual(['/api/hear', `${API}/voice/upload-url`, `${API}/voice`]))
+    expect(calls.filter((c) => c.url.endsWith('/audio')).map((c) => c.url)).toContain(`${API}/voice/m-voice00001/audio`)
+    const filed = sent()[2].body as { text: string; peaks: number[] }
+    expect(filed).toMatchObject({ messageId: 'm-new0000004', contentType: 'audio/webm', durationSec: 6, text: 'Filed in three places' })
+    expect(filed.peaks).toHaveLength(32)
+    expect(filed.peaks[0]).toBeLessThan(filed.peaks[1])
+    // The words went with the note: no second, typed reply.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    await waitFor(() => expect(within(box).getByRole('textbox')).toHaveValue(''))
   })
 
   it('a voice reply whose upload fails stays in the box and on the phone, and says so', async () => {
