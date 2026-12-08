@@ -16,6 +16,12 @@ import { useCowitnessTheme } from './theme.js'
 export const BUBBLE_BARS = 32
 export const BUBBLE_MAX_PX = 400
 const FLAT = 0.18
+/** The wave row's height, and the shortest bar drawn in it (the voice field's take, components 0.7.21): a quiet
+ *  stretch is a short bar, never a dot. */
+const ROW_PX = 28
+const MIN_BAR_PX = 6
+/** Bars that fit a row `width` px wide: 3 px each, 3 px apart (the voice field's take does the same). */
+export const barsThatFit = (width: number) => Math.max(1, Math.floor((width + 3) / 6))
 
 /** Any list of levels resampled to `n` bars (the most of each stretch), so a note filed with 64 still draws 32. */
 export function resampleLevels(levels: number[], n = BUBBLE_BARS): number[] {
@@ -85,10 +91,24 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
     void fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => peaksOf(b)).then((p) => { if (live && p) setRead(p) }).catch(() => {})
     return () => { live = false }
   }, [src, kept])
-  const levels = resampleLevels(kept ?? read ?? [])
+  // The row fills the bubble and draws as many bars as fit it (32 until it is measured), so the length sits at the
+  // bubble's right edge in a wide bubble and the bubble's waveform reads like the voice field's take beside it.
+  const wave = useRef<HTMLSpanElement | null>(null)
+  const [count, setCount] = useState(BUBBLE_BARS)
+  useEffect(() => {
+    const el = wave.current
+    if (!el) return
+    const measure = () => { const w = el.getBoundingClientRect().width; if (w > 0) setCount(barsThatFit(w)) }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const levels = resampleLevels(kept ?? read ?? [], count)
   const total = Number.isFinite(duration) && duration > 0 ? duration : 0
   const left = Math.max(0, total - position)
-  const playedBars = total ? Math.floor((Math.min(position, total) / total) * BUBBLE_BARS) : 0
+  const playedBars = total ? Math.floor((Math.min(position, total) / total) * count) : 0
   const toggle = async () => {
     const audio = ref.current
     if (!audio) return
@@ -124,11 +144,11 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
             {playing ? <path d="M5 3h4v14H5zm6 0h4v14h-4z" /> : <path d="M6 2.8 17 10 6 17.2z" />}
           </svg>
         </button>
-        <span data-wave="" aria-hidden="true" onClick={seek}
-          style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 3, height: 28, overflow: 'hidden', cursor: total ? 'pointer' : 'default' }}>
+        <span ref={wave} data-wave="" aria-hidden="true" onClick={seek}
+          style={{ flex: '1 1 0px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 3, height: ROW_PX, overflow: 'hidden', cursor: total ? 'pointer' : 'default' }}>
           {levels.map((h, i) => (
             <i key={i} data-played={i < playedBars ? '' : undefined}
-              style={{ display: 'block', flex: '0 1 3px', minWidth: 2, height: `${Math.round(Math.max(0.12, Math.min(1, h)) * 100)}%`, borderRadius: 2, background: i < playedBars ? ACCENT : bar }} />
+              style={{ display: 'block', flex: 'none', width: '3px', height: `${Math.max(MIN_BAR_PX, Math.round(Math.min(1, h) * ROW_PX))}px`, borderRadius: 2, background: i < playedBars ? ACCENT : bar }} />
           ))}
         </span>
         <span data-time="" style={{ flex: 'none', fontSize: 15, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: INK }}>{formatClock(left)}</span>

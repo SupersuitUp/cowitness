@@ -2,6 +2,20 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.17 (2026-12-08)
+
+- **The reply box lifts off the page.** `useVoiceFieldLook` set the voice field's fill to the page's own colour, so on a
+  cream page the box read only by its hairline, while the approved mockups (2026-12-08) draw it white on cream. The fill
+  is now `fieldOn(theme)`: a new optional `field` token where the app names one, else white on a light page and the page
+  lifted 6% toward the ink on a dark one. Every app that takes its box from Cowitness (the Family template has no
+  override) gets it on this version. Fixes family-template#30; us-template#25 and cofounders-template#29 also set the
+  fill in their own thread and change there.
+- **The posted bubble's waveform draws the voice field's take** (fixes #13). The wave row now fills the bubble and draws
+  as many 3 px bars, 3 px apart, as fit it (32 until it is measured), so the length sits at the bubble's right edge in a
+  wide bubble; no bar is under 6 px, so a quiet stretch or a silent take is short bars, never dots. Played bars map
+  onto that count. A failed reply's Try again keeps its 44 px target without making its line 44 px tall, which made the
+  bubble's padding bottom-heavy.
+
 ## 0.9.16 (2026-12-08)
 
 - **`ReplyAction`: the actions under a reply are icon chips.** "Heart", "Discard recording" and "Paste" were plain words

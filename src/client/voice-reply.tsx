@@ -8,7 +8,7 @@ import { NOTHING_HEARD } from '../shared-rules.js'
 import { clientConfig } from './config.js'
 import { sendReaction } from './reaction-send.js'
 import { newRecordingId } from './recording-vault.js'
-import { useCowitnessTheme } from './theme.js'
+import { fieldOn, useCowitnessTheme } from './theme.js'
 import { peaksOf, VoiceBubble } from './voice-bubble.js'
 
 // EVERY CO-WITNESS REPLY BOX IS THE COMPONENT LIBRARY'S VOICE FIELD (the owner: "all cowitnesses need the
@@ -17,11 +17,13 @@ import { peaksOf, VoiceBubble } from './voice-bubble.js'
 // draws its own messages so they look like the app's other conversations) both take their box and their bubble from
 // here, so an app never builds a reply box or a recorder of its own.
 
-/** The app's look on the library's box: its ink to press, its hairline round the box, its own red to record. */
+/** The app's look on the library's box: its ink to press, its hairline round the box, its own red to record, and a
+ *  fill that lifts the box off the page (fieldOn), never the page's own colour. */
 export function useVoiceFieldLook(): CSSProperties {
-  const { ink, muted, hairline, danger, onInk, placeholder, accent, bg } = useCowitnessTheme()
+  const theme = useCowitnessTheme()
+  const { ink, muted, hairline, danger, onInk, placeholder, accent, bg } = theme
   return {
-    '--vf-field': bg, '--vf-card': bg, '--vf-text': ink, '--vf-mute': muted, '--vf-placeholder': placeholder,
+    '--vf-field': fieldOn(theme), '--vf-card': bg, '--vf-text': ink, '--vf-mute': muted, '--vf-placeholder': placeholder,
     '--vf-line': hairline, '--vf-border': hairline, '--vf-accent': ink, '--vf-filled': ink, '--vf-on-filled': onInk,
     '--vf-rec': accent, '--vf-rec-text': danger,
   } as CSSProperties
@@ -42,7 +44,7 @@ export function VoiceReplyBubble({ text, recording: rec, name, mine, src, onRetr
     : rec.status === 'failed'
     ? <p className="text-sm" style={{ margin: 0, color: MUTED }}>
         {rec.reason === NOTHING_HEARD || !rec.reason ? 'No words came through.' : `Could not write down what was said: ${rec.reason}.`}
-        {mine && onRetry && <button type="button" onClick={onRetry} className="ml-2 underline underline-offset-2" style={{ color: INK, minHeight: 44 }}>Try again</button>}
+        {mine && onRetry && <button type="button" onClick={onRetry} className="ml-2 underline underline-offset-2" style={{ color: INK, minHeight: 44, marginTop: -12, marginBottom: -12, verticalAlign: 'middle' }}>Try again</button>}
       </p>
     : null
   return <VoiceBubble src={src} label={`voice reply from ${name}`} durationSec={rec.durationSec} peaks={rec.peaks}>{words}</VoiceBubble>

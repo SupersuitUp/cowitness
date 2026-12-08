@@ -97,8 +97,8 @@ describe('the conversation under an item', () => {
     draw({ discussion: shaped })
     const bubble = document.querySelector('[data-voice-bubble]') as HTMLElement
     const bars = [...bubble.querySelectorAll<HTMLElement>('[data-wave] i')]
-    expect(bars[0].style.height).toBe('100%')
-    expect(bars[1].style.height).toBe('25%')
+    expect(bars[0].style.height).toBe('28px')
+    expect(bars[1].style.height).toBe('7px')
     expect(bars.filter((b) => b.hasAttribute('data-played'))).toHaveLength(0)
     const audio = bubble.querySelector('audio') as HTMLAudioElement
     Object.defineProperty(audio, 'currentTime', { configurable: true, value: 10 })

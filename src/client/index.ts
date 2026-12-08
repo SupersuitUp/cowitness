@@ -3,7 +3,7 @@
 // Named exports only: Next.js refuses `export *` inside a client boundary.
 export { CowitnessProvider } from './provider.js'
 export type { CowitnessClientConfig, ThreadSlotProps, PlumaSlotProps } from './config.js'
-export { setTheme, useCowitnessTheme, DEFAULT_THEME, type ThemeTokens } from './theme.js'
+export { setTheme, useCowitnessTheme, fieldOn, DEFAULT_THEME, type ThemeTokens } from './theme.js'
 export { CowitnessHome, StreakNote, PLUMA_STREAK_NOTE } from './cowitness-home.js'
 export { SnapDetail } from './snap-detail.js'
 export { SnapsArchive } from './snaps-archive.js'

@@ -18,6 +18,26 @@ export interface ThemeTokens {
   placeholder: string
   /** The ring and badge of a Pluma post (Pluma posts), and the text on the badge. */
   pluma: string; onPluma: string
+  /** The fill of a box a person writes in (the voice field). Absent, it lifts off the page: white on a light page,
+   *  the page with a little ink in it on a dark one (fieldOn). */
+  field?: string
+}
+
+/** True for a #rgb or #rrggbb colour lighter than mid-grey; anything else (a name, a color-mix) counts as light. */
+function isLight(hex: string): boolean {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m) return true
+  const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1]
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+}
+
+/** The fill of a writing box on this look's page: the app's own `field`, else white on a light page (the approved
+ *  mockups: a white box on a cream page), else the page lifted 6% toward the ink, as the library's night
+ *  theme does. Never the page's own colour, which leaves the box only its hairline to read by. */
+export function fieldOn(t: ThemeTokens): string {
+  if (t.field) return t.field
+  return isLight(t.bg) ? '#ffffff' : `color-mix(in srgb, ${t.ink} 6%, ${t.bg})`
 }
 
 export const DEFAULT_THEME: ThemeTokens = {
