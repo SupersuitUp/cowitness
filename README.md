@@ -578,6 +578,7 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `uploadUrls.photo`, `uploadUrls.video` | The app's own upload-ticket routes, which a snap's bytes travel through. |
 | `vaultName` | The IndexedDB database spoken reactions wait in until the server has them. An app that held recordings before it used this package passes the name it always used. |
 | `renderThread` | Draws the conversation under a snap, so messages look like every other conversation in the app. |
+| `transcribeUrl` | Optional. An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under the take in a moment's reply box (`SnapReplyField`) and go with the recording, so it is filed written down. |
 | `features` | Optional. The options, the same value the host has. Absent: none, and the screens are exactly 0.1.3's. A screen given different options from the server offers what the server refuses. |
 
 `renderThread` is given `ThreadSlotProps`:
@@ -593,6 +594,14 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `onRetranscribe(commentId)` | Call to transcribe a message's recording again, with no re-recording. |
 | `reactions`, `onReact(emoji, value)` | Render shared `EmojiReactions` and forward its toggle. The patch is saved transactionally; retries and removals are quiet. |
 | `onDiscard(commentId)` | Offer when `canDiscardReaction(comment, me)` is true. Removes an author's wordless recording from the visible conversation, retaining its record and bytes. |
+
+**Every reply box and every voice reply comes from the package (0.9.13).** A thread slot draws its own messages, but
+its reply box is `<SnapReplyField snapId me onSent />`: the component library's voice field with "Send the recording
+too" ticked by default, the take filed with its waveform (`peaks`) and, with `transcribeUrl`, the words read over in the
+box; unticked or typed only, the words go as a typed reply. Its draft and takes belong to `me`. Pass `value` and
+`onChange` to fill the box another way (a Paste button). A message with a recording is drawn with
+`commentVoice(c, { name, me, src, onRetry })` (or `<VoiceReplyBubble>`): the one bubble, at most 400 px, words inside.
+`forgetDiscussionDrafts(me, vaultName)` at sign-out clears these drafts too. No app keeps a recorder of its own.
 
 ### Shared discussions and optional voice
 
@@ -727,8 +736,9 @@ it is.
   again" is offered exactly where the server allows it (see the voice transcription rule above);
   without `me` it is offered only for a failed or stalled run. `SnapDetail` and `WitnessSession`
   use it already.
-- `VoiceNote` is the record button: tap to record, tap to stop, every second kept in the phone's
-  vault as it is made. `onRecorded({ blob, durationSec, id })` is handed the note; `onCancel` is
+- `VoiceNote` is the record button for a voice snap: tap to record, tap to stop, every second kept in the phone's
+  vault as it is made. The recording is the component library's (`openMic`, `heldMicTake`). Deprecated for a reply:
+  use `SnapReplyField`. `onRecorded({ blob, durationSec, id })` is handed the note; `onCancel` is
   optional, and Cancel is drawn only when it is given. `vaultKey` names what the note is held as (a
   voice snap by default). `maxSec` sets its automatic stop in seconds (20 minutes by default).
   A spoken reply uses `maxSec={REACTION_MAX_SEC}` so its recording fits the reaction endpoint's
@@ -752,8 +762,9 @@ it is.
 - `CaptureReminders` edits a person's own reminder times and "not today" against `<api>/prompts`.
   Its `initial` is `store.promptSettings(me)`, and its children are drawn inside it: put the app's
   own notification switch there, since a reminder is only as good as the permission to show it.
-- `sendReaction(snapId, blob, durationSec, commentId, member?)` files a spoken reply under a snap, for an
-  app whose own conversation (`renderThread`) records spoken replies.
+- `sendReaction(snapId, blob, durationSec, commentId, member?, { peaks?, text? })` files a spoken reply under a snap.
+  `peaks` is its waveform (at most 64 levels, 0 to 1); `text` the words read over on the phone, which file it written
+  down so the transcriber is not asked. `SnapReplyField` calls it; an app rarely does.
 
 ### A video is made small on the phone before it goes up
 

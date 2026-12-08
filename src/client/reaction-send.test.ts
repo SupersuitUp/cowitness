@@ -57,6 +57,11 @@ describe('sending a reaction', () => {
     expect(comments).toEqual([{ id: COMMENT_A, by: 'ana', text: '', at: 'now' }])
   })
 
+  it('files the waveform and the words read over on the phone with the recording', async () => {
+    await sendReaction('s1', new Blob(['aac'], { type: 'audio/mp4' }), 12, COMMENT_A, 'ana', { peaks: [0.1, 0.9], text: 'Loved it' })
+    expect(calls[2].body).toEqual({ commentId: COMMENT_A, contentType: 'audio/mp4', durationSec: 12, expectedBy: 'ana', peaks: [0.1, 0.9], text: 'Loved it' })
+  })
+
   it('a failed upload throws, so the caller keeps the recording', async () => {
     putStatus = 500
     await expect(sendReaction('s1', new Blob(['x'], { type: 'audio/webm' }), 3, COMMENT_A)).rejects.toThrow()

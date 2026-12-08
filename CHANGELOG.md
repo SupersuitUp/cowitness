@@ -2,6 +2,27 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.13 (2026-12-08)
+
+Every Co-witness voice input is the component library's (the owner, 2026-12-08: "all cowitnesses need the
+components"). Needs `@supersuit/components` ^0.7.18. Additive for apps: nothing they import goes away.
+
+- **`SnapReplyField`**, the reply box under a moment, for an app's `renderThread`: the voice field with "Send the
+  recording too" ticked by default (spec states 6 to 8). A take is filed as a spoken reply with its waveform and, with
+  the new config `transcribeUrl`, the words read over in the box; unticked or typed only, the words go as a typed
+  reply. Keyed by `member`, like the discussion's box. The Cofounders, Family and First Years templates each drew their
+  own box with "Add voice" and `VoiceNote`; they move onto this.
+- **`VoiceReplyBubble` / `commentVoice`**: a posted voice reply under a moment is the same one bubble as in the
+  discussion (waveform from real peaks, words inside, at most 400 px). `<Discussion>` draws its voice replies with it.
+- **The snap reaction filing takes `peaks` and `text`** (`POST <api>/<id>/reactions`, and `sendReaction`'s new last
+  argument), as the discussion's voice filing already did: peaks are validated and kept on the recording; words file
+  it written down, the app's `transcription.settled` is told, and no transcription is scheduled.
+- **No recorder of Co-witness's own.** `VoiceNote` (the voice snap) records through `openMic` + `heldMicTake`; the
+  witnessing session records each snap hands-free through `heldMicTake` on the session's one stream, which
+  `CowitnessHome` now opens with `openMic`. The resend vault, the formats and every limit are unchanged.
+- `useVoiceFieldLook()` gives the app's theme to the library's box; `transcriberAt` moved to `voice-reply.tsx` and is
+  still exported from the same place.
+
 ## 0.9.12 (2026-12-08)
 
 An unsent reply belongs to the member who made it (fixes #12). Needs `@supersuit/components` ^0.7.15.

@@ -1,17 +1,18 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
-import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
-import { NOTHING_HEARD } from '../shared-rules.js'
 import { clientConfig } from './config.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
 import { forget, indexedDbVault, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
-import { peaksOf, VoiceBubble } from './voice-bubble.js'
+import { peaksOf } from './voice-bubble.js'
+import { transcriberAt, useVoiceFieldLook, VoiceReplyBubble } from './voice-reply.js'
+export { transcriberAt }
 
 // THE CONVERSATION UNDER A SHARED ITEM (a simulation, a bio, an expense, a day): anyone who sees the
 // item reacts with any one emoji on it and on each message, and writes back, voice first. A voice
@@ -60,17 +61,6 @@ export async function sendDiscussionVoice(apiBase: string, blob: Blob, durationS
   return ((await filed.json()) as { discussion: Talk }).discussion
 }
 
-/** The field's transcriber over an app route that takes the raw audio and answers `{ text }`. A refusal (4xx) keeps
- *  the take with why; an unreachable route or a 5xx throws, so the field keeps it and tries again. */
-export function transcriberAt(url: string): Transcribe {
-  return async (_key, blob) => {
-    const res = await fetch(url, { method: 'POST', headers: { 'content-type': (blob.type || 'audio/webm').split(';')[0] }, body: blob })
-    const out = (await res.json().catch(() => ({}))) as { text?: unknown; error?: unknown }
-    if (res.ok) return { text: typeof out.text === 'string' ? out.text : '' }
-    if (res.status >= 500 || res.status === 429) throw new Error(`transcriber answered ${res.status}`)
-    return { refused: typeof out.error === 'string' ? out.error : `refused (${res.status})` }
-  }
-}
 
 export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl }: {
   apiBase: string; discussion: Talk; me: string; names: Record<string, string>
@@ -90,13 +80,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   /** An app route that turns raw audio into `{ text }`. Given, a voice reply's words fill in under the take in the box. */
   transcribeUrl?: string
 }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, onInk: ON_INK, placeholder: PLACEHOLDER, accent: ACCENT, bg: BG } = useCowitnessTheme()
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER } = useCowitnessTheme()
   // The app's look on the library's box: its ink to press, its hairline round the box, its own red to record.
-  const fieldLook = {
-    '--vf-field': BG, '--vf-card': BG, '--vf-text': INK, '--vf-mute': MUTED, '--vf-placeholder': PLACEHOLDER,
-    '--vf-line': HAIRLINE, '--vf-border': HAIRLINE, '--vf-accent': INK, '--vf-filled': INK, '--vf-on-filled': ON_INK,
-    '--vf-rec': ACCENT, '--vf-rec-text': DANGER,
-  } as CSSProperties
+  const fieldLook = useVoiceFieldLook()
   // What the page shows: the server's discussion, with this person's change drawn the instant they make it (by the same
   // pure rules the server applies), then replaced by what the server says it became. A refused or failed change goes
   // back to how it was, with why.
@@ -301,23 +287,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
 
 // A kept voice reply: one bubble that plays in every state, with its transcript inside it once it arrives.
 function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message; name: string; mine: boolean; src: string; onRetry(): void }) {
-  const { ink: INK, muted: MUTED } = useCowitnessTheme()
-  const rec = x.recording!
-  const words = x.text
-    ? <p className="whitespace-pre-wrap" style={{ margin: 0, fontSize: 15, lineHeight: '22px', color: INK, overflowWrap: 'anywhere' }}>{x.text}</p>
-    : rec.status === 'transcribing'
-    ? <p className="text-sm" style={{ margin: 0, color: MUTED }}>Writing down what was said…</p>
-    : rec.status === 'failed'
-    ? <p className="text-sm" style={{ margin: 0, color: MUTED }}>
-        {rec.reason === NOTHING_HEARD || !rec.reason ? 'No words came through.' : `Could not write down what was said: ${rec.reason}.`}
-        {mine && <button type="button" onClick={onRetry} className="ml-2 underline underline-offset-2" style={{ color: INK, minHeight: 44 }}>Try again</button>}
-      </p>
-    : null
-  return (
-    <div className="mt-1">
-      <VoiceBubble src={src} label={`voice reply from ${name}`} durationSec={rec.durationSec} peaks={rec.peaks}>{words}</VoiceBubble>
-    </div>
-  )
+  return <div className="mt-1"><VoiceReplyBubble text={x.text} recording={x.recording!} name={name} mine={mine} src={src} onRetry={onRetry} /></div>
 }
 
 // Where the discussion keeps no voice, the field draws no microphone.
