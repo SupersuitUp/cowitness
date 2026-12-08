@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.15 (2026-12-08)
+
+- **A posted voice reply shows its real length.** A phone's recorder writes a fragmented MP4 whose header can report only
+  its first fragment, and the bubble trusted the audio element: a 4 second reply read 0:02. The length filed with the
+  recording now wins; the element's reading only adds the fraction past the whole second. Found in the family
+  template's local proof.
+
 ## 0.9.14 (2026-12-08)
 
 0.9.13 with a date taken out of a code comment, which the release check refuses; 0.9.13 was tagged and never published. Everything below under 0.9.13 ships here.

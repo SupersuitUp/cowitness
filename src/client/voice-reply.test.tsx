@@ -127,4 +127,15 @@ describe('a posted voice reply', () => {
     rerender(<VoiceReplyBubble text="" recording={{ ...filed.recording!, status: 'transcribing' }} name="Ada" mine src="/a" />)
     expect(within(document.querySelector('[data-voice-bubble]') as HTMLElement).getByText('Writing down what was said…')).toBeInTheDocument()
   })
+
+  // A phone's recorder writes a fragmented MP4 whose header reports only its first fragment, so the audio element said a
+  // 4 second reply was 0:02. The length filed with the recording wins over what the element reads.
+  it('shows the length filed with the recording, not a shorter one the audio element reads from the header', async () => {
+    conf()
+    render(<VoiceReplyBubble text="Loved this one" recording={{ ...filed.recording!, durationSec: 4 }} name="Ada" mine src="/a" />)
+    const audio = document.querySelector('[data-voice-bubble] audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'duration', { configurable: true, get: () => 2.05 })
+    await act(async () => { audio.dispatchEvent(new Event('loadedmetadata')); audio.dispatchEvent(new Event('durationchange')) })
+    expect(document.querySelector('[data-voice-bubble] [data-time]')!.textContent).toBe('0:04')
+  })
 })

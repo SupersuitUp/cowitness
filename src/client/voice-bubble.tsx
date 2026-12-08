@@ -63,6 +63,9 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(durationSec)
+  // A phone's recorder writes a fragmented MP4 whose header can report only its first fragment (a 4 s reply read as
+  // 2 s), so the element's reading never shortens the length filed with the recording; it only adds the fraction.
+  const readLength = () => { const d = ref.current?.duration; if (d && Number.isFinite(d)) setDuration(Math.max(durationSec, d)) }
   const [error, setError] = useState(false)
   const [read, setRead] = useState<number[] | null>(null)
   const generation = useRef(0)
@@ -110,8 +113,8 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
     <div data-voice-bubble="" style={{ display: 'inline-block', boxSizing: 'border-box', maxWidth: `${BUBBLE_MAX_PX}px`, width: 'fit-content', minWidth: 0,
       padding: '8px 16px 12px 8px', borderRadius: 22, background: `color-mix(in srgb, ${HAIRLINE} 70%, ${BG})`, color: INK }}>
       <audio ref={ref} src={src} preload="metadata"
-        onLoadedMetadata={() => { const d = ref.current?.duration; if (d && Number.isFinite(d)) setDuration(d) }}
-        onDurationChange={() => { const d = ref.current?.duration; if (d && Number.isFinite(d)) setDuration(d) }}
+        onLoadedMetadata={readLength}
+        onDurationChange={readLength}
         onTimeUpdate={() => setPosition(ref.current?.currentTime ?? 0)} onEnded={() => { setPlaying(false); setPosition(0) }}
         onPause={() => setPlaying(false)} onError={() => { setPlaying(false); setError(true) }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
