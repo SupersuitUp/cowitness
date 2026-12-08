@@ -1,7 +1,7 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
-import { deviceVoiceStore, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
+import { defaultWords, deviceVoiceStore, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Comment, Recording } from '../types.js'
 import { NOTHING_HEARD } from '../shared-rules.js'
@@ -125,12 +125,17 @@ export function SnapReplyField({ snapId, me, onSent, label = 'Reply', placeholde
         <VoiceField key={me} store={storeNow()} id={`snap:${snapId}`} member={me} label={label} placeholder={placeholder}
           multiline value={reply} onChange={setReply} attachRecording="ask" newKey={newRecordingId}
           {...(cfg.transcribeUrl ? { transcribe: transcriberAt(cfg.transcribeUrl) } : {})}
-          onSend={(s) => send(s)} sendDisabled={sending || !reply.trim()} toast={(t) => setNote(t.text)} />
+          onSend={(s) => send(s)} sendDisabled={sending || !reply.trim()} toast={fieldToast(setNote)} />
       </div>
       {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
     </div>
   )
 }
+
+// The box already shows a kept take with "Will send when you're back online"; the note under it does not say it again.
+const KEPT = defaultWords.kept()
+/** A voice field's toast as a note under it, less the kept-take line the box already shows. */
+export const fieldToast = (set: (text: string) => void) => (t: { text: string }) => { if (t.text !== KEPT) set(t.text) }
 
 /** For an app's thread slot: a message's recording as the approved bubble, or null when it has none. */
 export function commentVoice(c: Comment, o: { name: string; me: string; src: string | null; onRetry?(): void }): ReactNode {

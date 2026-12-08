@@ -11,7 +11,7 @@ import { forget, indexedDbVault, memoryVault, newRecordingId, type VaultStore } 
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
 import { peaksOf } from './voice-bubble.js'
-import { transcriberAt, useVoiceFieldLook, VoiceReplyBubble } from './voice-reply.js'
+import { fieldToast, transcriberAt, useVoiceFieldLook, VoiceReplyBubble } from './voice-reply.js'
 export { transcriberAt }
 
 // THE CONVERSATION UNDER A SHARED ITEM (a simulation, a bio, an expense, a day): anyone who sees the
@@ -275,7 +275,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                 multiline value={reply} onChange={setReply} {...(keepsVoice ? { attachRecording: 'ask' as const } : {})} newKey={newMessageId}
                 {...(keepsVoice && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
                 onSend={(sent) => sendFromField(sent)} sendDisabled={sending || !reply.trim()}
-                toast={(t) => setNote(t.text)} {...(keepsVoice ? {} : { Mic: NoMic })} />
+                toast={fieldToast(setNote)} {...(keepsVoice ? {} : { Mic: NoMic })} />
             </div>}
         {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
         <p className="mt-2 text-sm" style={{ color: MUTED }}>{told}</p>

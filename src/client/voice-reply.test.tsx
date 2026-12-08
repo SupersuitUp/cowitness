@@ -116,6 +116,20 @@ describe('the reply box under a moment', () => {
   })
 })
 
+describe('the reply box while a take waits for the network', () => {
+  // The re-shoot of the proof: the box said "Will send when you're back online" and the note under it said the same
+  // thing again. The box already shows a kept take and its status, so the note does not repeat it.
+  it('says it once, in the box, never again under it', async () => {
+    answer = (url) => { if (url === '/api/hear') throw new TypeError('Failed to fetch'); return json(200, { id: 's1', comments: [filed] }) }
+    conf('/api/hear')
+    render(<SnapReplyField snapId="s1" me="ada" onSent={() => {}} />)
+    await act(async () => { mic.take!({ key: 'r-wait000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 3000 }) })
+    await waitFor(() => expect(document.querySelector('[data-saved-take]')).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/Saved on this phone/)).toBeNull()
+  })
+})
+
 describe('a posted voice reply', () => {
   it('is one bubble with its words inside, and says when they are still being written down', () => {
     conf()
