@@ -8,6 +8,13 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
   its first fragment, and the bubble trusted the audio element: a 4 second reply read 0:02. The length filed with the
   recording now wins; the element's reading only adds the fraction past the whole second. Found in the family
   template's local proof.
+- **The bubble never runs past its column.** It was capped at 400 px only, so on a 320 px phone it ran off the edge.
+  It is now at most 400 px and at most the column's width; the waveform gives up width first.
+- **A refused recording says why in plain words.** A closed or missing transcribe route answered `{error:'private'}`,
+  and the person read "wasn't taken (private)". Only a route's own reason about the recording (400, 413, 415, 422)
+  passes through; anything else reads "this app could not write it down".
+- **A take waiting for the network is announced once.** The box shows "Will send when you're back online"; the reply
+  box and the shared discussion no longer repeat "Saved on this phone" under it (`fieldToast`).
 
 ## 0.9.14 (2026-12-08)
 
