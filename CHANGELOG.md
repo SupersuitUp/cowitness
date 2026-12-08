@@ -4,6 +4,8 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 ## 0.9.17 (2026-12-08)
 
+- **A Pluma post names the Pluma** (fixes #14). The snap page said "You" and the archive said "<key>'s pluma" for a post a member's Pluma made. Both now read "Your Pluma" on the member's own post and "<Name>'s Pluma" on anyone else's, through one exported helper, `bylineLabel`. An app that patched the label locally can drop the patch.
+- **`PLUMA_DNC_HASHES=none`** (fixes #15). A company with no one marked do-not-contact can now say so: `none` (any case, trimmed) is an empty list, and posts go through. Unset or empty still answers 503, so a forgotten setting never opens posting. `DNC_NONE` is exported.
 - **The reply box lifts off the page.** `useVoiceFieldLook` set the voice field's fill to the page's own colour, so on a
   cream page the box read only by its hairline, while the approved mockups (2026-12-08) draw it white on cream. The fill
   is now `fieldOn(theme)`: a new optional `field` token where the app names one, else white on a light page and the page
