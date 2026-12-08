@@ -108,7 +108,7 @@ export function SnapReplyField({ snapId, me, onSent, label = 'Reply', placeholde
       for (const [i, a] of audio.entries()) {
         const peaks = await peaksOf(a.blob)
         const words = i === audio.length - 1 ? withNote : undefined
-        onSent(await sendReaction(snapId, a.blob, Math.max(1, Math.round(a.ms / 1000)), a.key, me, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
+        onSent(await sendReaction(snapId, a.blob, Math.max(1, Math.floor(a.ms / 1000)), a.key, me, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
       }
       // With no transcriber the words in the box were typed beside the take: a reply of their own.
       if (text && !(audio.length && withNote)) await typed(text)
