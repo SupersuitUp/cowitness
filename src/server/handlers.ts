@@ -444,13 +444,13 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         return Response.json(viewerCopy(snap, m))
       }),
     },
-    // Body: { commentId, contentType, durationSec }. The bytes are already in storage. The words
-    // are written in after the response has gone, and only when this attach created the reaction.
+    // Body: { commentId, contentType, durationSec, peaks?, text? }. The bytes are already in storage. The words
+    // are written in after the response has gone, and only when this attach created the reaction and sent no words.
     reactions: {
       POST: (req: Request, { params }: IdParams) => handle(async () => {
         const m = await signedIn(req)
         const { id } = await params
-        const body = (await req.json()) as { commentId: unknown; contentType: unknown; durationSec: unknown; expectedBy?: unknown }
+        const body = (await req.json()) as { commentId: unknown; contentType: unknown; durationSec: unknown; expectedBy?: unknown; peaks?: unknown; text?: unknown }
         if (body.expectedBy !== undefined && body.expectedBy !== m) throw new RuleError('sign in as the person who recorded this reaction', 403)
         const commentId = validateCommentId(body.commentId)
         const { snap, created } = await store.attachReaction(m, id, body)
@@ -458,7 +458,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
           const c = snap.comments?.find((x) => x.id === commentId)
           if (c) quietly('spoken', () => host.announce.spoken!(m, snap, c))
         }
-        if (created && host.transcription) {
+        // Filed with the words read over on the phone: written down already, so the transcriber is never asked.
+        if (created && host.transcription && !(typeof body.text === 'string' && body.text.trim())) {
           after(async () => {
             try { await store.transcribeReaction(id, commentId) } catch (err) { console.error('reaction transcription failed', err) }
           })

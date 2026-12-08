@@ -295,13 +295,14 @@ describe('WitnessSession, with the microphone', () => {
     let opened: (() => void) | null = null
     vault = { ...slow, put: (rec) => (opened ? slow.put(rec) : new Promise<void>((r) => { opened = () => { void slow.put(rec).then(r) } })) }
     await open()
-    expect(FakeMediaRecorder.made[0].state).toBe('inactive')
+    // The take opens only once the store has (heldMicTake, after beginRecording): no recorder yet.
+    expect(FakeMediaRecorder.made).toHaveLength(0)
     await next()
     expect(urls()).toContain('PATCH /api/us/snaps/a')
     expect(screen.getByText('caption b')).toBeInTheDocument()
     // The store catching up late does not start a recorder nobody owns any more.
     await act(async () => { opened!(); await vi.advanceTimersByTimeAsync(10) })
-    expect(FakeMediaRecorder.made[0].state).toBe('inactive')
+    expect(FakeMediaRecorder.made.filter((r) => r.state === 'recording')).toHaveLength(1)
   })
 
   it('a recorder that errors on stop does not hang Next', async () => {

@@ -281,10 +281,20 @@ export function validateReactionClip(input: { contentType: unknown; size: unknow
 
 // A spoken reaction is a message whose words arrive later. Filed once per id: a retried attach
 // after a dropped connection must never put the same voice under the snap twice.
-export function addVoiceReaction(s: Snap, actor: Member, commentId: string, rec: Recording, opts: { now?: string; ctx?: Circle } = {}): Snap {
+/** Words sent with a spoken reply, already read over on the phone. Blank means none: the transcriber writes them. */
+export function reactionWords(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'string') throw new RuleError('text must be words', 400)
+  const words = v.trim()
+  if (words.length > MESSAGE_MAX) throw new RuleError('message too long', 400)
+  return words || undefined
+}
+
+// `text` is the words the person read over and sent with the recording: the reply is filed written down.
+export function addVoiceReaction(s: Snap, actor: Member, commentId: string, rec: Recording, opts: { now?: string; ctx?: Circle; text?: string } = {}): Snap {
   if (!canSeeSnap(s, actor, opts.ctx)) throw new RuleError('this snap is hidden', 403)
   if ((s.comments ?? []).some((c) => c.id === commentId)) return s
-  const comment = { id: commentId, by: actor, text: '', at: opts.now ?? new Date().toISOString(), recording: rec }
+  const comment = { id: commentId, by: actor, text: opts.text ?? '', at: opts.now ?? new Date().toISOString(), recording: rec }
   return { ...s, comments: [...(s.comments ?? []), comment] }
 }
 

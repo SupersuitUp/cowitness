@@ -1,6 +1,7 @@
 'use client'
 import { clientConfig, clientFeatures } from './config.js'
 
+import { heldMicTake, memoryStore, type LiveTake } from '@supersuit/components/voice-field'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Member, MemberNames } from '../types.js'
@@ -11,7 +12,7 @@ import { layersIn, useHistoryLayer } from './history-layer.js'
 import { formatWhen } from './format-when.js'
 import { advance, begin, isDone, isSwipeUp, progressLabel, sendsRecording, witnessPatch } from './witness-flow.js'
 import { noPosterBg } from './video-mark.js'
-import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap, pickMimeType } from './recorder.js'
+import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap, voiceFormat } from './recorder.js'
 import { meterWidth } from './hearing.js'
 import { SPEECH_FLOOR_SEC, SPEECH_LEVEL, shouldKeep, startTally, tally, type SpeechTally } from './speech.js'
 import { analyserListener, type Listener } from './mic-level.js'
@@ -35,7 +36,8 @@ interface Props {
 }
 
 type Mic = 'none' | 'waiting' | 'on' | 'off'
-interface Take { rec: MediaRecorder; snapId: string; held: string; type: string; startedAt: number; chunks: Blob[] }
+// A snap's take is the component library's (heldMicTake on the session's one stream); `live` is null while it opens.
+interface Take { live: LiveTake | null; snapId: string; held: string; type: string; startedAt: number; chunks: Blob[] }
 interface Finished { blob: Blob; durationSec: number; held: string; snapId: string; keep: boolean }
 
 // How long "You're all caught up" stays up before the session closes itself.
@@ -56,7 +58,8 @@ const keepAuto = (on: boolean) => { try { window.localStorage.setItem(AUTO_ADVAN
 // fine: every Next was its own save, and the rest waits in the queue. It is a history layer, so
 // the phone's back gesture ends it.
 //
-// With a microphone, each snap gets its own recording on the session's one stream, kept on the
+// With a microphone, each snap gets its own recording on the session's one stream (the component
+// library's heldMicTake: hands-free, one take per snap, no recorder of Co-witness's own), kept on the
 // phone chunk by chunk as it is made. Next sends it in the background when something was said
 // and lets it go when nothing was; the witness itself never waits on the upload.
 export function WitnessSession({ queue, me, names, onClose, mic, listen, onRequestVoice }: Props) {
@@ -89,6 +92,8 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   const listener = useRef<Listener | null>(null)
   const vault = useRef<VaultStore>(memoryVault())
   const take = useRef<Take | null>(null)
+  // The library's own store for each take's seconds; the vault above is what a resend reads.
+  const takeStore = useRef(memoryStore())
   const speech = useRef<SpeechTally>(startTally())
   // This snap's recording once it has been cut early (Type instead, or the three minute stop),
   // waiting for Next to send it or let it go.
@@ -127,7 +132,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   const typedNow = useRef('')
   typedNow.current = typed
 
-  // Granted but unusable here (no MediaRecorder, no audio format it can make): let go of the
+  // Granted but unusable here (no audio format it can record): let go of the
   // microphone at once, so the phone does not show it in use for a session that cannot record.
   const micOff = useCallback(() => {
     stream.current?.getTracks().forEach((track) => track.stop())
@@ -149,7 +154,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
     mic.then((s) => {
       if (!live) return
       stream.current = s
-      if (typeof MediaRecorder === 'undefined') { micOff(); return }
+      if (!voiceFormat()) { micOff(); return }
       listener.current = (listen ?? analyserListener)(s)
       // The reader was already typing while the phone asked: keep their words, and the mic stays paused
       // for this snap. The next one listens.
@@ -183,7 +188,6 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
         if (settled) return
         settled = true
         if (giveUp !== null) clearTimeout(giveUp)
-        t.rec.ondataavailable = null; t.rec.onstop = null; t.rec.onerror = null
         const elapsedMs = Date.now() - t.startedAt
         const durationSec = Math.max(1, Math.round(elapsedMs / 1000))
         // Not awaited: the vault applies this before any later forget of the same recording,
@@ -192,22 +196,20 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
         const keep = worthKeeping(elapsedMs, heard)
         resolve({ blob: new Blob(t.chunks, { type: t.type }), durationSec, held: t.held, snapId: t.snapId, keep })
       }
-      if (t.rec.state === 'inactive') { finish(); return }
-      t.rec.onstop = finish
-      t.rec.onerror = finish
-      giveUp = setTimeout(finish, STOP_GIVE_UP_MS)
-      try { t.rec.stop() } catch { finish() }
+      // Cut while the take was still opening: nothing was recorded, and record() lets the take go when it opens.
+      const live = t.live
+      if (!live) { finish(); return }
+      giveUp = setTimeout(() => { finish(); void live.cancel().catch(() => {}) }, STOP_GIVE_UP_MS)
+      live.stop().then(() => { void takeStore.current.del('blobs', t.held); finish() }, finish)
     })
   }, [])
 
   const record = useCallback(async (snapId: string) => {
     const s = stream.current
     if (!s || take.current) return
-    const mimeType = pickMimeType((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t))
+    const mimeType = voiceFormat()
     if (!mimeType) { micOff(); return }
-    let rec: MediaRecorder
-    try { rec = new MediaRecorder(s, { mimeType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND }) } catch { micOff(); return }
-    const t: Take = { rec, snapId, held: newRecordingId(), type: mimeType.split(';')[0], startedAt: Date.now(), chunks: [] }
+    const t: Take = { live: null, snapId, held: newRecordingId(), type: mimeType.split(';')[0], startedAt: Date.now(), chunks: [] }
     take.current = t
     speech.current = startTally()
     pending.current = null
@@ -216,12 +218,16 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
     await beginRecording(vault.current, { id: t.held, noteId: reactionKey(snapId, me), mimeType: t.type }).catch(() => {})
     // Cut while the store was opening (Next, Type instead, leaving): nobody owns this any more.
     if (take.current !== t) { void forget(vault.current, t.held); return }
-    rec.ondataavailable = (e) => {
-      if (e.data.size === 0) return
-      t.chunks.push(e.data)
-      void keepChunk(vault.current, t.held, e.data, (Date.now() - t.startedAt) / 1000).catch(() => {})
-    }
-    try { rec.start(1000) } catch { take.current = null; void forget(vault.current, t.held); micOff() }
+    let live: LiveTake
+    try {
+      live = await heldMicTake(s, {
+        mimeType, bitsPerSecond: AUDIO_BITS_PER_SECOND,
+        onChunk: (c) => { t.chunks.push(c); void keepChunk(vault.current, t.held, c, (Date.now() - t.startedAt) / 1000).catch(() => {}) },
+      })(takeStore.current, t.held, 'witness')
+    } catch { if (take.current === t) take.current = null; void forget(vault.current, t.held); micOff(); return }
+    // Cut while it opened (Next, Type instead, leaving): cut() already finished it with nothing; let the take go.
+    if (take.current !== t) { void live.cancel().catch(() => {}); return }
+    t.live = live
   }, [micOff, me])
 
   // A fresh recording whenever a snap appears and the mic is listening.
@@ -309,8 +315,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
     if (!p && !said && !words.trim() && !reactedNow.current) {
       take.current = null
       if (t) {
-        t.rec.ondataavailable = null; t.rec.onstop = null; t.rec.onerror = null
-        if (t.rec.state !== 'inactive') t.rec.stop()
+        void t.live?.cancel().catch(() => {})
         void forget(vault.current, t.held)
       }
       return

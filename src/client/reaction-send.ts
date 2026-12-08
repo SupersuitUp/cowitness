@@ -19,7 +19,9 @@ export const snapIdOfKey = (key: string, member?: string) => {
 // id again (see sendHeld below). That is what makes a retry idempotent: the id never changes
 // between attempts, so the server's own addVoiceReaction collapses a second attach into a no-op
 // instead of filing a duplicate comment.
-export async function sendReaction(snapId: string, blob: Blob, durationSec: number, commentId: string, member?: string): Promise<Comment[]> {
+// `extra.peaks` is the waveform read from the take; `extra.text` the words read over with it, which file the reply
+// written down (the transcriber is not asked).
+export async function sendReaction(snapId: string, blob: Blob, durationSec: number, commentId: string, member?: string, extra: { peaks?: number[]; text?: string } = {}): Promise<Comment[]> {
   const contentType = blob.type || 'audio/webm'
   const identity = member === undefined ? {} : { expectedBy: member }
   const issued = await postJson(`${clientConfig().apiBase}/${snapId}/reactions/upload-url`, { contentType, size: blob.size, durationSec, commentId, ...identity })
@@ -28,7 +30,7 @@ export async function sendReaction(snapId: string, blob: Blob, durationSec: numb
   // Already there from an earlier attempt whose response never made it back (a resend, not a
   // fresh send): nothing to PUT, and PUTting it again would only 412 against create-once.
   if (!t.uploaded) await putWithProgress(t.url!, blob, t.requiredHeaders!)
-  const filed = await postJson(`${clientConfig().apiBase}/${snapId}/reactions`, { commentId, contentType, durationSec, ...identity })
+  const filed = await postJson(`${clientConfig().apiBase}/${snapId}/reactions`, { commentId, contentType, durationSec, ...identity, ...(extra.peaks ? { peaks: extra.peaks } : {}), ...(extra.text ? { text: extra.text } : {}) })
   if (!filed.ok) throw new Error(`filing refused (${filed.status})`)
   const snap = (await filed.json()) as { comments?: Comment[] }
   return snap.comments ?? []

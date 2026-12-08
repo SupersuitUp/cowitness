@@ -1,4 +1,5 @@
 'use client'
+import { openMic } from '@supersuit/components/voice-field'
 import { clientConfig } from './config.js'
 
 import { useEffect, useRef, useState } from 'react'
@@ -64,9 +65,8 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   // Everything that needs the user's gesture happens inside this tap: the microphone permission
   // (asked once for the whole session) and the AudioContext the level is read with.
   const requestVoice = () => {
-    const stream = navigator.mediaDevices?.getUserMedia
-      ? navigator.mediaDevices.getUserMedia({ audio: SESSION_MIC_CONSTRAINTS })
-      : Promise.reject(new Error('no microphone'))
+    // The component library's microphone (openMic), asked for at once, inside this tap.
+    const stream = openMic(SESSION_MIC_CONSTRAINTS)
     stream.catch(() => {})
     setMic({ stream, ctx: newAudioContext() })
   }

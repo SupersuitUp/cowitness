@@ -5,7 +5,7 @@ import { CLIP_CONTENT_TYPES, CLIP_MAX_BYTES, validateClip } from '../shared-rule
 import {
   addVoiceReaction, applySnapPatch, archiveOf, assertCanShare, canAutoTranscribe, canRetranscribe, canSeeSnap, coverOf, cowitnessTile,
   failReactionTranscript, markTranscribing, newSnap, openOf, todayOf, earlierOf, openOrRecentOf, witnessedAndOlderOf, queueOf, reactionAudioPath, reactionTicket,
-  setReactionTranscript, thumbPathOf, validateCaption, validateCommentId, PLUMA_CAPTION_MAX, validateReactionClip, witnessedOf, type ReactionTicket,
+  reactionWords, setReactionTranscript, thumbPathOf, validateCaption, validateCommentId, PLUMA_CAPTION_MAX, validateReactionClip, witnessedOf, type ReactionTicket,
 } from '../snap-rules.js'
 import { snapRow, type SnapRow } from '../format.js'
 import { spokenLanguage } from '../language.js'
@@ -20,6 +20,7 @@ import {
 import type { CowitnessSummary, FiledMedia, MediaPaths, MediaSnap, MediaUrls, MoreUrls, PlumaExtra, PromptSettings, Recording, Snap, SnapPatch, SnapView, TagChoice, VoiceInfo } from '../types.js'
 import type { CowitnessHost, PlumaItem } from './host.js'
 import { viewerCopy } from '../receipts.js'
+import { voicePeaks } from '../discussion-thread.js'
 import { noticeImagePath } from '../notices.js'
 import { createNoticeSettings } from './notices.js'
 import { personMoments, visibleMoments } from '../pluma-rules.js'
@@ -375,25 +376,30 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // The recording is in storage; file it under the snap as a message. Idempotent by id, and
   // `created` tells the route whether to schedule a transcription at all.
   async function attachReaction(
-    m: M, snapId: string, input: { commentId: unknown; contentType: unknown; durationSec: unknown },
+    m: M, snapId: string, input: { commentId: unknown; contentType: unknown; durationSec: unknown; peaks?: unknown; text?: unknown },
   ): Promise<{ snap: Snap<M>; created: boolean }> {
     const commentId = validateCommentId(input.commentId)
+    const peaks = voicePeaks(input.peaks)
+    const words = reactionWords(input.text)
     const ct = typeof input.contentType === 'string' ? input.contentType.split(';')[0].trim() : ''
     const file = audioFile(snapId, commentId, ct)
     const [exists] = await file.exists()
     if (!exists) throw new RuleError('that recording did not finish uploading', 404)
     const [md] = await file.getMetadata()
     const { contentType, durationSec } = validateReactionClip({ contentType: ct, size: Number(md.size), durationSec: input.durationSec })
-    // With no transcriber the recording is filed settled: playable, with no words to wait for.
-    const rec: Recording = { path: file.name, contentType, durationSec, ...(host.transcription ? { status: 'transcribing' as const } : {}) }
+    // With no transcriber the recording is filed settled: playable, with no words to wait for. With words sent with it
+    // (read over on the phone), it is filed written down. `peaks` is the waveform the phone read from the take.
+    const rec: Recording = { path: file.name, contentType, durationSec, ...(peaks ? { peaks } : {}), ...(host.transcription && !words ? { status: 'transcribing' as const } : {}) }
     const ctx = await circle()
     let created = false
     const snap = await rewrite(snapId, (s) => {
       // A snap kept from this person answers like one that does not exist; one hidden from them keeps its old answer.
       if ((s.hiddenAt === null || s.by === m) && !canSeeSnap(s, m, ctx)) throw new RuleError('snap not found', 404)
       created = !(s.comments ?? []).some((c) => c.id === commentId)
-      return addVoiceReaction(s, m, commentId, rec, { now: nowIso(), ctx }) as Snap<M>
+      return addVoiceReaction(s, m, commentId, rec, { now: nowIso(), ctx, ...(words ? { text: words } : {}) }) as Snap<M>
     })
+    // Filed written down: the app hears about the words the way it does when the transcriber writes them (its search).
+    if (created && words) return { snap: await transcriptSettled(Promise.resolve(snap)), created }
     return { snap, created }
   }
 

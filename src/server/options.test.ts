@@ -98,6 +98,45 @@ describe('the audience kind through the routes', () => {
   })
 })
 
+describe('a spoken reply filed with its waveform and the words read over on the phone', () => {
+  it('is filed written down, with its peaks, and the transcriber is never asked', async () => {
+    const { host, routes, b, f } = setup()
+    as(host, 'ana')
+    await routes.photo.POST(post({ photoId: 'p1' }))
+    as(host, 'cy')
+    b.put('p/snaps-audio/p1/r-words0001.m4a', Buffer.from('abcd'), 'audio/mp4')
+    const res = await routes.reactions.POST(post({ commentId: 'r-words0001', contentType: 'audio/mp4', durationSec: 2, peaks: [0.1, 0.567, 1], text: '  Loved this one.  ' }), id('p1'))
+    expect(res.status).toBe(200)
+    await Promise.all(scheduled)
+    const c = (f.raw('snaps', 'p1')?.comments as { id: string; text: string; recording: { peaks?: number[]; status?: string } }[]).find((x) => x.id === 'r-words0001')!
+    expect(c.text).toBe('Loved this one.')
+    expect(c.recording.peaks).toEqual([0.1, 0.57, 1])
+    expect(c.recording.status).toBeUndefined()
+    expect(host.transcription!.transcribe).not.toHaveBeenCalled()
+  })
+  it('with no words is transcribed as before, and keeps its peaks', async () => {
+    const { host, routes, b, f } = setup()
+    as(host, 'ana')
+    await routes.photo.POST(post({ photoId: 'p1' }))
+    as(host, 'cy')
+    b.put('p/snaps-audio/p1/r-nowords01.m4a', Buffer.from('abcd'), 'audio/mp4')
+    await routes.reactions.POST(post({ commentId: 'r-nowords01', contentType: 'audio/mp4', durationSec: 2, peaks: [0.2, 0.4] }), id('p1'))
+    await Promise.all(scheduled)
+    const c = (f.raw('snaps', 'p1')?.comments as { id: string; text: string; recording: { peaks?: number[] } }[]).find((x) => x.id === 'r-nowords01')!
+    expect(c.recording.peaks).toEqual([0.2, 0.4])
+    expect(host.transcription!.transcribe).toHaveBeenCalledTimes(1)
+    expect(c.text).toBe('hello there')
+  })
+  it('refuses peaks that are not levels from 0 to 1', async () => {
+    const { host, routes, b } = setup()
+    as(host, 'ana')
+    await routes.photo.POST(post({ photoId: 'p1' }))
+    as(host, 'cy')
+    b.put('p/snaps-audio/p1/r-badpeaks1.m4a', Buffer.from('abcd'), 'audio/mp4')
+    expect((await routes.reactions.POST(post({ commentId: 'r-badpeaks1', contentType: 'audio/mp4', durationSec: 2, peaks: [2] }), id('p1'))).status).toBe(400)
+  })
+})
+
 describe('a snap filed with tags', () => {
   it('is announced as tagged after it is announced as shared, for a photo and for a video', async () => {
     const { host, routes, tagged } = setup()

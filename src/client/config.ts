@@ -43,6 +43,9 @@ export interface CowitnessClientConfig {
   renderPluma?(props: PlumaSlotProps): ReactNode
   /** Which options are on, the same value the app gives its host. Absent: none. */
   features?: Partial<CowitnessFeatures>
+  /** An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under
+   *  the take in a moment's reply box (SnapReplyField), to read over before Send, and go with the recording. */
+  transcribeUrl?: string
 }
 
 let current: CowitnessClientConfig | null = null

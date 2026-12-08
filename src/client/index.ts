@@ -50,3 +50,5 @@ export {
 // The conversation under any shared item: reactions on it and on each message, typed and kept voice replies.
 export { Discussion, forgetDiscussionDrafts, sendDiscussionVoice, transcriberAt } from './discussion.js'
 export { VoiceBubble, peaksOf, resampleLevels, BUBBLE_BARS, BUBBLE_MAX_PX } from './voice-bubble.js'
+// Every Co-witness reply box and posted voice reply: the library's voice field and the one bubble.
+export { SnapReplyField, VoiceReplyBubble, commentVoice, useVoiceFieldLook, replyStoreName } from './voice-reply.js'
