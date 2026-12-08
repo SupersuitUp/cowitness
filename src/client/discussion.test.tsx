@@ -75,7 +75,7 @@ describe('the conversation under an item', () => {
     const done = document.getElementById('m-m-voice00001')!
     const bubble = done.querySelector('[data-voice-bubble]') as HTMLElement
     expect(bubble).not.toBeNull()
-    expect(bubble.style.maxWidth).toBe('400px')
+    expect(bubble.style.maxWidth).toBe('min(400px, 100%)')
     expect(within(bubble).getByRole('button', { name: 'Play voice reply from Ada' })).toBeInTheDocument()
     expect(bubble.querySelector('audio')).toHaveAttribute('src', `${API}/voice/m-voice00001/audio`)
     expect(bubble.querySelectorAll('[data-wave] i')).toHaveLength(32)

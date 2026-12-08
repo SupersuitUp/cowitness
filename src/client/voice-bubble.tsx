@@ -110,7 +110,7 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
   }
   const bar = `color-mix(in srgb, ${INK} 30%, ${BG})`
   return (
-    <div data-voice-bubble="" style={{ display: 'inline-block', boxSizing: 'border-box', maxWidth: `${BUBBLE_MAX_PX}px`, width: 'fit-content', minWidth: 0,
+    <div data-voice-bubble="" style={{ display: 'inline-block', boxSizing: 'border-box', maxWidth: `min(${BUBBLE_MAX_PX}px, 100%)`, width: 'fit-content', minWidth: 0,
       padding: '8px 16px 12px 8px', borderRadius: 22, background: `color-mix(in srgb, ${HAIRLINE} 70%, ${BG})`, color: INK }}>
       <audio ref={ref} src={src} preload="metadata"
         onLoadedMetadata={readLength}

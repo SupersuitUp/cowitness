@@ -56,7 +56,10 @@ export function transcriberAt(url: string): Transcribe {
     const out = (await res.json().catch(() => ({}))) as { text?: unknown; error?: unknown }
     if (res.ok) return { text: typeof out.text === 'string' ? out.text : '' }
     if (res.status >= 500 || res.status === 429) throw new Error(`transcriber answered ${res.status}`)
-    return { refused: typeof out.error === 'string' ? out.error : `refused (${res.status})` }
+    // Only a reason about the recording itself (too long, wrong kind) is the person's to read; a closed or missing
+    // route's word ("private", "not found") is not, so it reads as plain words.
+    const own = [400, 413, 415, 422].includes(res.status) && typeof out.error === 'string' && out.error.trim()
+    return { refused: own || 'this app could not write it down' }
   }
 }
 
