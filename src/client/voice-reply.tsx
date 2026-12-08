@@ -11,8 +11,8 @@ import { newRecordingId } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { peaksOf, VoiceBubble } from './voice-bubble.js'
 
-// EVERY CO-WITNESS REPLY BOX IS THE COMPONENT LIBRARY'S VOICE FIELD (the owner, 2026-12-08: "all cowitnesses
-// need the components"), and every posted voice reply is one bubble with its words inside (the approved voice-desktop
+// EVERY CO-WITNESS REPLY BOX IS THE COMPONENT LIBRARY'S VOICE FIELD (the owner: "all cowitnesses need the
+// components"), and every posted voice reply is one bubble with its words inside (the approved voice-desktop
 // design). The shared discussion (discussion.tsx) and the conversation under a moment (an app's renderThread slot, which
 // draws its own messages so they look like the app's other conversations) both take their box and their bubble from
 // here, so an app never builds a reply box or a recorder of its own.
