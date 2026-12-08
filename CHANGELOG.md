@@ -2,6 +2,20 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.12 (2026-12-08)
+
+An unsent reply belongs to the member who made it (fixes #12). Needs `@supersuit/components` ^0.7.15.
+
+- The reply box was keyed by browser and discussion, so the next member who signed in on the same browser got the last
+  member's words and kept recording back, with "Send the recording too" ticked: Send would have posted one person's
+  voice under another's name. The box is now keyed by `me` as well (the field's `member`), so another member opens an
+  empty box, and a member switch remounts it.
+- A reply box kept before members were named is shown to nobody and dropped from the device.
+- A voice reply an earlier version's recorder left in the vault carries no member, so it is no longer sent on the next
+  visit under whoever is signed in. It is let go unsent.
+- `forgetDiscussionDrafts(me, vaultName?)` (client): sign-out forgets that member's unsent replies on the device, in
+  every discussion, and leaves everyone else's.
+
 ## 0.9.11 (2026-12-08)
 
 The voice note and reading column design, approved by the owner.
