@@ -8,7 +8,7 @@ import { spokenLanguage } from '../language.js'
 import { VOICE_UPLOADER_KEY } from '../voice-rules.js'
 import {
   addVoiceMessage, applyDiscussionPatch, awaitingWord, discussionRecipients, emptyDiscussion, messageIndex, parseDiscussionPatch,
-  retryTranscript, settleTranscript, type Discussion, type DiscussionPatch,
+  retryTranscript, settleTranscript, voicePeaks, voiceWords, type Discussion, type DiscussionPatch,
 } from '../discussion-thread.js'
 import type { Recording } from '../types.js'
 import type { Bucket, CowitnessHost } from './host.js'
@@ -225,12 +225,18 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
     return { messageId, url, requiredHeaders: { 'Content-Type': contentType, ...extensionHeaders } }
   }
 
-  /** The note is in storage; file it as a message. Once per id; `created` says whether this call filed it. */
+  /**
+   * The note is in storage; file it as a message. Once per id; `created` says whether this call filed it. `peaks` is
+   * the waveform the phone read from the take; `text` is words the person read over and sent with it, which file the
+   * note already written down, so the transcriber is never asked.
+   */
   async function attachVoice(
-    tile: T, m: M, itemId: string, input: { messageId: unknown; contentType: unknown; durationSec: unknown },
+    tile: T, m: M, itemId: string, input: { messageId: unknown; contentType: unknown; durationSec: unknown; peaks?: unknown; text?: unknown },
   ): Promise<{ discussion: Discussion; created: boolean }> {
     kept(tile)
     const messageId = idOf(input.messageId)
+    const peaks = voicePeaks(input.peaks)
+    const words = voiceWords(input.text)
     const ct = typeof input.contentType === 'string' ? input.contentType.split(';')[0].trim() : ''
     await mustSee(tile, m, itemId)
     const file = audioFile(tile, itemId, messageId, ct)
@@ -239,9 +245,12 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
     const size = await ownUpload(m, file)
     const { contentType, durationSec } = validateReactionClip({ contentType: ct, size, durationSec: input.durationSec })
     // With no transcriber the note is filed settled: playable, with no words to wait for.
-    const rec = (now: string): Recording => ({ path: file.name, contentType, durationSec, ...(host.transcription ? { status: 'transcribing' as const, startedAt: now } : {}) })
-    const { before, next } = await rewrite(tile, itemId, (d, now) => addVoiceMessage(d, m, { id: messageId, recording: rec(now) }, now))
-    return { discussion: next, created: !before.messages.some((x) => x.id === messageId) }
+    // With words sent with it, it is filed written down.
+    const rec = (now: string): Recording => ({ path: file.name, contentType, durationSec, ...(peaks ? { peaks } : {}), ...(host.transcription && !words ? { status: 'transcribing' as const, startedAt: now } : {}) })
+    const { before, next } = await rewrite(tile, itemId, (d, now) => addVoiceMessage(d, m, { id: messageId, recording: rec(now), ...(words ? { text: words } : {}) }, now))
+    const created = !before.messages.some((x) => x.id === messageId)
+    if (created && words) indexed(tile, itemId)
+    return { discussion: next, created }
   }
 
   async function audioUrl(tile: T, m: M, itemId: string, messageId: string): Promise<string> {
@@ -349,12 +358,13 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
           const m = await signedIn(req)
           const b = await body(req)
           const itemId = (await ctx.params)[param]
-          const { discussion, created } = await attachVoice(tile, m, itemId, { messageId: b.messageId, contentType: b.contentType, durationSec: b.durationSec })
+          const { discussion, created } = await attachVoice(tile, m, itemId, { messageId: b.messageId, contentType: b.contentType, durationSec: b.durationSec, peaks: b.peaks, text: b.text })
           if (created) {
             const messageId = b.messageId as string
             tell(tile, 'message', m, discussion, { kind: 'reply' }, { messageId, voice: true })
             counted(tile, 'reply-voice', m)
-            if (host.transcription) later('transcription', () => transcribe(tile, itemId, messageId))
+            const waits = discussion.messages.find((x) => x.id === messageId)?.recording?.status === 'transcribing'
+            if (host.transcription && waits) later('transcription', () => transcribe(tile, itemId, messageId))
           }
           return Response.json({ discussion })
         }),

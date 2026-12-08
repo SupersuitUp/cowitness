@@ -44,6 +44,26 @@ export class DiscussionError extends RuleError {
 }
 
 export const DISCUSSION_MESSAGE_MAX = 4_000
+/** The most levels a voice note's waveform keeps. */
+export const VOICE_PEAKS_MAX = 64
+
+/** A waveform sent with a voice note: a list of up to 64 levels, each 0 to 1, kept to two places. Absent stays absent. */
+export function voicePeaks(v: unknown): number[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.length > VOICE_PEAKS_MAX || v.some((x) => typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1)) {
+    throw new DiscussionError(`peaks must be a list of up to ${VOICE_PEAKS_MAX} levels from 0 to 1`, 400)
+  }
+  return (v as number[]).map((x) => Math.round(x * 100) / 100)
+}
+
+/** Words sent with a voice note, already read over on the phone. Blank means none: the transcriber writes them. */
+export function voiceWords(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'string') throw new DiscussionError('text must be words', 400)
+  const words = v.trim()
+  if (words.length > DISCUSSION_MESSAGE_MAX) throw new DiscussionError(`a message can be at most ${DISCUSSION_MESSAGE_MAX} characters`, 400)
+  return words || undefined
+}
 /** The most messages one item holds: one stored record, which must stay small. */
 export const DISCUSSION_MESSAGES_MAX = 300
 /** A transcription still running after this long was stopped mid-run, and its author may try again. */
@@ -118,8 +138,9 @@ export function applyDiscussionPatch(d: Discussion, m: string, p: DiscussionPatc
   throw new DiscussionError('say what to do: kind reply or react', 400)
 }
 
-/** A kept voice note, filed as a message whose words arrive later. Once per id: a resend changes nothing. */
-export function addVoiceMessage(d: Discussion, m: string, msg: { id: string; recording: Recording }, now: string): Discussion {
+/** A kept voice note, filed as a message whose words arrive later (or with them, when the person sent words they
+ *  read over with it). Once per id: a resend changes nothing. */
+export function addVoiceMessage(d: Discussion, m: string, msg: { id: string; recording: Recording; text?: string }, now: string): Discussion {
   const id = messageId(msg.id)
   const there = d.messages.find((x) => x.id === id)
   if (there) {
@@ -127,7 +148,7 @@ export function addVoiceMessage(d: Discussion, m: string, msg: { id: string; rec
     throw new DiscussionError('that message id was already used', 409)
   }
   roomFor(d)
-  return { ...d, messages: [...d.messages, { id, by: m, text: '', at: now, recording: msg.recording, reactions: [] }], lastBy: m, updatedAt: now }
+  return { ...d, messages: [...d.messages, { id, by: m, text: msg.text ?? '', at: now, recording: msg.recording, reactions: [] }], lastBy: m, updatedAt: now }
 }
 
 // The recording without any transcript state. The keys are dropped, never set to undefined,

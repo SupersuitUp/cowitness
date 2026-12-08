@@ -597,11 +597,25 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 ### Shared discussions and optional voice
 
 `<Discussion>`'s reply bar is the component library's voice field (`@supersuit/components/voice-field`, a peer
-dependency from 0.9.10, ^0.7.12, its styles imported by the package) with `keepAudio` on: a take waits in the box with play and
-remove, Send files it as a kept voice reply (`sendDiscussionVoice`: ticket, bytes, filing), and the take leaves the
-phone only once the filing answered. Typed words go as a typed reply. The field keeps its drafts and takes in the
-browser database `<vaultName>-voice-field`. With `voice="none"` the field draws no microphone. The box takes the
-provider's look through `--vf-*` variables, and its words give way in a narrow column (cowitness#11).
+dependency, ^0.7.13, its styles imported by the package) with `attachRecording: 'ask'` on: a take waits in the box
+with play and remove, above the words, with a "Send the recording too" check that starts ticked. Ticked, Send files it
+as a kept voice reply (`sendDiscussionVoice`: ticket, bytes, filing), and the take leaves the phone only once the
+filing answered. Unticked, the take stays faded in the box and Send posts only the words; the take then leaves the
+phone. The field keeps its drafts and takes in the browser database `<vaultName>-voice-field`. With `voice="none"` the
+field draws no microphone. The box takes the provider's look through `--vf-*` variables, and its words give way in a
+narrow column (cowitness#11).
+
+`transcribeUrl` (optional) names an app route that takes the raw audio (`content-type: audio/*`) and answers
+`{ text }` (`transcriberAt(url)` is the same transcriber for any voice field). Given, a take's words fill in under it in
+the box, and a ticked Send files the note with those words as its transcript (`text` on the filing), so the server
+never transcribes it again. Without it, typed words go as a typed reply and the server writes the note's words.
+
+On any screen the discussion is a reading column at most 640 px wide, centered. A posted voice reply is one bubble
+(`VoiceBubble`, at most 400 px wide): a round play button, the recording's waveform filling in the accent as it plays,
+and the time left, with its transcript, "Writing down what was said…" or the failure and Try again inside the same
+bubble. The waveform is the recording's own shape: the phone reads 32 levels from the decoded take and sends them as
+`peaks` with the filing (kept on the recording, at most 64, each 0 to 1); a note filed before that has its shape read
+from its audio where the browser can decode it, and is drawn flat until then.
 
 `DiscussionInput` and `DiscussionSend` are controlled client components for the host's own
 composer. The input keeps a 17px font and both preserve a 44px minimum touch target. Hosts keep
