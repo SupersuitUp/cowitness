@@ -50,6 +50,14 @@ describe('the reply box under a moment', () => {
     expect(screen.queryByText('Add voice')).toBeNull()
   })
 
+  // The re-shoot at 1440 px: in the family moment page the box ran the page's full width. A reply sits in the approved
+  // 640 px column wherever an app puts it.
+  it('sits in the 640 px column, never the page\'s full width', () => {
+    conf()
+    render(<SnapReplyField snapId="s1" me="ada" onSent={() => {}} />)
+    expect((document.querySelector('[data-snap-reply]') as HTMLElement).style.maxWidth).toBe('640px')
+  })
+
   it('a take waits in the box with "Send the recording too" ticked; Send files it with its waveform and the words read over', async () => {
     const decoded = { getChannelData: () => Float32Array.from({ length: 3200 }, (_, i) => (Math.floor(i / 100) % 2 ? 0.8 : 0.2)) }
     vi.stubGlobal('AudioContext', class { decodeAudioData = async () => decoded; close = async () => {} })

@@ -15,6 +15,7 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
   passes through; anything else reads "this app could not write it down".
 - **A take waiting for the network is announced once.** The box shows "Will send when you're back online"; the reply
   box and the shared discussion no longer repeat "Saved on this phone" under it (`fieldToast`).
+- **The reply box under a moment sits in the 640 px column.** On a wide page it ran the page's full width.
 
 ## 0.9.14 (2026-12-08)
 

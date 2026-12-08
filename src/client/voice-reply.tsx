@@ -120,7 +120,8 @@ export function SnapReplyField({ snapId, me, onSent, label = 'Reply', placeholde
   }
 
   return (
-    <div data-snap-reply="">
+    // The approved reading column: at most 640 px, whatever width the app's page gives it.
+    <div data-snap-reply="" style={{ maxWidth: '640px' }}>
       <div className="cw-voice-reply" style={look}>
         <VoiceField key={me} store={storeNow()} id={`snap:${snapId}`} member={me} label={label} placeholder={placeholder}
           multiline value={reply} onChange={setReply} attachRecording="ask" newKey={newRecordingId}
