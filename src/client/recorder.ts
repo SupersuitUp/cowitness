@@ -21,10 +21,6 @@ export function pickMimeType(supported: (t: string) => boolean): string {
   return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(supported) ?? ''
 }
 
-/** The format this browser records Co-witness audio in (the recording itself is the component library's heldMicTake),
- *  or '' where it cannot record at all. The one place Co-witness asks the browser about recording. */
-export const voiceFormat = (): string => pickMimeType((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t))
-
 export const formatClock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
 
 // A recording stops itself at the cap; the last thirty seconds are shown so nobody is cut off

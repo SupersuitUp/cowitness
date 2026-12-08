@@ -2,7 +2,8 @@
 
 import { heldMicTake, memoryStore, openMic, type LiveTake } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState } from 'react'
-import { AUDIO_BITS_PER_SECOND, MIC_CONSTRAINTS, RECORD_MAX_SEC, formatClock, voiceFormat } from './recorder.js'
+import { AUDIO_BITS_PER_SECOND, MIC_CONSTRAINTS, RECORD_MAX_SEC, formatClock } from './recorder.js'
+import { voiceFormat } from './voice-format.js'
 import { beginRecording, endRecording, forget, indexedDbVault, keepChunk, memoryVault, newRecordingId } from './recording-vault.js'
 import { voiceSnapKey } from './voice-snap.js'
 import { useCowitnessTheme } from './theme.js'
