@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 // set it needs no new setting): a comma
 // list of the sha256 (hex) of each name, normalized as normalizeName does, a full name or a single first or last name as
 // the owners choose. A text is checked by hashing every window of one, two and three of its words against that list. With
-// the list unset or empty nothing is posted (the doors answer 503): a check that cannot run must not pass. dncHash(name)
+// the list unset or empty nothing is posted (the doors answer 503): a check that cannot run must not pass. A company with
+// no one marked sets the list to `none`, never an invented hash (#15). dncHash(name)
 // gives a hash, so the list is built without the names being stored anywhere. A machine-side copy of this check must
 // hash exactly as this does, so keep a parity test beside any such copy.
 export const DNC_UNSET = 'the do-not-contact list is not set, so nothing is posted'
@@ -19,9 +20,16 @@ const SCRIPT_DIGITS = /[\u00B2\u00B3\u00B9\u2070\u2074-\u2079\u2080-\u2089]+/gu
 export const normalizeName = (s: string): string => s.replace(SCRIPT_DIGITS, ' ').normalize('NFKC').normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 export const dncHash = (name: string): string => createHash('sha256').update(normalizeName(name)).digest('hex')
 
-/** The list as a set of hashes, or null when it is unset, empty or holds no valid hash. */
+/** The value that says the company has no one marked do-not-contact (#15). Case and surrounding space do not matter. */
+export const DNC_NONE = 'none'
+
+/** The list as a set of hashes, or null when it is unset, empty or holds no valid hash. The value "none" (alone, any
+ * case, trimmed) is an empty set: the owners said nobody is listed, so the check runs and passes. An empty value stays
+ * null, because it cannot say whether the owners meant "nobody" or forgot the list (#15). */
 export function dncSet(env: Record<string, string | undefined> = process.env): Set<string> | null {
-  const hashes = (env.PLUMA_DNC_HASHES || env.PLUMABOOK_DNC_HASHES || '').split(',').map((h) => h.trim().toLowerCase()).filter((h) => /^[0-9a-f]{64}$/.test(h))
+  const raw = env.PLUMA_DNC_HASHES || env.PLUMABOOK_DNC_HASHES || ''
+  if (raw.trim().toLowerCase() === DNC_NONE) return new Set()
+  const hashes = raw.split(',').map((h) => h.trim().toLowerCase()).filter((h) => /^[0-9a-f]{64}$/.test(h))
   return hashes.length ? new Set(hashes) : null
 }
 

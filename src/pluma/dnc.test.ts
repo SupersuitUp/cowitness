@@ -89,3 +89,17 @@ it('reads PLUMA_DNC_HASHES first and PLUMABOOK_DNC_HASHES, the name from before,
   expect(dncSet({ PLUMABOOK_DNC_HASHES: dncHash('mara') })?.has(dncHash('mara'))).toBe(true)
   expect(dncSet({ PLUMA_DNC_HASHES: dncHash('zed quill'), PLUMABOOK_DNC_HASHES: dncHash('mara') })?.has(dncHash('mara'))).toBe(false)
 })
+
+it('"none" says the company has no one marked do-not-contact: an empty list, so the check runs and passes (#15)', () => {
+  expect(dncSet({ PLUMA_DNC_HASHES: 'none' })?.size).toBe(0)
+  expect(dncSet({ PLUMA_DNC_HASHES: '  NONE \n' })?.size).toBe(0)
+  expect(dncSet({ PLUMABOOK_DNC_HASHES: 'None' })?.size).toBe(0)
+  expect(dncProblems(['we met Zed Quill today'], dncSet({ PLUMA_DNC_HASHES: 'none' })!)).toEqual([])
+})
+it('unset and empty stay null (503): an empty value is ambiguous, and "none" inside a list is not "none" (#15)', () => {
+  expect(dncSet({})).toBeNull()
+  expect(dncSet({ PLUMA_DNC_HASHES: '' })).toBeNull()
+  expect(dncSet({ PLUMA_DNC_HASHES: '   ' })).toBeNull()
+  expect(dncSet({ PLUMA_DNC_HASHES: `none,${dncHash('zed quill')}` })?.has(dncHash('zed quill'))).toBe(true)
+  expect(dncSet({ PLUMA_DNC_HASHES: 'nobody' })).toBeNull()
+})

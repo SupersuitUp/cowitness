@@ -354,7 +354,9 @@ A pluma moment's caption may run to 1,000 characters (`PLUMA_CAPTION_MAX`); a pe
 `@supersuit/cowitness/pluma` (`plumaPostRefusal`): first the do-not-contact list over every word it would store (the
 caption, every string and key of `extra`, every link URL), then the proof rule over `extra.proofs`. The app keeps no
 names: the owners set `PLUMA_DNC_HASHES` (`PLUMABOOK_DNC_HASHES` is still read), a comma list of the sha256 of each
-name as `normalizeName` writes it (`dncHash(name)`). With the list unset nothing is posted (503). The proof rule: every
+name as `normalizeName` writes it (`dncHash(name)`). With the list unset or empty nothing is posted (503). A company
+that has marked no one do-not-contact sets `PLUMA_DNC_HASHES=none` (any case, spaces trimmed), and posts are checked
+against an empty list; never invent a hash to stand for "nobody". The proof rule: every
 record name in `extra.named`, every commit hash and every issue number in the caption sits inside a caption link whose
 URL is one of the post's pinned proofs (a commit, blob, issue, pull or release URL on GitHub); superscript marks are
 refused; a finished post carries at least one proof and links its words to one; a `note` carries none. The fields read

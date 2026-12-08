@@ -209,6 +209,23 @@ describe("the pluma door's own check (proof of work, github proof)", () => {
     expect(await r.json()).toEqual({ problems: [DNC_UNSET] })
     expect(host.media.filePhoto).not.toHaveBeenCalled()
   })
+  it('files a post when the list says "none", in any case and with spaces around it (#15)', async () => {
+    for (const value of ['none', '  NONE  ']) {
+      const { h, f } = setup(true, { env: { PLUMA_DNC_HASHES: value }, proof: 'github' })
+      const caption = 'the gate is live'
+      const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'p1', caption, captionLinks: linked(caption, 'the gate'), extra: good }))
+      expect(r.status).toBe(201)
+      expect(f.raw('snaps', 'p1')).toMatchObject({ origin: 'pluma', caption })
+    }
+  })
+  it('answers 503 for an empty list, which is ambiguous (#15)', async () => {
+    const { h, host } = setup(true, { env: { PLUMA_DNC_HASHES: '' }, proof: 'github' })
+    const caption = 'the gate is live'
+    const r = await h.agent.pluma.file.POST(post({ kind: 'photo', photoId: 'p1', caption, captionLinks: linked(caption, 'the gate'), extra: good }))
+    expect(r.status).toBe(503)
+    expect(await r.json()).toEqual({ problems: [DNC_UNSET] })
+    expect(host.media.filePhoto).not.toHaveBeenCalled()
+  })
   it('refuses a listed name and an unlinked commit hash, at the check door and the file door', async () => {
     const { h, host } = setup(true, { env, proof: 'github' })
     const named = 'met zed quill at the gate'
