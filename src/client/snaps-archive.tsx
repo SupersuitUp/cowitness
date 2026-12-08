@@ -10,6 +10,7 @@ import { NoPoster, VideoMark } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
+import { bylineLabel } from './byline.js'
 
 // Everything either of you shared, forever, newest first, grouped by the day it was shared.
 // Grouping happens here because the server does not know the phone's time zone.
@@ -46,7 +47,7 @@ export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add
                   {r.origin === 'pluma' && <span aria-label="Pluma post" className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px]" style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
                 </Link>
                 <p className="mt-1 truncate px-0.5 text-[11px]" style={r.origin === 'pluma' ? { color: PLUMA, fontWeight: 600 } : { color: MUTED }}>
-                  {r.origin === 'pluma' ? `${r.by}'s pluma` : r.by === me ? (r.witnessedAt ? 'Witnessed' : 'You') : names[r.by]}
+                  {r.origin !== 'pluma' && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)}
                 </p>
                 {r.tags?.length && tagLabels ? <p className="truncate px-0.5 text-[11px]" style={{ color: MUTED }}>{r.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
               </li>

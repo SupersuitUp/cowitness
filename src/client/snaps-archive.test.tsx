@@ -34,6 +34,19 @@ describe('SnapsArchive', () => {
     expect(screen.getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
   })
 
+  it('a Pluma post\'s byline reads "Your Pluma" for the member and "<Name>\'s Pluma" for anyone else (#14)', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ id: 'p1', by: 'ana', origin: 'pluma' }), row({ id: 'p2', by: 'ben', origin: 'pluma' })]} />)
+    expect(screen.getByText('Your Pluma')).toBeInTheDocument()
+    expect(screen.getByText("Ben's Pluma")).toBeInTheDocument()
+    expect(screen.queryByText(/'s pluma$/)).toBeNull()
+  })
+
+  it('a person\'s byline is unchanged: "You" for the member, the name for anyone else (#14)', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ id: 'h1', by: 'ana' }), row({ id: 'h2', by: 'ben' })]} />)
+    expect(screen.getByText('You')).toBeInTheDocument()
+    expect(screen.getByText('Ben')).toBeInTheDocument()
+  })
+
   it('does not prefetch every tile\'s page in the background', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row(), row({ id: 's2' })]} />)
     for (const l of screen.getAllByRole('link')) expect(l).toHaveAttribute('data-prefetch', 'false')

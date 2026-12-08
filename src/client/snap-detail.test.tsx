@@ -32,6 +32,27 @@ describe('SnapDetail', () => {
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
+  // The byline line is "<who> · <when>"; read who from the start of that line.
+  const bylineOf = () => [...document.querySelectorAll('p')].map((p) => p.textContent ?? '').find((t) => / · /.test(t))?.split(' · ')[0]
+
+  it('a Pluma post the member made reads "Your Pluma", never "You" (#14)', () => {
+    render(<SnapDetail snap={snap({ by: 'ana', origin: 'pluma' })} me="ana" names={NAMES} />)
+    expect(bylineOf()).toBe('Your Pluma')
+  })
+
+  it('a Pluma post by someone else reads "<Name>\'s Pluma" (#14)', () => {
+    render(<SnapDetail snap={snap({ by: 'ben', origin: 'pluma' })} me="ana" names={NAMES} />)
+    expect(bylineOf()).toBe("Ben's Pluma")
+  })
+
+  it('a person\'s post is unchanged: "You" for the member, the name for anyone else (#14)', () => {
+    const { unmount } = render(<SnapDetail snap={snap({ by: 'ana' })} me="ana" names={NAMES} />)
+    expect(bylineOf()).toBe('You')
+    unmount()
+    render(<SnapDetail snap={snap({ by: 'ben' })} me="ana" names={NAMES} />)
+    expect(bylineOf()).toBe('Ben')
+  })
+
   it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
     render(<SnapDetail snap={snap({ origin: 'pluma', caption: 'Shipped the gate' })} me="ana" names={NAMES} />)
     expect(screen.getByRole('img', { name: 'Shipped the gate' })).toHaveAttribute('src', 'https://img/d')

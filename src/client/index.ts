@@ -7,6 +7,7 @@ export { setTheme, useCowitnessTheme, fieldOn, DEFAULT_THEME, type ThemeTokens }
 export { CowitnessHome, StreakNote, PLUMA_STREAK_NOTE } from './cowitness-home.js'
 export { SnapDetail } from './snap-detail.js'
 export { SnapsArchive } from './snaps-archive.js'
+export { bylineLabel } from './byline.js'
 export { StreakStrip } from './streak-strip.js'
 export { AddSnap } from './add-snap.js'
 export { WitnessSession } from './witness-session.js'

@@ -13,7 +13,7 @@ const row = (o: Partial<SnapRow>): SnapRow => ({ id: 'a', by: 'ana', caption: ''
 describe('pluma moments on screen', () => {
   it('a pluma tile wears the ring and the feather, and names the member\'s pluma', () => {
     render(<CowitnessProvider config={config}><SnapsArchive rows={[row({ id: 'p', origin: 'pluma' }), row({ id: 's' })]} me="ben" names={{ ana: 'Ana', ben: 'Ben' }} /></CowitnessProvider>)
-    expect(screen.getByText("ana's pluma")).toBeInTheDocument()
+    expect(screen.getByText("Ana's Pluma")).toBeInTheDocument()
     expect(screen.getAllByLabelText('Pluma post')).toHaveLength(1)
   })
   it('the streak note shows only when the lane is on', () => {

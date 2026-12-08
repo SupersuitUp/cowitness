@@ -12,6 +12,7 @@ import { otherIn } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
 import { snapAlt } from './snap-alt.js'
+import { bylineLabel } from './byline.js'
 import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
@@ -235,7 +236,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
       <div className="mt-2 flex items-center justify-between">
         <p className="text-xs" style={{ color: MUTED }}>
-          {mine ? 'You' : names[snap.by]}{when ? ` · ${when}` : ''}
+          {bylineLabel(snap, me, names)}{when ? ` · ${when}` : ''}
           {!receipts && mine && snap.witnessedBy ? ` · Seen by ${seenOrder(snap.witnessedBy).map((k) => names[k] ?? k).join(', ')}` : ''}
           {!receipts && mine && !snap.witnessedBy && snap.witnessedAt ? ` · Witnessed by ${names[otherIn(names, me)]}` : ''}
         </p>
