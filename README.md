@@ -647,6 +647,12 @@ already do. Standalone screens may pass their own accent and hairline without co
 `setEmojiReaction` in the root entry provide retry-id and toggle rules; hosts supply any passage
 anchor comparison and persist inside their own transaction.
 
+`ReplyAction({icon, label, onClick, pressed?, onMouseDown?, disabled?, accent?, hairline?, color?})` draws one of
+the small actions under a reply (`icon`: `'heart'`, `'discard'` or `'paste'`) as a 48 x 44 chip in the reaction
+chips' look and size: a hairline ring, an inline icon, a keyboard focus ring, and `label` kept as the button's accessible name and hover title with no
+visible words. `pressed` makes it a toggle (a heart fills in the accent); leave it out for a one-shot action. A thread
+slot draws "Heart", "Discard recording" and "Paste" with it, never as plain words.
+
 Cowitness opens with emojis and typing. It asks for the microphone only on **Add voice**;
 after that one tap the session keeps hands-free speech recording. Configure the host's
 `transcription` adapter to write words automatically after upload. Its optional

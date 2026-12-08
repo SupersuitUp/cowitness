@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.16 (2026-12-08)
+
+- **`ReplyAction`: the actions under a reply are icon chips.** "Heart", "Discard recording" and "Paste" were plain words
+  under every bubble. `ReplyAction` draws each as a 48 x 44 chip in the reaction chips' look and size (hairline ring, a focus ring, accent
+  ring and a filled heart when pressed), with an inline icon and the words kept as its accessible name and title. The
+  Cofounders, Family and First Years templates move their thread actions onto it. Additive.
+
 ## 0.9.15 (2026-12-08)
 
 - **A posted voice reply shows its real length.** A phone's recorder writes a fragmented MP4 whose header can report only
