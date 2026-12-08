@@ -2,6 +2,27 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.15 (2026-12-08)
+
+- **A posted voice reply shows its real length.** A phone's recorder writes a fragmented MP4 whose header can report only
+  its first fragment, and the bubble trusted the audio element: a 4 second reply read 0:02. The length filed with the
+  recording now wins; the element's reading only adds the fraction past the whole second. Found in the family
+  template's local proof.
+- **The bubble never runs past its column.** It was capped at 400 px only, so on a 320 px phone it ran off the edge.
+  It is now at most 400 px and at most the column's width; the waveform gives up width first.
+- **A refused recording says why in plain words.** A closed or missing transcribe route answered `{error:'private'}`,
+  and the person read "wasn't taken (private)". Only a route's own reason about the recording (400, 413, 415, 422)
+  passes through; anything else reads "this app could not write it down".
+- **A take waiting for the network is announced once.** The box shows "Will send when you're back online"; the reply
+  box and the shared discussion no longer repeat "Saved on this phone" under it (`fieldToast`).
+- **The reply box under a moment sits in the 640 px column.** On a wide page it ran the page's full width.
+- **A voice reply is filed with the length its box showed.** The box rounds down (0:04 for 4.6 s) and the send rounded
+  to the nearest second, so the posted bubble read 0:05. Both now round down.
+- **`Discussion` takes `voice: 'words'`.** The library box with its mic, where a take turns into words in the box to
+  read over and the recording is never kept or sent; the reply is filed as spoken. Needs `transcribeUrl`. It replaces an
+  app's own reply bar in the `composer` slot (the Cofounders conversation under an expense, a day, a meeting).
+- **The witnessing box names the button that is there.** On the last snap it said "or just tap Next" over Done.
+
 ## 0.9.14 (2026-12-08)
 
 0.9.13 with a date taken out of a code comment, which the release check refuses; 0.9.13 was tagged and never published. Everything below under 0.9.13 ships here.

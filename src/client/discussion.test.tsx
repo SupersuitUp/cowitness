@@ -75,7 +75,7 @@ describe('the conversation under an item', () => {
     const done = document.getElementById('m-m-voice00001')!
     const bubble = done.querySelector('[data-voice-bubble]') as HTMLElement
     expect(bubble).not.toBeNull()
-    expect(bubble.style.maxWidth).toBe('400px')
+    expect(bubble.style.maxWidth).toBe('min(400px, 100%)')
     expect(within(bubble).getByRole('button', { name: 'Play voice reply from Ada' })).toBeInTheDocument()
     expect(bubble.querySelector('audio')).toHaveAttribute('src', `${API}/voice/m-voice00001/audio`)
     expect(bubble.querySelectorAll('[data-wave] i')).toHaveLength(32)
@@ -194,7 +194,8 @@ describe('the conversation under an item', () => {
     answer = (url) => url.endsWith('/upload-url') ? json(200, { url: 'https://signed', requiredHeaders: {} }) : json(200, { discussion: voiced })
     draw()
     await waitFor(() => expect(mic.take).not.toBeNull())
-    await act(async () => { mic.take!({ key: 'm-new0000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 7200 }) })
+    // The box reads 0:07 for 7.6 s, so it is filed as 7, never rounded up to 8.
+    await act(async () => { mic.take!({ key: 'm-new0000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 7600 }) })
     const box = document.querySelector('[data-voice-field]') as HTMLElement
     expect(await within(box).findByRole('button', { name: 'Play recording' })).toBeInTheDocument()
     expect(within(box).getByRole('checkbox', { name: 'Send the recording too' })).toBeChecked()
@@ -356,5 +357,37 @@ describe('the conversation under an item', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4100) })
     expect(calls.some((c) => c.url === API && c.method === 'GET')).toBe(true)
     expect(screen.getByText('Now written')).toBeInTheDocument()
+  })
+})
+
+// voice: 'words' (the Cofounders conversation under an expense, a day, a meeting): the same box with its mic, and a take
+// turns into words in the box to read over; the recording is never kept or sent. Before, that app kept a reply bar of its
+// own in the composer slot, with a second recorder.
+describe('voice: words, the library box that keeps no recording', () => {
+  it('a take becomes words in the box, with no check and no recording sent, and Send marks the reply as spoken', async () => {
+    answer = (url) => url === '/api/hear' ? json(200, { text: 'Approved, thanks' })
+      : json(200, { discussion: { ...talk, messages: [...talk.messages, { id: 'm-spoken0001', by: 'ada', text: 'Approved, thanks', at: AT, reactions: [] }] } })
+    const user = userEvent.setup()
+    draw({ voice: 'words', transcribeUrl: '/api/hear' })
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'k-spoken0001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 3000 }) })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await waitFor(() => expect(within(box).getByRole('textbox')).toHaveValue('Approved, thanks'))
+    expect(within(box).queryByRole('checkbox', { name: 'Send the recording too' })).toBeNull()
+    await user.click(within(box).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ kind: 'reply', text: 'Approved, thanks', spoken: true })
+    expect(calls.some((c) => c.url.includes('/voice') || c.url.endsWith('/upload-url'))).toBe(false)
+  })
+
+  it('a reply only typed is not marked spoken', async () => {
+    answer = () => json(200, { discussion: talk })
+    const user = userEvent.setup()
+    draw({ voice: 'words', transcribeUrl: '/api/hear' })
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await user.type(within(box).getByRole('textbox'), 'Typed')
+    await user.click(within(box).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
+    expect(calls.find((c) => c.method === 'PATCH')!.body).not.toHaveProperty('spoken')
   })
 })

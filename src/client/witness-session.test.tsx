@@ -28,6 +28,15 @@ describe('WitnessSession, typing only', () => {
   })
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
+  // The fresh review of the proof: on the last snap the box said "or just tap Next" over a button that says Done.
+  it('the box names the button that is there: Next before the last snap, Done on it', () => {
+    const { unmount } = render(<WitnessSession queue={[snap('a'), snap('b')]} me="ana" names={NAMES} onClose={() => {}} />)
+    expect(screen.getByLabelText('Say something back')).toHaveAttribute('placeholder', 'Say something back, or just tap Next')
+    unmount()
+    render(<WitnessSession queue={[snap('a')]} me="ana" names={NAMES} onClose={() => {}} />)
+    expect(screen.getByLabelText('Say something back')).toHaveAttribute('placeholder', 'Say something back, or just tap Done')
+  })
+
   it('shows the oldest first, full screen, with its caption and where it is in the session', () => {
     render(<WitnessSession queue={[snap('a'), snap('b')]} me="ana" names={NAMES} onClose={() => {}} />)
     expect(screen.getByRole('dialog', { name: 'Witness' })).toBeInTheDocument()

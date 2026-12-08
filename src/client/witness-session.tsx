@@ -489,7 +489,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 <textarea
                   id="witness-typed" value={typed} maxLength={MESSAGE_MAX} rows={2}
                   onChange={(e) => { setTyped(e.target.value); setFailed(false) }}
-                  placeholder="Say something back, or just tap Next"
+                  placeholder={`Say something back, or just tap ${last ? 'Done' : 'Next'}`}
                   className="mt-3 w-full resize-none rounded-2xl bg-white/10 px-4 py-3 text-[17px] leading-relaxed text-white outline-none placeholder:text-white/50"
                 />
               </>

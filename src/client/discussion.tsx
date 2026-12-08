@@ -11,7 +11,7 @@ import { forget, indexedDbVault, memoryVault, newRecordingId, type VaultStore } 
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
 import { peaksOf } from './voice-bubble.js'
-import { transcriberAt, useVoiceFieldLook, VoiceReplyBubble } from './voice-reply.js'
+import { fieldToast, transcriberAt, useVoiceFieldLook, VoiceReplyBubble } from './voice-reply.js'
 export { transcriberAt }
 
 // THE CONVERSATION UNDER A SHARED ITEM (a simulation, a bio, an expense, a day): anyone who sees the
@@ -68,8 +68,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   noun: string
   /** The line under the reply bar saying who hears about a reply: "Everyone who sees it is told." */
   told: string
-  /** kept: the microphone records a voice reply that is kept and written down. none: no microphone. */
-  voice?: 'kept' | 'none'
+  /** kept: the microphone records a voice reply that is kept and written down. words: a take turns into words in the
+   *  box to read over, and the recording is never kept or sent (needs `transcribeUrl`). none: no microphone. */
+  voice?: 'kept' | 'words' | 'none'
   /** The phone's vault a voice reply waits in until the server has it. Absent: the provider's, else the package's own. */
   vaultName?: string
   /** The app's own reply bar in place of this one. `send` writes back and answers whether it went through. */
@@ -103,6 +104,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   const voiceStore = useRef<VoiceStore | null>(null)
   const voiceStoreNow = () => (voiceStore.current ??= deviceVoiceStore(`${vaultDbName(vaultName)}-voice-field`))
   const keepsVoice = voice === 'kept' && !compact
+  const wordsOnly = voice === 'words' && !compact
+  // In words mode, whether what is in the box came from a take: the reply is then filed as spoken.
+  const spoken = useRef(false)
   const server = (next: Talk) => { confirmed.current = next; setD(next) }
 
   async function change(body: DiscussionPatch, done?: () => void): Promise<boolean> {
@@ -128,7 +132,8 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     const text = reply
     setSending(true)
     // The box empties with the message drawn; a send that fails puts the words back, so nothing typed is lost.
-    const ok = await change({ kind: 'reply', text, id: newMessageId() }, () => setReply(''))
+    const wasSpoken = spoken.current
+    const ok = await change({ kind: 'reply', text, id: newMessageId(), ...(wasSpoken ? { spoken: true } : {}) }, () => { setReply(''); spoken.current = false })
     if (!ok) setReply((now) => (now.trim() ? now : text))
     setSending(false)
   }
@@ -154,7 +159,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
       for (const [i, a] of audio.entries()) {
         const peaks = await peaksOf(a.blob)
         const words = i === audio.length - 1 ? withNote : undefined
-        server(await sendDiscussionVoice(apiBase, a.blob, Math.max(1, Math.round(a.ms / 1000)), a.key, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
+        server(await sendDiscussionVoice(apiBase, a.blob, Math.max(1, Math.floor(a.ms / 1000)), a.key, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
         latest.current += 1
       }
       setNote('')
@@ -272,10 +277,11 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
           ? composer(send)
           : <div className="cw-voice-reply" style={fieldLook}>
               <VoiceField key={me} store={voiceStoreNow()} id={`discussion:${apiBase}`} member={me} label={`Write a reply about this ${noun}`} placeholder="Say it, or type a reply…"
-                multiline value={reply} onChange={setReply} {...(keepsVoice ? { attachRecording: 'ask' as const } : {})} newKey={newMessageId}
-                {...(keepsVoice && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
+                multiline value={reply} onChange={(v) => { setReply(v); if (!v.trim()) spoken.current = false }} {...(keepsVoice ? { attachRecording: 'ask' as const } : {})} newKey={newMessageId}
+                {...((keepsVoice || wordsOnly) && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
+                {...(wordsOnly ? { onHeard: () => { spoken.current = true } } : {})}
                 onSend={(sent) => sendFromField(sent)} sendDisabled={sending || !reply.trim()}
-                toast={(t) => setNote(t.text)} {...(keepsVoice ? {} : { Mic: NoMic })} />
+                toast={fieldToast(setNote)} {...(keepsVoice || (wordsOnly && transcribeUrl) ? {} : { Mic: NoMic })} />
             </div>}
         {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
         <p className="mt-2 text-sm" style={{ color: MUTED }}>{told}</p>

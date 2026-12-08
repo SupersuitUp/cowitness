@@ -1,7 +1,7 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
-import { deviceVoiceStore, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
+import { defaultWords, deviceVoiceStore, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Comment, Recording } from '../types.js'
 import { NOTHING_HEARD } from '../shared-rules.js'
@@ -56,7 +56,10 @@ export function transcriberAt(url: string): Transcribe {
     const out = (await res.json().catch(() => ({}))) as { text?: unknown; error?: unknown }
     if (res.ok) return { text: typeof out.text === 'string' ? out.text : '' }
     if (res.status >= 500 || res.status === 429) throw new Error(`transcriber answered ${res.status}`)
-    return { refused: typeof out.error === 'string' ? out.error : `refused (${res.status})` }
+    // Only a reason about the recording itself (too long, wrong kind) is the person's to read; a closed or missing
+    // route's word ("private", "not found") is not, so it reads as plain words.
+    const own = [400, 413, 415, 422].includes(res.status) && typeof out.error === 'string' && out.error.trim()
+    return { refused: own || 'this app could not write it down' }
   }
 }
 
@@ -105,7 +108,7 @@ export function SnapReplyField({ snapId, me, onSent, label = 'Reply', placeholde
       for (const [i, a] of audio.entries()) {
         const peaks = await peaksOf(a.blob)
         const words = i === audio.length - 1 ? withNote : undefined
-        onSent(await sendReaction(snapId, a.blob, Math.max(1, Math.round(a.ms / 1000)), a.key, me, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
+        onSent(await sendReaction(snapId, a.blob, Math.max(1, Math.floor(a.ms / 1000)), a.key, me, { ...(peaks ? { peaks } : {}), ...(words ? { text: words } : {}) }))
       }
       // With no transcriber the words in the box were typed beside the take: a reply of their own.
       if (text && !(audio.length && withNote)) await typed(text)
@@ -117,17 +120,23 @@ export function SnapReplyField({ snapId, me, onSent, label = 'Reply', placeholde
   }
 
   return (
-    <div data-snap-reply="">
+    // The approved reading column: at most 640 px, whatever width the app's page gives it.
+    <div data-snap-reply="" style={{ maxWidth: '640px' }}>
       <div className="cw-voice-reply" style={look}>
         <VoiceField key={me} store={storeNow()} id={`snap:${snapId}`} member={me} label={label} placeholder={placeholder}
           multiline value={reply} onChange={setReply} attachRecording="ask" newKey={newRecordingId}
           {...(cfg.transcribeUrl ? { transcribe: transcriberAt(cfg.transcribeUrl) } : {})}
-          onSend={(s) => send(s)} sendDisabled={sending || !reply.trim()} toast={(t) => setNote(t.text)} />
+          onSend={(s) => send(s)} sendDisabled={sending || !reply.trim()} toast={fieldToast(setNote)} />
       </div>
       {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
     </div>
   )
 }
+
+// The box already shows a kept take with "Will send when you're back online"; the note under it does not say it again.
+const KEPT = defaultWords.kept()
+/** A voice field's toast as a note under it, less the kept-take line the box already shows. */
+export const fieldToast = (set: (text: string) => void) => (t: { text: string }) => { if (t.text !== KEPT) set(t.text) }
 
 /** For an app's thread slot: a message's recording as the approved bubble, or null when it has none. */
 export function commentVoice(c: Comment, o: { name: string; me: string; src: string | null; onRetry?(): void }): ReactNode {

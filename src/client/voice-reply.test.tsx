@@ -16,7 +16,7 @@ vi.mock('@supersuit/components/voice-field', async (orig) => {
   return { ...real, deviceVoiceStore: () => (mic.store ??= real.memoryStore()), VoiceField: (p: Parameters<typeof real.VoiceField>[0]) => <real.VoiceField {...p} Mic={p.Mic ?? FakeMic} /> }
 })
 import { configure } from './config.js'
-import { SnapReplyField, VoiceReplyBubble } from './voice-reply.js'
+import { SnapReplyField, VoiceReplyBubble, transcriberAt } from './voice-reply.js'
 
 const API = '/api/c/snaps'
 type Call = { url: string; method: string; body: unknown }
@@ -48,6 +48,14 @@ describe('the reply box under a moment', () => {
     expect(within(box).getByRole('button', { name: /Say it/ })).toBeInTheDocument()
     expect(within(box).getByRole('button', { name: 'Send' })).toBeDisabled()
     expect(screen.queryByText('Add voice')).toBeNull()
+  })
+
+  // The re-shoot at 1440 px: in the family moment page the box ran the page's full width. A reply sits in the approved
+  // 640 px column wherever an app puts it.
+  it('sits in the 640 px column, never the page\'s full width', () => {
+    conf()
+    render(<SnapReplyField snapId="s1" me="ada" onSent={() => {}} />)
+    expect((document.querySelector('[data-snap-reply]') as HTMLElement).style.maxWidth).toBe('640px')
   })
 
   it('a take waits in the box with "Send the recording too" ticked; Send files it with its waveform and the words read over', async () => {
@@ -116,6 +124,20 @@ describe('the reply box under a moment', () => {
   })
 })
 
+describe('the reply box while a take waits for the network', () => {
+  // The re-shoot of the proof: the box said "Will send when you're back online" and the note under it said the same
+  // thing again. The box already shows a kept take and its status, so the note does not repeat it.
+  it('says it once, in the box, never again under it', async () => {
+    answer = (url) => { if (url === '/api/hear') throw new TypeError('Failed to fetch'); return json(200, { id: 's1', comments: [filed] }) }
+    conf('/api/hear')
+    render(<SnapReplyField snapId="s1" me="ada" onSent={() => {}} />)
+    await act(async () => { mic.take!({ key: 'r-wait000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 3000 }) })
+    await waitFor(() => expect(document.querySelector('[data-saved-take]')).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/Saved on this phone/)).toBeNull()
+  })
+})
+
 describe('a posted voice reply', () => {
   it('is one bubble with its words inside, and says when they are still being written down', () => {
     conf()
@@ -123,8 +145,34 @@ describe('a posted voice reply', () => {
     const bubble = document.querySelector('[data-voice-bubble]') as HTMLElement
     expect(within(bubble).getByText('Loved this one')).toBeInTheDocument()
     expect(within(bubble).getByRole('button', { name: 'Play voice reply from Ada' })).toBeInTheDocument()
-    expect(bubble.style.maxWidth).toBe('400px')
+    // At most 400 px, and never wider than the column it sits in (a 320 px phone ran it off the edge).
+    expect(bubble.style.maxWidth).toBe('min(400px, 100%)')
     rerender(<VoiceReplyBubble text="" recording={{ ...filed.recording!, status: 'transcribing' }} name="Ada" mine src="/a" />)
     expect(within(document.querySelector('[data-voice-bubble]') as HTMLElement).getByText('Writing down what was said…')).toBeInTheDocument()
+  })
+
+  // A phone's recorder writes a fragmented MP4 whose header reports only its first fragment, so the audio element said a
+  // 4 second reply was 0:02. The length filed with the recording wins over what the element reads.
+  it('shows the length filed with the recording, not a shorter one the audio element reads from the header', async () => {
+    conf()
+    render(<VoiceReplyBubble text="Loved this one" recording={{ ...filed.recording!, durationSec: 4 }} name="Ada" mine src="/a" />)
+    const audio = document.querySelector('[data-voice-bubble] audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'duration', { configurable: true, get: () => 2.05 })
+    await act(async () => { audio.dispatchEvent(new Event('loadedmetadata')); audio.dispatchEvent(new Event('durationchange')) })
+    expect(document.querySelector('[data-voice-bubble] [data-time]')!.textContent).toBe('0:04')
+  })
+})
+
+describe('the transcriber over an app route', () => {
+  // A closed or missing route answered {error:'private'}, and the person read "wasn't taken (private)" under a box that
+  // said the take would send. A refusal says why in plain words; only the route's own reasons (too long, wrong kind) pass.
+  it('never shows a person the raw word a closed route answered', async () => {
+    answer = () => json(404, { error: 'private' })
+    const out = await transcriberAt('/t')('k', new Blob(['a'], { type: 'audio/webm' }), 1000)
+    expect(out).toEqual({ refused: 'this app could not write it down' })
+  })
+  it('passes on a reason the route gave about the recording itself', async () => {
+    answer = () => json(413, { error: 'too long' })
+    expect(await transcriberAt('/t')('k', new Blob(['a']), 1000)).toEqual({ refused: 'too long' })
   })
 })
