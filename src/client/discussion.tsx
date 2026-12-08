@@ -1,14 +1,14 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
-import { deviceVoiceStore, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
+import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type Transcribe, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { applyDiscussionPatch, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
 import { NOTHING_HEARD } from '../shared-rules.js'
 import { clientConfig } from './config.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
-import { audioOf, forget, indexedDbVault, isEmpty, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
+import { forget, indexedDbVault, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
 import { peaksOf, VoiceBubble } from './voice-bubble.js'
@@ -180,21 +180,17 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     else if (text) await sendTyped()
   }
 
-  // A voice reply an earlier version's recorder kept in the vault because the server never confirmed it is
-  // sent on the next visit, and let go only once the server has it. Nothing new is written there now.
-  const resent = useRef(false)
+  // A voice reply an earlier version's recorder kept in the vault carries no member, so it cannot be sent under whoever is
+  // signed in now: on a shared device that posted one person's voice under another's name (SupersuitUp/cowitness#12).
+  // Nobody can prove whose it is, so it is let go unsent. Nothing new is written there now.
+  const dropped = useRef(false)
   useEffect(() => {
-    if (!keepsVoice || resent.current) return
-    resent.current = true
+    if (!keepsVoice || dropped.current) return
+    dropped.current = true
     void (async () => {
       const store = vaultNow()
       for (const rec of await store.all().catch(() => [])) {
-        if (rec.noteId !== noteKey(apiBase) || !rec.stopped || isEmpty(rec)) continue
-        try {
-          server(await sendDiscussionVoice(apiBase, audioOf(rec), rec.durationSec, rec.id))
-          latest.current += 1
-          await forget(store, rec.id)
-        } catch { /* still held; the next visit tries again */ }
+        if (rec.noteId === noteKey(apiBase)) await forget(store, rec.id).catch(() => {})
       }
     })()
   }, [keepsVoice, apiBase])
@@ -289,7 +285,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
         {composer
           ? composer(send)
           : <div className="cw-voice-reply" style={fieldLook}>
-              <VoiceField store={voiceStoreNow()} id={`discussion:${apiBase}`} label={`Write a reply about this ${noun}`} placeholder="Say it, or type a reply…"
+              <VoiceField key={me} store={voiceStoreNow()} id={`discussion:${apiBase}`} member={me} label={`Write a reply about this ${noun}`} placeholder="Say it, or type a reply…"
                 multiline value={reply} onChange={setReply} {...(keepsVoice ? { attachRecording: 'ask' as const } : {})} newKey={newMessageId}
                 {...(keepsVoice && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
                 onSend={(sent) => sendFromField(sent)} sendDisabled={sending || !reply.trim()}
@@ -326,3 +322,9 @@ function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message;
 
 // Where the discussion keeps no voice, the field draws no microphone.
 function NoMic() { return null }
+
+/** Sign-out: forget every unsent reply (words and kept recordings) this member left on this device, in every discussion.
+ *  Other members' stay. `vaultName` is the one the app gives <Discussion>, if it gives one. */
+export async function forgetDiscussionDrafts(me: string, vaultName?: string): Promise<void> {
+  await forgetMemberDrafts(deviceVoiceStore(`${vaultDbName(vaultName)}-voice-field`), me)
+}

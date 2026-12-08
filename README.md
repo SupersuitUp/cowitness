@@ -597,11 +597,15 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 ### Shared discussions and optional voice
 
 `<Discussion>`'s reply bar is the component library's voice field (`@supersuit/components/voice-field`, a peer
-dependency, ^0.7.13, its styles imported by the package) with `attachRecording: 'ask'` on: a take waits in the box
+dependency, ^0.7.15, its styles imported by the package) with `attachRecording: 'ask'` on: a take waits in the box
 with play and remove, above the words, with a "Send the recording too" check that starts ticked. Ticked, Send files it
 as a kept voice reply (`sendDiscussionVoice`: ticket, bytes, filing), and the take leaves the phone only once the
 filing answered. Unticked, the take stays faded in the box and Send posts only the words; the take then leaves the
-phone. The field keeps its drafts and takes in the browser database `<vaultName>-voice-field`. With `voice="none"` the
+phone. The field keeps its drafts and takes in the browser database `<vaultName>-voice-field`, per member: the box is
+keyed by `me`, so the next member signed in on the same device opens an empty box (cowitness#12). A reply kept before
+members were named is shown to nobody and dropped, and so is a reply an earlier version's recorder left in the vault: it
+is never sent under whoever is signed in. At sign-out, call `forgetDiscussionDrafts(me, vaultName?)` to forget that
+member's unsent replies on the device; other members' stay. With `voice="none"` the
 field draws no microphone. The box takes the provider's look through `--vf-*` variables, and its words give way in a
 narrow column (cowitness#11).
 

@@ -48,5 +48,5 @@ export {
   type ShrinkResult, type ShrinkOptions, type ShrinkEngine, type ShrinkTarget,
 } from './shrink-video.js'
 // The conversation under any shared item: reactions on it and on each message, typed and kept voice replies.
-export { Discussion, sendDiscussionVoice, transcriberAt } from './discussion.js'
+export { Discussion, forgetDiscussionDrafts, sendDiscussionVoice, transcriberAt } from './discussion.js'
 export { VoiceBubble, peaksOf, resampleLevels, BUBBLE_BARS, BUBBLE_MAX_PX } from './voice-bubble.js'

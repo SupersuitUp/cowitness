@@ -21,7 +21,7 @@ vi.mock('@supersuit/components/voice-field', async (orig) => {
   }
   return { ...real, deviceVoiceStore: () => (mic.store ??= real.memoryStore()), VoiceField: (p: Parameters<typeof real.VoiceField>[0]) => <real.VoiceField {...p} Mic={p.Mic ?? FakeMic} /> }
 })
-import { Discussion } from './discussion.js'
+import { Discussion, forgetDiscussionDrafts } from './discussion.js'
 import { beginRecording, endRecording, keepChunk, memoryVault } from './recording-vault.js'
 
 const API = '/api/fy/sessions/s1/discussion'
@@ -289,18 +289,64 @@ describe('the conversation under an item', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('sends a voice reply this phone kept, on the next visit, and lets it go once the server has it', async () => {
+  // An earlier version's recorder kept a reply in the vault with no member on it (SupersuitUp/cowitness#12). Sent on the
+  // next visit, it went up under whoever was signed in then: on a shared device, someone else's voice under their name.
+  // Nobody can prove whose it is, so it is dropped and never sent.
+  it('a voice reply an earlier version kept with no member on it is never sent under whoever is signed in, and is dropped', async () => {
     const store = held.store!
     await beginRecording(store, { id: 'r-held000001', noteId: `discussion:${API}`, mimeType: 'audio/mp4' })
     await keepChunk(store, 'r-held000001', new Blob(['sound'], { type: 'audio/mp4' }))
     await endRecording(store, 'r-held000001', 5)
-    const voiced = { ...talk, messages: [...talk.messages, { id: 'r-held000001', by: 'ada', text: '', at: AT, recording: { path: 'p/c.m4a', contentType: 'audio/mp4', durationSec: 5, status: 'transcribing' as const }, reactions: [] }] }
-    answer = (url) => url.endsWith('/upload-url') ? json(200, { messageId: 'r-held000001', url: 'https://signed', requiredHeaders: {} }) : json(200, { discussion: voiced })
-    draw()
-    await waitFor(() => expect(calls.map((c) => c.url)).toEqual([`${API}/voice/upload-url`, `${API}/voice`]))
-    expect(calls[1].body).toEqual({ messageId: 'r-held000001', contentType: 'audio/mp4', durationSec: 5 })
-    await waitFor(() => expect(document.getElementById('m-r-held000001')).not.toBeNull())
-    expect(await store.all()).toEqual([])
+    draw({ me: 'bo' })
+    await waitFor(async () => expect(await store.all()).toEqual([]))
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(calls.filter((c) => c.url.includes('/voice'))).toEqual([])
+  })
+
+  // AN UNSENT REPLY BELONGS TO THE MEMBER WHO MADE IT (SupersuitUp/cowitness#12): a family tablet is signed into by
+  // more than one person, and the box must never hand the next one the last one's words or recording to send.
+  it("the next member on the same device opens an empty reply box, never the last member's words or recording", async () => {
+    const user = userEvent.setup()
+    const first = draw({ me: 'ada' })
+    await waitFor(() => expect(mic.take).not.toBeNull())
+    await act(async () => { mic.take!({ key: 'm-ada0000001', blob: new Blob(['sound'], { type: 'audio/webm' }), ms: 4000 }) })
+    await screen.findByRole('button', { name: 'Play recording' })
+    await user.type(screen.getByRole('textbox', { name: 'Write a reply about this simulation' }), 'Ada unsent')
+    first.unmount()
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    const second = draw({ me: 'bo' })
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Play recording' })).toBeNull()
+    second.unmount()
+    draw({ me: 'ada' })
+    expect(await screen.findByDisplayValue('Ada unsent')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Play recording' })).toBeInTheDocument()
+  })
+
+  it('a reply box kept before members were named shows for nobody', async () => {
+    const { memoryStore } = await import('@supersuit/components/voice-field')
+    mic.store = memoryStore()
+    await mic.store.put('kv', `vfdraft:discussion:${API}`, 'whose words?')
+    await mic.store.put('blobs', 'm-old0000001', new Blob(['sound']))
+    await mic.store.put('kv', `vftakes:discussion:${API}`, [{ key: 'm-old0000001', ms: 3000 }])
+    draw({ me: 'bo' })
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Play recording' })).toBeNull()
+    expect(await mic.store.get('blobs', 'm-old0000001')).toBeUndefined()
+  })
+
+  it("signing out forgets that member's unsent replies on this device", async () => {
+    const user = userEvent.setup()
+    const first = draw({ me: 'ada' })
+    await user.type(screen.getByRole('textbox', { name: 'Write a reply about this simulation' }), 'Ada unsent')
+    first.unmount()
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    await forgetDiscussionDrafts('ada')
+    draw({ me: 'ada' })
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('')
   })
 
   it('checks back while words are being written down', async () => {
