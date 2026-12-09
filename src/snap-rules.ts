@@ -103,7 +103,7 @@ export function applySnapPatch(
       if (!c) throw new RuleError('reaction not found', 404)
       if (c.by !== actor) throw new RuleError('only your own reaction can be discarded', 403)
       if (c.discardedAt) return s
-      if (!canDiscardReaction(c, actor)) throw new RuleError('only a wordless recording can be discarded after transcription', 400)
+      if (!canDiscardReaction(c, actor)) throw new RuleError('only a voice comment can be deleted', 400)
       return { ...s, comments: s.comments!.map((c) => c.id === patch.commentId ? { ...c, discardedAt: now } : c) }
     }
     case 'hide':
@@ -300,8 +300,10 @@ export function addVoiceReaction(s: Snap, actor: Member, commentId: string, rec:
 
 type Spoken = Comment & { recording: Recording }
 
+// Whoever recorded a voice comment may delete it, at any time, words and all (the owner asked for it). It leaves the conversation; its bytes are kept, as every recording's are. A transcription
+// still running for it writes nothing once it is gone (store.ts, stillThisRun).
 export const canDiscardReaction = (c: Comment, actor: Member): boolean =>
-  c.by === actor && !!c.recording && !c.text.trim() && !c.images?.length && c.recording.status !== 'transcribing' && !c.discardedAt
+  c.by === actor && !!c.recording && !c.discardedAt
 
 function onRecording(s: Snap, commentId: string, change: (c: Spoken) => Comment): Snap {
   const target = (s.comments ?? []).find((c) => c.id === commentId)

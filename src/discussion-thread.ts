@@ -37,6 +37,8 @@ export interface Discussion {
 export type DiscussionPatch =
   | { kind: 'reply'; text: unknown; spoken?: unknown; id?: unknown }
   | { kind: 'react'; emoji: unknown; value: unknown; message?: unknown }
+  /** Delete one of your own voice notes, words and all. Its bytes stay in storage. */
+  | { kind: 'delete'; message: unknown }
 
 /** A refusal a person is told about, with its status. A RuleError, so every route answers it in its own words. */
 export class DiscussionError extends RuleError {
@@ -83,7 +85,8 @@ export function parseDiscussionPatch(body: unknown): DiscussionPatch {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   if (b.kind === 'reply') return { kind: 'reply', text: b.text, ...(b.spoken === undefined ? {} : { spoken: b.spoken }), ...(b.id === undefined ? {} : { id: b.id }) }
   if (b.kind === 'react') return { kind: 'react', emoji: b.emoji, value: b.value, ...(b.message === undefined ? {} : { message: b.message }) }
-  throw new DiscussionError('say what to do: kind reply or react', 400)
+  if (b.kind === 'delete') return { kind: 'delete', message: b.message }
+  throw new DiscussionError('say what to do: kind reply, react or delete', 400)
 }
 
 /** Where a message is, by its place or its id; -1 when it is not here. */
@@ -135,8 +138,21 @@ export function applyDiscussionPatch(d: Discussion, m: string, p: DiscussionPatc
     const { reactions, changed } = setEmojiReaction(d.messages[at].reactions ?? [], mark, p.value)
     return changed ? { ...d, messages: d.messages.map((x, i) => (i === at ? { ...x, reactions } : x)), updatedAt: now } : d
   }
-  throw new DiscussionError('say what to do: kind reply or react', 400)
+  if (p.kind === 'delete') {
+    const at = typeof p.message === 'string' ? messageIndex(d, p.message) : -1
+    // Gone already: a resend after a lost answer changes nothing.
+    if (at < 0) return d
+    const x = d.messages[at]
+    if (!canDeleteMessage(x, m)) throw new DiscussionError(x.by === m ? 'only a voice note can be deleted' : 'only the person who recorded it can delete it', 403)
+    const messages = d.messages.filter((_, i) => i !== at)
+    return { ...d, messages, lastBy: messages.at(-1)?.by ?? null, updatedAt: now }
+  }
+  throw new DiscussionError('say what to do: kind reply, react or delete', 400)
 }
+
+/** Whether `m` may delete this message: their own voice note, at any time. A running transcription
+ *  for it then finds nothing to write to and writes nothing. */
+export const canDeleteMessage = (x: Message, m: string): boolean => x.by === m && !!x.recording && !!x.id
 
 /** A kept voice note, filed as a message whose words arrive later (or with them, when the person sent words they
  *  read over with it). Once per id: a resend changes nothing. */

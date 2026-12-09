@@ -431,7 +431,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     // A run overtaken by a newer one (Try again after it stalled) writes nothing: not its words over
     // the newer ones, and not a cleared status while the newer run is still going.
     const stillThisRun = (s: Snap<M>) => {
-      const now = (s.comments ?? []).find((x) => x.id === commentId)?.recording
+      const was = (s.comments ?? []).find((x) => x.id === commentId)
+      if (was?.discardedAt) return false
+      const now = was?.recording
       return now?.status === 'transcribing' && rec.startedAt !== undefined && now.startedAt === rec.startedAt
     }
     let words: string

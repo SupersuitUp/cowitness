@@ -37,8 +37,9 @@ export function VoiceReplyBubble({ text, recording: rec, name, mine, src, onRetr
   text: string; recording: Recording; name: string; mine: boolean; src: string; onRetry?(): void
 }) {
   const { ink: INK, muted: MUTED } = useCowitnessTheme()
-  const words = text
-    ? <p className="whitespace-pre-wrap" style={{ margin: 0, fontSize: 15, lineHeight: '22px', color: INK, overflowWrap: 'anywhere' }}>{text}</p>
+  // Words, once written down, are the bubble's karaoke text; until then, what is happening to them.
+  const words = text.trim()
+    ? null
     : rec.status === 'transcribing'
     ? <p className="text-sm" style={{ margin: 0, color: MUTED }}>Writing down what was said…</p>
     : rec.status === 'failed'
@@ -47,7 +48,7 @@ export function VoiceReplyBubble({ text, recording: rec, name, mine, src, onRetr
         {mine && onRetry && <button type="button" onClick={onRetry} className="ml-2 underline underline-offset-2" style={{ color: INK, minHeight: 44, marginTop: -12, marginBottom: -12, verticalAlign: 'middle' }}>Try again</button>}
       </p>
     : null
-  return <VoiceBubble src={src} label={`voice reply from ${name}`} durationSec={rec.durationSec} peaks={rec.peaks}>{words}</VoiceBubble>
+  return <VoiceBubble src={src} label={`voice reply from ${name}`} durationSec={rec.durationSec} peaks={rec.peaks} transcript={text}>{words}</VoiceBubble>
 }
 
 /** The field's transcriber over an app route that takes the raw audio and answers `{ text }`. A refusal (4xx) keeps

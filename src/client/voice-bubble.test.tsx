@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { CowitnessProvider } from './provider.js'
 import { clientConfig } from './config.js'
 import { BUBBLE_BARS, VoiceBubble } from './voice-bubble.js'
+import { estimateWordTimes } from '../karaoke.js'
 import { useVoiceFieldLook } from './voice-reply.js'
 import type { ThemeTokens } from './theme.js'
 
@@ -91,5 +92,31 @@ describe('a failed voice reply', () => {
     expect(retry.style.marginTop).toBe('-12px')
     expect(retry.style.marginBottom).toBe('-12px')
     expect(retry.style.verticalAlign).toBe('middle')
+  })
+})
+
+// The owner asked for karaoke text on every voice note, any word a place to play from.
+describe('a posted voice note\'s words as karaoke text', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('draws every word of the transcript as its own place to tap, and the screen reader reads the words once, whole', () => {
+    const { container, getByText } = render(<VoiceBubble src="/a.m4a" label="voice reply" durationSec={3} transcript="one two three" />)
+    const words = [...container.querySelectorAll<HTMLElement>('[data-karaoke] [data-word]')]
+    expect(words.map((w) => w.textContent)).toEqual(['one', 'two', 'three'])
+    expect(getByText('one two three')).toBeInTheDocument()
+    // Nothing lights before the note is played.
+    expect(container.querySelector('[data-lit]')).toBeNull()
+  })
+
+  it('a tap on a word plays the note from where that word is said, and lights it', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const { container, findByText } = render(<VoiceBubble src="/a.m4a" label="voice reply" durationSec={3} transcript="one two three" />)
+    const audio = container.querySelector('audio')!
+    const two = container.querySelectorAll<HTMLElement>('[data-word]')[1]
+    two.click()
+    expect(play).toHaveBeenCalled()
+    expect(audio.currentTime).toBe(estimateWordTimes('one two three', 3)[1].s)
+    expect(audio.currentTime).toBeGreaterThan(0)
+    await findByText('two', { selector: '[data-lit]' })
   })
 })

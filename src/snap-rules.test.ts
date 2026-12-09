@@ -362,14 +362,15 @@ describe('emoji-first and optional spoken reactions', () => {
     expect(applySnapPatch(snap(), 'ana', { kind: 'reaction', emoji: '🦄', value: true }, { now: NOW }).reactions).toEqual([{ by: 'ana', emoji: '🦄', at: NOW }])
     expect(() => applySnapPatch(snap(), 'ana', { kind: 'reaction', emoji: '🦄🦄', value: true })).toThrow(/reaction/)
   })
-  it('can discard only the actor’s own wordless settled voice reaction, retaining its record', () => {
+  it('deletes the actor’s own voice comment at any time, words and all, retaining its record', () => {
     const c = { id: 'c1', by: 'ana', text: '', at: NOW, recording: { path: 'audio', contentType: 'audio/mp4', durationSec: 4, status: 'failed' as const, reason: NOTHING_HEARD } }
     const s = snap({ comments: [c] })
     const changed = applySnapPatch(s, 'ana', { kind: 'discard-reaction', commentId: 'c1' }, { now: NOW })
     expect(changed.comments).toEqual([{ ...c, discardedAt: NOW }])
     expect(() => applySnapPatch(s, 'ben', { kind: 'discard-reaction', commentId: 'c1' })).toThrow(/own/)
-    for (const bad of [{ ...c, text: 'words' }, { ...c, recording: { ...c.recording, status: 'transcribing' as const } }, { ...c, recording: undefined }]) {
-      expect(() => applySnapPatch(snap({ comments: [bad] }), 'ana', { kind: 'discard-reaction', commentId: 'c1' })).toThrow(/wordless/)
+    for (const ok of [{ ...c, text: 'words' }, { ...c, recording: { ...c.recording, status: 'transcribing' as const } }]) {
+      expect(applySnapPatch(snap({ comments: [ok] }), 'ana', { kind: 'discard-reaction', commentId: 'c1' }, { now: NOW }).comments?.[0].discardedAt).toBe(NOW)
     }
+    expect(() => applySnapPatch(snap({ comments: [{ ...c, text: 'typed', recording: undefined }] }), 'ana', { kind: 'discard-reaction', commentId: 'c1' })).toThrow(/voice comment/)
   })
 })

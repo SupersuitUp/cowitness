@@ -1,6 +1,6 @@
 {
   "name": "@supersuit/cowitness",
-  "version": "0.9.17",
+  "version": "0.9.18",
   "description": "Cowitness: share a moment of your day and the people you share with witness it, one at a time, and can answer typed or spoken. Rules, a Firestore store, Next.js route handlers and React screens, for any app that says who the people are and where things are kept.",
   "type": "module",
   "exports": {
@@ -62,6 +62,7 @@
     "voice"
   ],
   "dependencies": {
+    "@supersuit/artifacts": "^0.80.0",
     "@supersuit/streak-steward": "^0.1.1",
     "mediabunny": "1.66.5",
     "server-only": "^0.0.1"

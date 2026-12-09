@@ -3,7 +3,7 @@
 import '@supersuit/components/voice-field/styles.css'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { applyDiscussionPatch, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
+import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
 import { clientConfig } from './config.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
@@ -96,6 +96,8 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   const [hint, setHint] = useState('')
   const [note, setNote] = useState('')
   const [reactingTo, setReactingTo] = useState<string | null>(null)
+  // A delete asks once, in place, before it goes: "Delete it" or "Keep it".
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [onPhone, setOnPhone] = useState(false)
   useEffect(() => { setOnPhone(true) }, [])
   const vault = useRef<VaultStore | null>(null)
@@ -264,6 +266,12 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                     : <>
                         {(x.reactions ?? []).length > 0 && <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} existingOnly onToggle={onMessage(key, at)} />}
                         <button type="button" onClick={() => setReactingTo(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>React to this message</button>
+                        {canDeleteMessage(x, me) && (confirmDelete === key
+                          ? <>
+                              <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>
+                              <button type="button" onClick={() => setConfirmDelete(null)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Keep it</button>
+                            </>
+                          : <button type="button" onClick={() => setConfirmDelete(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Delete voice note</button>)}
                       </>}
                 </div>
               </li>

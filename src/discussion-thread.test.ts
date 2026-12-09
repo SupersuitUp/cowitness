@@ -2,7 +2,7 @@ import { DISCUSSION_EMOJIS } from './discussion.js'
 import { isRuleError } from './errors.js'
 import {
   DiscussionError, DISCUSSION_MESSAGE_MAX, DISCUSSION_MESSAGES_MAX, addVoiceMessage, applyDiscussionPatch, awaitingWord, discussionRecipients,
-  emptyDiscussion, messageIndex, parseDiscussionPatch, retryTranscript, settleTranscript,
+  canDeleteMessage, emptyDiscussion, messageIndex, parseDiscussionPatch, retryTranscript, settleTranscript,
 } from './discussion-thread.js'
 import type { Recording } from './types.js'
 
@@ -174,5 +174,38 @@ describe('who is told', () => {
   it('with no owner, the item\'s audience stands in for one', () => {
     expect(discussionRecipients(d, 'cy', { kind: 'react' }, null, everyone).sort()).toEqual(['ada', 'bo', 'di'])
     expect(discussionRecipients(d, 'cy', { kind: 'reply' }, null, ['ada', 'cy']).sort()).toEqual(['ada', 'bo'])
+  })
+})
+
+describe('deleting a voice note (the owner asked to be able to delete voice comments)', () => {
+  const rec: Recording = { path: 'a/m.m4a', contentType: 'audio/mp4', durationSec: 3 }
+  const two = () => {
+    const d = addVoiceMessage(emptyDiscussion('e1', t(0)), 'ada', { id: 'm-voice0001', recording: rec, text: 'said and written' }, t(1))
+    return applyDiscussionPatch(d, 'bo', { kind: 'reply', text: 'typed back', id: 'm-typed0001' }, t(2))
+  }
+
+  it('its author deletes it, words and all; the last writer is whoever wrote last of what is left', () => {
+    const d = applyDiscussionPatch(two(), 'ada', { kind: 'delete', message: 'm-voice0001' }, t(3))
+    expect(d.messages.map((x) => x.id)).toEqual(['m-typed0001'])
+    expect(d.lastBy).toBe('bo')
+    expect(d.updatedAt).toBe(t(3))
+    // A resend after a lost answer: already gone, nothing changes.
+    expect(applyDiscussionPatch(d, 'ada', { kind: 'delete', message: 'm-voice0001' }, t(4))).toBe(d)
+  })
+
+  it('nobody else can delete it, and a typed message is not a voice note', () => {
+    expect(err(() => applyDiscussionPatch(two(), 'bo', { kind: 'delete', message: 'm-voice0001' }, t(3))).status).toBe(403)
+    expect(err(() => applyDiscussionPatch(two(), 'bo', { kind: 'delete', message: 'm-typed0001' }, t(3))).message).toMatch(/voice note/)
+    expect(canDeleteMessage(two().messages[0], 'ada')).toBe(true)
+    expect(canDeleteMessage(two().messages[0], 'bo')).toBe(false)
+  })
+
+  it('a transcript arriving after the delete writes nothing anywhere', () => {
+    const d = applyDiscussionPatch(two(), 'ada', { kind: 'delete', message: 'm-voice0001' }, t(3))
+    expect(() => settleTranscript(d, 'm-voice0001', { text: 'late words' })).toThrow(/not here/)
+  })
+
+  it('reads a delete from a request body', () => {
+    expect(parseDiscussionPatch({ kind: 'delete', message: 'm-voice0001' })).toEqual({ kind: 'delete', message: 'm-voice0001' })
   })
 })

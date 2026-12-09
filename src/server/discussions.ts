@@ -157,6 +157,9 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
       tell(tile, 'message', m, next, { kind: 'reply' }, { messageId: next.messages.at(-1)?.id })
       indexed(tile, itemId)
       counted(tile, 'reply-typed', m)
+    } else if (p.kind === 'delete') {
+      // A deleted voice note leaves search too; nobody is told.
+      indexed(tile, itemId)
     } else if (p.value === true) {
       const at = p.message === undefined ? undefined : messageIndex(next, p.message)
       tell(tile, 'reacted', m, next, { kind: 'react', message: at }, { messageId: at === undefined ? undefined : next.messages[at]?.id })

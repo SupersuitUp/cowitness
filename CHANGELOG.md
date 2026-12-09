@@ -2,6 +2,23 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.18 (2026-12-09)
+
+- **Karaoke text on every voice note, by default.** A posted voice note's words light one at a time as it plays, the
+  words still to come are muted, and a tap on any word plays the note from there. This holds for a voice reply under a
+  moment (`VoiceReplyBubble`, `commentVoice`), a voice note in a discussion, and a voice snap (`VoiceMedia`). The word
+  highlight is `@supersuit/artifacts/karaoke`'s, the same rules a read-aloud page uses, now a dependency. The
+  transcriber gives no word times, so `estimateWordTimes(text, durationSec, peaks?)` estimates them: by letters, with
+  a pause after punctuation, laid over the stretches of the waveform that carry sound. `VoiceBubble` takes
+  `transcript`; `CompactAudio` takes `above`, which draws words that follow the note; `KaraokeText` is exported for an
+  app that draws its own bubble. A screen reader reads the words once, whole.
+- **Delete your own voice comment, at any time, words and all.** `canDiscardReaction` no longer limits a delete to a
+  wordless recording: whoever recorded a voice comment may delete it, even while it is being written down (a
+  transcription still running for it writes nothing once it is gone). Its bytes stay in storage. A discussion takes a
+  new patch, `{ kind: 'delete', message }`, for the author's own voice note (`canDeleteMessage`), and `<Discussion>`
+  offers "Delete voice note" on your own, asking once ("Delete it" / "Keep it"). An app that labels its button
+  "Discard recording" now shows it on every voice comment of the member's own.
+
 ## 0.9.17 (2026-12-08)
 
 - **A Pluma post names the Pluma** (fixes #14). The snap page said "You" and the archive said "<key>'s pluma" for a post a member's Pluma made. Both now read "Your Pluma" on the member's own post and "<Name>'s Pluma" on anyone else's, through one exported helper, `bylineLabel`. An app that patched the label locally can drop the patch.

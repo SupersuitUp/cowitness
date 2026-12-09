@@ -391,3 +391,29 @@ describe('voice: words, the library box that keeps no recording', () => {
     expect(calls.find((c) => c.method === 'PATCH')!.body).not.toHaveProperty('spoken')
   })
 })
+
+// The owner asked to be able to delete voice comments.
+describe('deleting your own voice note', () => {
+  it('is offered only on your own voice notes, asks once, then sends the delete and draws it gone', async () => {
+    const user = userEvent.setup()
+    draw()
+    const mine = document.getElementById('m-m-voice00001')!
+    expect(within(document.getElementById('m-m-voice00002')!).queryByRole('button', { name: 'Delete voice note' })).toBeNull()
+    expect(within(document.getElementById('m-m-typed00001')!).queryByRole('button', { name: 'Delete voice note' })).toBeNull()
+    await user.click(within(mine).getByRole('button', { name: 'Delete voice note' }))
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+    await user.click(within(mine).getByRole('button', { name: 'Delete it' }))
+    expect(document.getElementById('m-m-voice00001')).toBeNull()
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ kind: 'delete', message: 'm-voice00001' }))
+  })
+
+  it('Keep it leaves it where it was', async () => {
+    const user = userEvent.setup()
+    draw()
+    const mine = document.getElementById('m-m-voice00001')!
+    await user.click(within(mine).getByRole('button', { name: 'Delete voice note' }))
+    await user.click(within(mine).getByRole('button', { name: 'Keep it' }))
+    expect(within(mine).getByRole('button', { name: 'Delete voice note' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+  })
+})

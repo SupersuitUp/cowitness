@@ -3,6 +3,7 @@
 import { barsFromSamples } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatClock } from './recorder.js'
+import { KaraokeText } from './karaoke-text.js'
 import { useCowitnessTheme } from './theme.js'
 
 // A POSTED VOICE NOTE IS ONE BUBBLE (the approved voice note design, on the voice field's approved waveform look): a round play
@@ -57,11 +58,14 @@ export async function peaksOf(blob: Blob, n = BUBBLE_BARS): Promise<number[] | u
   } catch { return undefined }
 }
 
-export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
+export function VoiceBubble({ src, label, durationSec = 0, peaks, transcript, children }: {
   src: string; label: string; durationSec?: number
   /** The levels kept with the note when it was filed. */
   peaks?: number[]
-  /** The transcript, or what is happening to it, drawn inside the bubble under the waveform. */
+  /** What was said. Given, it is drawn as karaoke text under the waveform: the word being said lights as the note
+   *  plays, and a tap on a word plays from there (the owner asked for it on every voice note). */
+  transcript?: string
+  /** What is happening to the transcript (or the app's own words), drawn inside the bubble under the waveform. */
   children?: ReactNode
 }) {
   const { ink: INK, onInk: ON_INK, hairline: HAIRLINE, accent: ACCENT, bg: BG, muted: MUTED } = useCowitnessTheme()
@@ -73,12 +77,14 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
   // 2 s), so the element's reading never shortens the length filed with the recording; it only adds the fraction.
   const readLength = () => { const d = ref.current?.duration; if (d && Number.isFinite(d)) setDuration(Math.max(durationSec, d)) }
   const [error, setError] = useState(false)
+  // Whether the note has been played since it was drawn: until then no word lights and none is muted.
+  const [started, setStarted] = useState(false)
   const [read, setRead] = useState<number[] | null>(null)
   const generation = useRef(0)
   useEffect(() => {
     const audio = ref.current
     generation.current += 1
-    setPlaying(false); setPosition(0); setDuration(durationSec); setError(false)
+    setPlaying(false); setPosition(0); setDuration(durationSec); setError(false); setStarted(false)
     return () => { generation.current += 1; audio?.pause() }
   }, [src, durationSec])
   // A note filed before its shape was kept: read it from the audio, where this browser can decode it.
@@ -115,6 +121,19 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
     if (playing) { audio.pause(); setPlaying(false); return }
     const gen = generation.current
     setError(false)
+    try { await audio.play(); if (gen === generation.current) { setPlaying(true); setStarted(true) } }
+    catch { if (gen === generation.current) { setPlaying(false); setError(true) } }
+  }
+  // A tap on a word: play from where it is said.
+  const playFrom = async (sec: number) => {
+    const audio = ref.current
+    if (!audio) return
+    const at = total ? Math.min(Math.max(0, sec), total) : Math.max(0, sec)
+    audio.currentTime = at
+    setPosition(at); setStarted(true)
+    if (playing) return
+    const gen = generation.current
+    setError(false)
     try { await audio.play(); if (gen === generation.current) setPlaying(true) }
     catch { if (gen === generation.current) { setPlaying(false); setError(true) } }
   }
@@ -126,7 +145,7 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
     if (!box.width) return
     const at = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * total
     audio.currentTime = at
-    setPosition(at)
+    setPosition(at); setStarted(true)
   }
   const bar = `color-mix(in srgb, ${INK} 30%, ${BG})`
   return (
@@ -135,7 +154,7 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
       <audio ref={ref} src={src} preload="metadata"
         onLoadedMetadata={readLength}
         onDurationChange={readLength}
-        onTimeUpdate={() => setPosition(ref.current?.currentTime ?? 0)} onEnded={() => { setPlaying(false); setPosition(0) }}
+        onTimeUpdate={() => setPosition(ref.current?.currentTime ?? 0)} onEnded={() => { setPlaying(false); setPosition(0); setStarted(false) }}
         onPause={() => setPlaying(false)} onError={() => { setPlaying(false); setError(true) }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
         <button type="button" onClick={() => { void toggle() }} aria-label={`${playing ? 'Pause' : 'Play'} ${label}`}
@@ -153,6 +172,12 @@ export function VoiceBubble({ src, label, durationSec = 0, peaks, children }: {
         </span>
         <span data-time="" style={{ flex: 'none', fontSize: 15, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: INK }}>{formatClock(left)}</span>
       </div>
+      {transcript?.trim()
+        ? <div style={{ margin: '8px 0 0 4px', minWidth: 0 }}>
+            <KaraokeText text={transcript} durationSec={total || durationSec} peaks={kept ?? read ?? undefined} position={position} started={started}
+              onSeek={(sec) => { void playFrom(sec) }} style={{ fontSize: 15, lineHeight: '22px', color: INK }} />
+          </div>
+        : null}
       {children ? <div style={{ margin: '8px 0 0 4px', minWidth: 0 }}>{children}</div> : null}
       {error && <p role="alert" style={{ margin: '6px 0 0 4px', fontSize: 14, color: MUTED }}>Could not play this recording. Try again.</p>}
     </div>

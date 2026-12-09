@@ -6,6 +6,7 @@ import { mayRetranscribeVoice } from '../voice-rules.js'
 import { clientConfig } from './config.js'
 import { useCowitnessTheme } from './theme.js'
 import { CompactAudio } from './compact-audio.js'
+import { KaraokeText } from './karaoke-text.js'
 
 // A voice snap: the recording, and its words under it once they arrive. Transcribing it again is
 // offered exactly where the server would allow it: its author at any time but a live run, anyone
@@ -37,6 +38,21 @@ export function VoiceMedia({ snap, me = '', tone = 'light' }: { snap: SnapView; 
   }
   const offer = mayRetranscribeVoice({ ...snap, more: undefined, voice }, me, new Date().toISOString())
   const again = (label: string) => offer ? <>{' '}<button type="button" onClick={retry} className="underline underline-offset-2">{label}</button></> : null
+  const color = tone === 'dark' ? '#ffffff' : INK
+  // Words written down, and a recording to play: karaoke text over the player, every word a place to play from.
+  const said = !voice?.status && voice?.text?.trim() ? voice.text : ''
+  if (said && snap.audioUrl) {
+    return (
+      <figure className="px-4 py-6">
+        <CompactAudio src={snap.audioUrl} label="Voice note" durationSec={voice?.durationSec} tone={tone} above={(at) => (
+          <figcaption className="mb-3 text-[17px] leading-relaxed" style={{ color, fontFamily: SERIF }}>
+            <KaraokeText text={said} durationSec={at.total || voice?.durationSec || 0} peaks={voice?.peaks} position={at.position} started={at.started} onSeek={at.playFrom} />
+            {offer && <span style={{ color: MUTED }}>{again('Transcribe again')}</span>}
+          </figcaption>
+        )} />
+      </figure>
+    )
+  }
   return (
     <figure className="px-4 py-6">
       <figcaption className="mb-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: tone === 'dark' ? '#ffffff' : INK, fontFamily: SERIF }}>
