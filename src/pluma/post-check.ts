@@ -7,7 +7,7 @@ import { wordsRefusal } from './words.js'
 // of the proof fields in `extra`, the do-not-contact list over every word the post would store (unset: 503, nothing is
 // posted; this half runs under both proof kinds), then the proof rule (under 'github', every record name, commit hash or issue number sits inside a link to a pinned proof) and
 // no commit or issue number in a repo name; under 'picture', the post's picture is its proof, so it needs an item and
-// its words carry no commit, issue number or link. Null when the post may be filed.
+// its words carry no commit or issue number (linked words are allowed). Null when the post may be filed.
 //
 // `extra` stays the app's own data; these are the only fields read from it: `kind`, `proofs`, `named` (the records the
 // Pluma says it named, which only makes the check stricter), `repos` and `caption` (a second line some apps keep).

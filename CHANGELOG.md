@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.20 (2026-12-09)
+
+- **Picture-proof posts may carry linked words.** Under `proof: 'picture'` (Day Ones), any `captionLinks` refused the
+  post, so a Pluma post could not link the page it was about. The picture stays the proof; linked words now pass, their
+  shape still checked by `validateCaptionLinks` and their URLs still read by the do-not-contact check. A commit hash or
+  an issue number in the words is still refused.
+
 ## 0.9.19 (2026-12-09)
 
 - **Karaoke text keeps its style rules out of its words.** 0.9.18 drew a `<style>` inside each karaoke paragraph, so

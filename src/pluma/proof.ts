@@ -71,11 +71,13 @@ export function proofContext(named: unknown): { doNotContact: string[]; recordNa
 }
 
 /** THE PICTURE RULE: under `proof: 'picture'` the post's picture is its proof, so it needs at least one item and its words
- * carry no commit, issue number or link (the caption and the second line alike). An empty answer passes. */
+ * carry no commit or issue number (the caption and the second line alike); linked words are allowed. An empty answer passes. */
 export function pictureProofProblems(post: { text: string; caption?: string; links?: CaptionLink[]; items: number }): string[] {
   const out: string[] = []
   if (!(post.items >= 1)) out.push('a post needs its picture')
   const hashed = [...post.text.matchAll(HASH), ...(post.caption ?? '').matchAll(HASH)].length > 0
-  if ((post.links ?? []).length > 0 || hashed) out.push('the words carry no commit, issue number or link under picture proof')
+  // Linked words pass (Gary, 2026-12-09: "why are links not allowed fix that first"): the picture is the proof, and a link
+  // opens the page the post is about. Their shape is validateCaptionLinks' job; the do-not-contact check reads each URL.
+  if (hashed) out.push('the words carry no commit or issue number under picture proof')
   return out
 }

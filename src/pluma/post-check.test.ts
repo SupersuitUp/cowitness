@@ -68,12 +68,17 @@ describe('picture proof: the post\'s picture is its proof', () => {
     expect(pic({ proofs: 'none' })).toMatchObject({ status: 422 })
     expect(pic({ proofs: [proof] })).toBeNull()
   })
-  it('refuses a commit, an issue number or any link in the words', () => {
-    const msg = 'the words carry no commit, issue number or link under picture proof'
+  it('refuses a commit or an issue number in the words', () => {
+    const msg = 'the words carry no commit or issue number under picture proof'
     expect(pic({}, 'done in a1b2c3d')).toEqual({ status: 422, problems: [msg] })
     expect(pic({}, 'closed #12')).toEqual({ status: 422, problems: [msg] })
     expect(pic({ caption: 'see #12' })).toEqual({ status: 422, problems: [msg] })
-    expect(pic({}, 'the gate is live', [{ start: 0, end: 8, url: U }])).toEqual({ status: 422, problems: [msg] })
+  })
+  // Gary, 2026-12-03: "Pluma post should be able to have hyperlinks"; 2026-12-09, on a Day Ones post refused for its link:
+  // "why are links not allowed fix that first". The picture is the proof; a linked phrase points at the page the post is about.
+  it('passes linked words: the picture is the proof, and a link opens the page the post is about', () => {
+    expect(pic({}, 'the gate is live', [{ start: 0, end: 8, url: U }])).toBeNull()
+    expect(pic({}, 'read the page', [{ start: 9, end: 13, url: 'https://wiki.supersuit.co/s/abc/how-it-works/x' }])).toBeNull()
   })
   it('refuses a post with no picture', () => {
     expect(pic({}, 'the gate is live', [], 0)).toEqual({ status: 422, problems: ['a post needs its picture'] })

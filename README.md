@@ -361,7 +361,7 @@ record name in `extra.named`, every commit hash and every issue number in the ca
 URL is one of the post's pinned proofs (a commit, blob, issue, pull or release URL on GitHub); superscript marks are
 refused; a finished post carries at least one proof and links its words to one; a `note` carries none. The fields read
 from `extra` are `kind`, `proofs` (`{ url, repo, ref }`, at most nine), `named`, `repos` and `caption`. `env` is read
-from `host.pluma.env`, else process.env. `host.pluma.proof: 'picture'` swaps the proof rule for the picture rule (the post needs an item, and its words carry no commit, issue number or link; `extra.proofs` may be absent). The do-not-contact check runs under both and cannot be turned off. A Pluma's reply can be
+from `host.pluma.env`, else process.env. `host.pluma.proof: 'picture'` swaps the proof rule for the picture rule (the post needs an item, and its words carry no commit or issue number, though linked words are allowed; `extra.proofs` may be absent). The do-not-contact check runs under both and cannot be turned off. A Pluma's reply can be
 checked by the app with `plumaReplyRefusal(text)`.
 
 A pluma moment waits in the witness queue and its count, like any post, for each person who sees it (never its own
