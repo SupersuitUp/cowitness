@@ -106,6 +106,10 @@ describe('a posted voice note\'s words as karaoke text', () => {
     expect(getByText('one two three')).toBeInTheDocument()
     // Nothing lights before the note is played.
     expect(container.querySelector('[data-lit]')).toBeNull()
+    // The word states live once in the page's head, never as text among the words.
+    expect(container.querySelector('[data-karaoke] style')).toBeNull()
+    expect(container.querySelector('[data-karaoke]')!.textContent).not.toMatch(/vn-word|\{/)
+    expect(document.getElementById('cowitness-karaoke')?.textContent).toMatch(/\[data-karaoke\] \.vn-word\.vn-word-lit/)
   })
 
   it('a tap on a word plays the note from where that word is said, and lights it', async () => {

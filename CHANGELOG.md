@@ -2,6 +2,13 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.19 (2026-12-09)
+
+- **Karaoke text keeps its style rules out of its words.** 0.9.18 drew a `<style>` inside each karaoke paragraph, so
+  anything reading the comment's text (a search snippet, a copy, an app's screen test) read CSS among the words. The
+  word states are now one sheet in the page's head (`#cowitness-karaoke`), and each paragraph names its accent in
+  `--kt-accent`.
+
 ## 0.9.18 (2026-12-09)
 
 - **Karaoke text on every voice note, by default.** A posted voice note's words light one at a time as it plays, the
