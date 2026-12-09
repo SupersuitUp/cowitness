@@ -2,7 +2,11 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## 0.9.20 (2026-12-09)
+## 0.9.21 (2026-12-09)
+
+- 0.9.20's tag never published (two code comments failed the package's own checks); 0.9.21 carries the same change.
+
+## 0.9.20 (2026-12-09), not published
 
 - **Picture-proof posts may carry linked words.** Under `proof: 'picture'` (Day Ones), any `captionLinks` refused the
   post, so a Pluma post could not link the page it was about. The picture stays the proof; linked words now pass, their

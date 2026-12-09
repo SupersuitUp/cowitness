@@ -76,8 +76,7 @@ export function pictureProofProblems(post: { text: string; caption?: string; lin
   const out: string[] = []
   if (!(post.items >= 1)) out.push('a post needs its picture')
   const hashed = [...post.text.matchAll(HASH), ...(post.caption ?? '').matchAll(HASH)].length > 0
-  // Linked words pass (Gary, 2026-12-09: "why are links not allowed fix that first"): the picture is the proof, and a link
-  // opens the page the post is about. Their shape is validateCaptionLinks' job; the do-not-contact check reads each URL.
+  // Linked words pass: the picture is the proof, and a link opens the page the post is about. Their shape is validateCaptionLinks' job; the do-not-contact check reads each URL.
   if (hashed) out.push('the words carry no commit or issue number under picture proof')
   return out
 }

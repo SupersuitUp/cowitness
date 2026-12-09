@@ -74,8 +74,7 @@ describe('picture proof: the post\'s picture is its proof', () => {
     expect(pic({}, 'closed #12')).toEqual({ status: 422, problems: [msg] })
     expect(pic({ caption: 'see #12' })).toEqual({ status: 422, problems: [msg] })
   })
-  // Gary, 2026-12-03: "Pluma post should be able to have hyperlinks"; 2026-12-09, on a Day Ones post refused for its link:
-  // "why are links not allowed fix that first". The picture is the proof; a linked phrase points at the page the post is about.
+  // The picture is the proof; a linked phrase points at the page the post is about.
   it('passes linked words: the picture is the proof, and a link opens the page the post is about', () => {
     expect(pic({}, 'the gate is live', [{ start: 0, end: 8, url: U }])).toBeNull()
     expect(pic({}, 'read the page', [{ start: 9, end: 13, url: 'https://wiki.supersuit.co/s/abc/how-it-works/x' }])).toBeNull()
