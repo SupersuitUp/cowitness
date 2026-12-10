@@ -20,10 +20,14 @@ function Icon({ icon, filled }: { icon: ReplyActionIcon; filled: boolean }) {
   return <svg {...common}><path d="M9 4.5H7.5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-12a2 2 0 0 0-2-2H15" /><path d="M9.5 3h5v3h-5z" /><g data-icon-part="arrow-in"><path d="M12 9.5v7" /><path d="M9 13.5l3 3 3-3" /></g></svg>
 }
 
-export function ReplyAction({ icon, label, pressed, onClick, onMouseDown, disabled, accent: accentProp, hairline: hairlineProp, color: colorProp, style }: {
+export function ReplyAction({ icon, label, pressed, onClick, onMouseDown, disabled, accent: accentProp, hairline: hairlineProp, color: colorProp, style, worded }: {
   icon: ReplyActionIcon
-  /** The words a screen reader says and a pointer's hover shows ("Heart", "Discard recording", "Paste"). Never drawn. */
+  /** The words a screen reader says and a pointer's hover shows ("Heart", "Discard recording", "Paste"). Drawn only
+   *  when the action is worded. */
   label: string
+  /** Draw the label beside the icon, in a pill. Paste is worded unless this is false: alone under a reply box, an icon
+   *  with no word did not say what it does (cofounders-template#28). Heart and the bin sit beside a message, icon only. */
+  worded?: boolean
   /** For a toggle (a heart): on draws it filled in the accent. Absent: not a toggle, and no pressed state is announced. */
   pressed?: boolean
   onClick(): void
@@ -40,11 +44,15 @@ export function ReplyAction({ icon, label, pressed, onClick, onMouseDown, disabl
   const hairline = hairlineProp ?? theme.hairline
   const color = colorProp ?? theme.muted
   const on = pressed === true
+  const words = worded ?? icon === 'paste'
+  // The caller's style first: the pressed colours and the reaction chip's own size (48 x 44) always win. A worded action
+  // is a pill as tall as the chip and never narrower than it, its word after the icon.
+  const size = words ? { width: 'auto', height: 44, minHeight: 44, minWidth: 48, padding: '0 14px 0 12px', gap: 6 } : { width: 48, height: 44, minHeight: 44, minWidth: 44, padding: 0 }
   return <button type="button" aria-label={label} title={label} aria-pressed={pressed === undefined ? undefined : on}
     disabled={disabled} onMouseDown={onMouseDown} onClick={onClick}
     className="inline-flex shrink-0 items-center justify-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
-    // The caller's style first: the pressed colours and the reaction chip's own size (48 x 44) always win.
-    style={{ background: 'transparent', ...style, borderColor: on ? accent : hairline, color: on ? accent : color, outlineColor: accent, width: 48, height: 44, minHeight: 44, minWidth: 44, padding: 0 }}>
+    style={{ background: 'transparent', ...style, borderColor: on ? accent : hairline, color: on ? accent : color, outlineColor: accent, ...size }}>
     <Icon icon={icon} filled={on} />
+    {words && <span aria-hidden="true" style={{ fontSize: 15, lineHeight: '20px' }}>{label}</span>}
   </button>
 }

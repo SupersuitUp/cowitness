@@ -8,6 +8,9 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
   the rest; from 360 px it is unchanged and no More chip shows. The width rule is one sheet in the page's head
   (`#cowitness-reaction-row`), so nothing is measured. Before, the six quick picks and the + wrapped
   the last chip onto a line of its own (cowitness#13).
+- **Paste says Paste.** `ReplyAction` draws the word beside the paste icon, in a pill as tall as the chip, because the
+  paste chip sits alone under the reply box and a bare clipboard icon said nothing (cofounders-template#28). Heart and
+  the bin stay icon only. `worded` puts the word on any action; `worded={false}` takes it off paste.
 
 ## 0.9.21 (2026-12-09)
 

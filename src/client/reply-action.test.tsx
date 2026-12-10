@@ -8,13 +8,13 @@ afterEach(cleanup)
 // reaction chips: a name for a screen reader and a hover title, and no visible words.
 describe('a reply action', () => {
   const cases: [ReplyActionIcon, string][] = [['heart', 'Heart'], ['discard', 'Discard recording'], ['paste', 'Paste']]
-  it.each(cases)('%s has an accessible name and title, an icon, and no visible text label', (icon, label) => {
+  it.each(cases)('%s has an accessible name and title, an icon, and no visible words unless it is paste', (icon, label) => {
     const click = vi.fn()
     render(<ReplyAction icon={icon} label={label} onClick={click} />)
     const b = screen.getByRole('button', { name: label })
     expect(b).toHaveAttribute('aria-label', label)
     expect(b).toHaveAttribute('title', label)
-    expect(b.textContent?.trim()).toBe('')
+    expect(b.textContent?.trim()).toBe(icon === 'paste' ? label : '')
     const svg = b.querySelector('svg')
     expect(svg).not.toBeNull()
     expect(svg).toHaveAttribute('aria-hidden', 'true')
@@ -72,6 +72,28 @@ describe('a reply action', () => {
     })
     expect(new Set(drawn).size).toBe(3)
     expect(drawn.every((d) => d.length > 0)).toBe(true)
+  })
+  // PASTE CARRIES ITS WORD (cofounders-template#28, the owner's decision: "Paste gets its word beside the icon"). Alone
+  // under the reply box, a round clipboard chip with no word said nothing about what it does. Heart and the bin sit
+  // beside a message and keep their icon-only chip.
+  it('paste draws its word beside the icon, in a pill at least the chip\'s size', () => {
+    render(<ReplyAction icon="paste" label="Paste" onClick={() => {}} />)
+    const b = screen.getByRole('button', { name: 'Paste' })
+    expect(b.querySelector('svg')).not.toBeNull()
+    expect(b.textContent?.trim()).toBe('Paste')
+    expect(b.style.width).toBe('auto')
+    expect(b.style.minWidth).toBe('48px')
+    expect(b.style.height).toBe('44px')
+    expect(b.className).toContain('rounded-full')
+  })
+  it('a caller may draw the word on any action, or take it off paste', () => {
+    render(<ReplyAction icon="heart" label="Heart" worded onClick={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Heart' }).textContent?.trim()).toBe('Heart')
+    cleanup()
+    render(<ReplyAction icon="paste" label="Paste" worded={false} onClick={() => {}} />)
+    const b = screen.getByRole('button', { name: 'Paste' })
+    expect(b.textContent?.trim()).toBe('')
+    expect(b.style.width).toBe('48px')
   })
   it('is exported from the client entry', async () => {
     const entry = await import('./index.js')
