@@ -640,7 +640,8 @@ clearing newer words after a slower send. Scope draft keys to the person and con
 
 `EmojiReactions({me, names, marks, onToggle, busy?, existingOnly?, anyEmoji?, accent?, hairline?})` draws
 the shared six quick picks with pressed state, counts and names, followed by any other emoji
-someone has already used on that item. `anyEmoji` adds a free pick: a **+** that opens the phone's
+someone has already used on that item. On a screen under 360 px it shows the first five and a
+**More** chip that opens the rest; from 360 px every chip shows and More does not. `anyEmoji` adds a free pick: a **+** that opens the phone's
 own emoji keyboard and sends one emoji. It is opt-in because the host's server has to accept the
 pick: validate a reaction with `isSingleEmoji(value)` from the root entry (one emoji grapheme, a
 flag, a keycap, skin tones and ZWJ sequences included; words and two emoji refused) rather than
