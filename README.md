@@ -650,6 +650,18 @@ already do. Standalone screens may pass their own accent and hairline without co
 `setEmojiReaction` in the root entry provide retry-id and toggle rules; hosts supply any passage
 anchor comparison and persist inside their own transaction.
 
+**A moment's conversation as the shared discussion.** `snapDiscussion(snap)` (root entry, pure) reads a snap's
+`comments` into a `Discussion`: ids, words, voice notes, `quote` and `images` kept (a `Message` may now carry the
+last two), each comment's old `hearts` read as ❤️ marks beside its emoji `reactions`, the snap's own `reactions` as
+marks on the item, discarded voice notes left out, `lastBy` and `updatedAt` set from what is there. It returns
+null for a moment with nothing to carry. `snapDiscussionSeed({ db, collection, tile })` (server entry) is a ready
+`seed` for `createDiscussions`: list a moments tile (`tiles: { moments: { collection: 'snap_discussions' } }`),
+pass `seed: snapDiscussionSeed({ db, collection: <your snaps collection>, tile: 'moments' })`, and each moment's
+old conversation moves into its discussion on its first read, in that read's transaction, once. The snap record
+is read and never written, so this is the migration: every app copy runs it lazily, with no post-merge step,
+and turning it off leaves the old comments where they were. `SnapDetail` still draws the old comments; drawing
+the shared `<Discussion>` under a moment is a later, opt-in change.
+
 `ReplyAction({icon, label, onClick, pressed?, onMouseDown?, disabled?, accent?, hairline?, color?, worded?})` draws one of
 the small actions under a reply (`icon`: `'heart'`, `'discard'` or `'paste'`) as a 48 x 44 chip in the reaction
 chips' look and size: a hairline ring, an inline icon, a keyboard focus ring, and `label` kept as the button's accessible name and hover title.

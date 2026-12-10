@@ -1,7 +1,7 @@
 import { DISCUSSION_EMOJIS, isSingleEmoji, setEmojiReaction } from './discussion.js'
 import { RuleError } from './errors.js'
 import { NOTHING_HEARD } from './shared-rules.js'
-import type { Recording } from './types.js'
+import type { CommentImage, Recording } from './types.js'
 
 // A DISCUSSION: the conversation under one shared item of a tile (a simulation, a bio, an expense, a
 // day), between everyone who sees it. Anyone who sees it writes back, typed, spoken and read over
@@ -16,8 +16,14 @@ export interface Mark { by: string; emoji: string; at: string }
  * One message under the item. `id` is absent only on messages written before ids existed.
  * `spoken`: its words came from a recording the writer read over before sending.
  * `recording`: a kept voice note; `text` is its transcript once it arrives.
+ * `quote` and `images`: carried over from a moment's old comment (snapDiscussion), so nothing it held is lost.
+ * No patch writes them; they are read and drawn only.
  */
-export interface Message { id?: string; by: string; text: string; at: string; spoken?: true; recording?: Recording; reactions: Mark[] }
+export interface Message {
+  id?: string; by: string; text: string; at: string; spoken?: true; recording?: Recording
+  quote?: string; images?: CommentImage[]
+  reactions: Mark[]
+}
 
 export interface Discussion {
   /** The item it is under: its id in its own tile. */
