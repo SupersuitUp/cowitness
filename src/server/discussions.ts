@@ -10,7 +10,8 @@ import {
   addVoiceMessage, applyDiscussionPatch, awaitingWord, discussionRecipients, emptyDiscussion, messageIndex, parseDiscussionPatch,
   retryTranscript, settleTranscript, voicePeaks, voiceWords, type Discussion, type DiscussionPatch,
 } from '../discussion-thread.js'
-import type { Recording } from '../types.js'
+import { snapDiscussion } from '../snap-discussion.js'
+import type { Recording, Snap } from '../types.js'
 import type { Bucket, CowitnessHost } from './host.js'
 import { handle as handleWith, redirectToFile } from './http.js'
 
@@ -397,3 +398,20 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
 }
 
 export type Discussions<M extends string, T extends string> = ReturnType<typeof createDiscussions<M, T>>
+
+/**
+ * A ready `seed` for a tile whose items are moments: on a moment's first read its old comments,
+ * hearts and reactions (snapDiscussion) become its discussion, in that read's transaction, once.
+ * `collection` is where the app keeps its snaps (the Cowitness host's `collection`); `tile` is the
+ * discussions tile they belong to, and every other tile gets no seed. The snap record is read, never
+ * written, so the old conversation stays where it was if the app turns this back off.
+ */
+export function snapDiscussionSeed<T extends string>(opts: { db: () => Firestore; collection: string; tile: T }) {
+  return async (tile: T, itemId: string, tx: Transaction): Promise<Discussion | null> => {
+    if (tile !== opts.tile) return null
+    const doc = await tx.get(opts.db().collection(opts.collection).doc(itemId))
+    if (!doc.exists) return null
+    const snap = doc.data() as Pick<Snap, 'comments' | 'reactions'>
+    return snapDiscussion({ id: itemId, comments: snap.comments, reactions: snap.reactions })
+  }
+}

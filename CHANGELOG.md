@@ -4,6 +4,12 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 ## Unreleased
 
+- **A moment's conversation can move onto the shared discussion.** `snapDiscussion(snap)` reads a snap's comments,
+  old hearts (as ❤️ marks), emoji reactions and the snap's own reactions into a `Discussion`, losing nothing a
+  comment held: a `Message` may now carry `quote` and `images` (optional, additive). `snapDiscussionSeed` (server)
+  is the ready `seed` that does it on each moment's first read, once, never writing the snap, so every app copy
+  migrates lazily with no post-merge step. Nothing changes until an app lists a moments tile with it; `SnapDetail`
+  still draws the old comments (cowitness#10).
 - **The reaction row fits a 320 px phone.** Under 360 px `EmojiReactions` shows five reactions and a More chip that opens
   the rest; from 360 px it is unchanged and no More chip shows. The width rule is one sheet in the page's head
   (`#cowitness-reaction-row`), so nothing is measured. Before, the six quick picks and the + wrapped

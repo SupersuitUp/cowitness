@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 const { scheduled } = vi.hoisted(() => ({ scheduled: [] as Promise<unknown>[] }))
 vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => Promise<unknown>) => { scheduled.push(fn()) } }))
-import { createDiscussions, type DiscussionHost } from './discussions.js'
+import { createDiscussions, snapDiscussionSeed, type DiscussionHost } from './discussions.js'
 import { fakeFirestore } from '../../test/support/fake-firestore.js'
 import { fakeBucket } from '../../test/support/fake-bucket.js'
 import { RuleError } from '../errors.js'
@@ -279,5 +279,58 @@ describe('createDiscussions: kept voice', () => {
     const again = await d.voiceHandlers('sessions', 'id').transcribe.POST(json('POST', {}), ctx({ id: 's1', messageId: 'm-voice0001' }))
     expect(again.status).toBe(200)
     expect(((await again.json()) as { discussion: Discussion }).discussion.messages[1]).toMatchObject({ text: 'second time' })
+  })
+})
+
+describe('snapDiscussionSeed: a moment\'s conversation becomes the shared discussion on its first read', () => {
+  type MT = 'moments' | 'bios'
+  const at = (n: number) => `2031-04-05T10:0${n}:00.000Z`
+  function moments() {
+    const f = fakeFirestore()
+    f.seed('snaps', {
+      s1: {
+        by: 'ana', caption: 'Lunch', reactions: [{ by: 'ben', emoji: '🔥', at: at(1) }],
+        comments: [
+          { id: 'c-first-001', by: 'ben', text: 'Where?', at: at(2), hearts: { ana: at(3) } },
+          { id: 'c-gone-0001', by: 'ana', text: '', at: at(4), discardedAt: at(5), recording: { path: 'p/a.m4a', contentType: 'audio/mp4', durationSec: 2 } },
+        ],
+      },
+      s2: { by: 'ben', caption: 'Quiet' },
+    })
+    const host: DiscussionHost<M, MT> = {
+      member: async () => 'ana',
+      db: () => f.db,
+      tiles: { moments: { collection: 'snap_discussions' }, bios: { collection: 'bio_discussions' } },
+      sees: async () => true,
+      seed: snapDiscussionSeed<MT>({ db: () => f.db, collection: 'snaps', tile: 'moments' }),
+    }
+    return { f, d: createDiscussions(host) }
+  }
+
+  it('carries the old comments, hearts and reactions over once, and leaves the moment as it was', async () => {
+    const { f, d } = moments()
+    const first = await d.get('moments', 'ben', 's1')
+    expect(first).toEqual({
+      itemId: 's1',
+      messages: [{ id: 'c-first-001', by: 'ben', text: 'Where?', at: at(2), reactions: [{ by: 'ana', emoji: '❤️', at: at(3) }] }],
+      reactions: [{ by: 'ben', emoji: '🔥', at: at(1) }],
+      lastBy: 'ben',
+      updatedAt: at(3),
+    })
+    expect(f.raw('snap_discussions', 's1')).toMatchObject({ lastBy: 'ben', messages: [{ id: 'c-first-001' }] })
+    // The moment's own record is read, never written.
+    expect((f.raw('snaps', 's1') as { comments: unknown[] }).comments).toHaveLength(2)
+    // A reply after the move lands in the shared discussion beside the old comment.
+    const next = await d.patch('moments', 'ana', 's1', { kind: 'reply', text: 'The corner place' })
+    expect(next.messages.map((x) => x.text)).toEqual(['Where?', 'The corner place'])
+  })
+
+  it('starts empty, writing nothing, for a quiet moment, a missing one, and another tile', async () => {
+    const { f, d } = moments()
+    expect(await d.get('moments', 'ana', 's2')).toMatchObject({ messages: [], reactions: [], lastBy: null })
+    expect(await d.get('moments', 'ana', 'nope')).toMatchObject({ messages: [] })
+    expect(await d.get('bios', 'ana', 's1')).toMatchObject({ messages: [] })
+    expect(f.all('snap_discussions')).toEqual({})
+    expect(f.all('bio_discussions')).toEqual({})
   })
 })
