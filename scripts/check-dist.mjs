@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SRC = join(ROOT, 'src')
@@ -29,6 +30,12 @@ for (const file of walk(DIST).filter((p) => p.endsWith('.js'))) {
   if (!rel.startsWith(`server${sep}`) && /server-only/.test(text)) bad.push(`dist/${rel} mentions server-only outside the server entry`)
   if (!rel.startsWith(`client${sep}`) && /from ['"]react(\/|['"])/.test(text)) bad.push(`dist/${rel} imports React outside the client entry`)
 }
+// 4. the photo date writer loads through require too (a CommonJS script, like an app's backfill run
+//    with tsx), with no server-only guard in its way.
+try {
+  const exif = createRequire(import.meta.url)('@supersuit/cowitness/exif') // the package's own name: Node resolves it to this package
+  if (typeof exif.insertExifDate !== 'function' || typeof exif.hasExifDate !== 'function') bad.push('@supersuit/cowitness/exif does not export insertExifDate and hasExifDate')
+} catch (e) { bad.push(`@supersuit/cowitness/exif does not load through require: ${e.message.split('\n')[0]}`) }
 for (const b of bad) console.error(b)
 if (bad.length) process.exit(1)
 console.log('dist: client files keep use client, the server entry is guarded, the root entry is plain')

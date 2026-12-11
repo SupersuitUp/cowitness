@@ -1,6 +1,6 @@
 {
   "name": "@supersuit/cowitness",
-  "version": "0.9.24",
+  "version": "0.9.25",
   "description": "Cowitness: share a moment of your day and the people you share with witness it, one at a time, and can answer typed or spoken. Rules, a Firestore store, Next.js route handlers and React screens, for any app that says who the people are and where things are kept.",
   "type": "module",
   "exports": {
@@ -23,6 +23,11 @@
     "./pluma": {
       "types": "./dist/pluma/index.d.ts",
       "import": "./dist/pluma/index.js"
+    },
+    "./exif": {
+      "types": "./dist/server/exif-date.d.ts",
+      "import": "./dist/server/exif-date.js",
+      "default": "./dist/server/exif-date.js"
     },
     "./package.json": "./package.json"
   },
