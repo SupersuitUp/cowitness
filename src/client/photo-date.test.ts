@@ -19,10 +19,10 @@ describe('the date a photo was taken, read on the phone before its metadata is d
     expect(readTakenAt(bytes(b))).toBe('2026-09-15T19:42:10')
   })
   it('reads both byte orders: sharp writes one, insertExifDate the other', async () => {
-    const { insertExifDate } = await import('../../test/support/exif-date.js')
+    const { insertExifDate } = await import('../server/exif-date.js')
     const b = await jpeg({ IFD0: { Make: 'x' }, IFD2: { DateTimeOriginal: '2025:12:31 23:59:59' } })
     expect(readTakenAt(bytes(b))).toBe('2025-12-31T23:59:59')
-    expect(readTakenAt(bytes(insertExifDate(await jpeg(), '2026-01-02T03:04:05')))).toBe('2026-01-02T03:04:05')
+    expect(readTakenAt(bytes(insertExifDate(await jpeg(), '2026-01-02T03:04:05', 'America/Chicago')))).toBe('2026-01-02T03:04:05')
   })
   it('answers null for a picture with no date, and for something that is not a JPEG', async () => {
     expect(readTakenAt(bytes(await jpeg()))).toBeNull()

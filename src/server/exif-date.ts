@@ -1,25 +1,12 @@
-// Where the album's photos are taken. A wall time with no zone is written as it is; an instant is
-// written as the wall time here, with its offset, which the phone uses to place it correctly.
-export const PHOTO_ZONE = 'America/Chicago'
+// The date a photo was taken, written into the JPEG itself, so a copy saved to a phone's camera
+// roll files under the day it was taken rather than the day it was saved.
+//
+// insertExifDate adds a small EXIF segment WITHOUT touching a byte of the image data: re-encoding
+// someone's photo just to put a date on it would cost quality for nothing. This was copied into
+// Us, First Years and this package's own tests until 2026-12-11; it lives here once now.
+import { exifDateParts } from '../exif-date.js'
+import { readTakenAt } from '../client/photo-date.js'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-
-export function exifDateParts(takenAt: string, zone = PHOTO_ZONE): { dateTime: string; offset: string | null } {
-  const wall = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(takenAt)
-  if (wall) return { dateTime: `${wall[1]}:${wall[2]}:${wall[3]} ${wall[4]}:${wall[5]}:${wall[6]}`, offset: null }
-  const t = Date.parse(takenAt)
-  if (Number.isNaN(t)) throw new Error(`not a date: ${takenAt}`)
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }).formatToParts(new Date(t)).map((p) => [p.type, p.value]))
-  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second)
-  const mins = Math.round((asUtc - Math.floor(t / 1000) * 1000) / 60000)
-  const sign = mins < 0 ? '-' : '+'
-  return {
-    dateTime: `${parts.year}:${parts.month}:${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`,
-    offset: `${sign}${pad(Math.floor(Math.abs(mins) / 60))}:${pad(Math.abs(mins) % 60)}`,
-  }
-}
 
 // The JPEG's segments up to the image data, as [marker, start, length-including-header].
 function segments(jpeg: Buffer): { marker: number; start: number; end: number }[] {
@@ -38,6 +25,13 @@ function segments(jpeg: Buffer): { marker: number; start: number; end: number }[
 
 const isExif = (jpeg: Buffer, s: { marker: number; start: number }) =>
   s.marker === 0xe1 && jpeg.toString('latin1', s.start + 4, s.start + 10) === 'Exif\0\0'
+
+// True when the JPEG already carries a date taken (EXIF DateTimeOriginal).
+export function hasExifDate(jpeg: Buffer): boolean {
+  segments(jpeg) // refuses what is not a JPEG
+  const bytes = jpeg.buffer.slice(jpeg.byteOffset, jpeg.byteOffset + jpeg.length) as ArrayBuffer
+  return readTakenAt(bytes) !== null
+}
 
 // A minimal big-endian TIFF: IFD0 { DateTime, ExifIFD pointer } -> Exif IFD { DateTimeOriginal,
 // DateTimeDigitized, OffsetTimeOriginal? }.
@@ -69,8 +63,9 @@ function tiff(dateTime: string, offset: string | null): Buffer {
 }
 
 // The same JPEG with the date written in, or the SAME buffer when it already carries EXIF (a date is
-// never overwritten, and a second EXIF segment would be ignored by every reader anyway).
-export function insertExifDate(jpeg: Buffer, takenAt: string, zone = PHOTO_ZONE): Buffer {
+// never overwritten, and a second EXIF segment would be ignored by every reader anyway). `zone` is
+// where the album's photos are taken, used only when takenAt is an instant.
+export function insertExifDate(jpeg: Buffer, takenAt: string, zone: string): Buffer {
   if (segments(jpeg).some((s) => isExif(jpeg, s))) return jpeg
   const { dateTime, offset } = exifDateParts(takenAt, zone)
   const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff(dateTime, offset)])
