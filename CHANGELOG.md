@@ -2,6 +2,10 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.26 (2026-12-11)
+
+- **`@supersuit/cowitness/exif` carries `exifDateParts` too**, so an app module that a CommonJS script loads can take all three from the one entry that `require` can reach.
+
 ## 0.9.25 (2026-12-11)
 
 - **`@supersuit/cowitness/exif`.** The photo date writer has its own entry, which loads through `import` and through `require`, with no server-only guard. An app's CommonJS script (a backfill run with tsx) can now use it; `./server` could not load there. `check-dist` proves the entry loads through `require`.

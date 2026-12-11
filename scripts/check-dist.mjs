@@ -34,7 +34,7 @@ for (const file of walk(DIST).filter((p) => p.endsWith('.js'))) {
 //    with tsx), with no server-only guard in its way.
 try {
   const exif = createRequire(import.meta.url)('@supersuit/cowitness/exif') // the package's own name: Node resolves it to this package
-  if (typeof exif.insertExifDate !== 'function' || typeof exif.hasExifDate !== 'function') bad.push('@supersuit/cowitness/exif does not export insertExifDate and hasExifDate')
+  if (['insertExifDate', 'hasExifDate', 'exifDateParts'].some((n) => typeof exif[n] !== 'function')) bad.push('@supersuit/cowitness/exif does not export insertExifDate, hasExifDate and exifDateParts')
 } catch (e) { bad.push(`@supersuit/cowitness/exif does not load through require: ${e.message.split('\n')[0]}`) }
 for (const b of bad) console.error(b)
 if (bad.length) process.exit(1)
