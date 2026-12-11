@@ -2,8 +2,9 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.22 (2026-12-11)
 
+- **Video stream helpers.** `rewriteMedia` and `LEVEL_PLAYLIST` sign every media reference in an HLS playlist, and `pickSource` chooses native HLS, hls.js or the plain file. Moved from the Us and First Years apps, which each carried a copy (cowitness#16).
 - **A moment's conversation can move onto the shared discussion.** `snapDiscussion(snap)` reads a snap's comments,
   old hearts (as ❤️ marks), emoji reactions and the snap's own reactions into a `Discussion`, losing nothing a
   comment held: a `Message` may now carry `quote` and `images` (optional, additive). `snapDiscussionSeed` (server)
