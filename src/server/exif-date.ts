@@ -2,8 +2,8 @@
 // roll files under the day it was taken rather than the day it was saved.
 //
 // insertExifDate adds a small EXIF segment WITHOUT touching a byte of the image data: re-encoding
-// someone's photo just to put a date on it would cost quality for nothing. This was copied into
-// Us, First Years and this package's own tests until 2026-12-11; it lives here once now.
+// someone's photo just to put a date on it would cost quality for nothing. Us, First Years and
+// this package's own tests each kept a copy before; it lives here once now.
 import { exifDateParts } from '../exif-date.js'
 import { readTakenAt } from '../client/photo-date.js'
 

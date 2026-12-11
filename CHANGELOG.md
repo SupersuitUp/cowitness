@@ -2,7 +2,7 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## 0.9.23 (2026-12-11)
+## 0.9.24 (2026-12-11)
 
 - **Photo date writer.** `exifDateParts(takenAt, zone)` (root) and `insertExifDate(jpeg, takenAt, zone)` and `hasExifDate(jpeg)` (`./server`) write the date a photo was taken into a JPEG without re-encoding it. Moved from the Us and First Years apps, which each carried a copy, and from this package's own test support. The zone is now an argument (cowitness#17).
 

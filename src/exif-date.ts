@@ -2,7 +2,7 @@
 // dependency-free, so a browser (a download's file name) and a server (the date written into a
 // JPEG, server/exif-date.ts) read a taken-at the same way.
 //
-// A wall time with no zone ('2026-09-15T19:42:10') is written as it is, with no offset. An instant
+// A wall time with no zone (no Z and no offset) is written as it is, with no offset. An instant
 // is written as the wall time in `zone`, with its offset, which a phone uses to place it correctly.
 
 const pad = (n: number) => String(n).padStart(2, '0')
