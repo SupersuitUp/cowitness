@@ -36,6 +36,13 @@ try {
   const exif = createRequire(import.meta.url)('@supersuit/cowitness/exif') // the package's own name: Node resolves it to this package
   if (['insertExifDate', 'hasExifDate', 'exifDateParts'].some((n) => typeof exif[n] !== 'function')) bad.push('@supersuit/cowitness/exif does not export insertExifDate, hasExifDate and exifDateParts')
 } catch (e) { bad.push(`@supersuit/cowitness/exif does not load through require: ${e.message.split('\n')[0]}`) }
+// 5. the root entry loads through require too (supersuit-dev's sibling report, cowitness#18): a .ts script run
+//    with tsx in an app without "type": "module" is CommonJS, and Node 22+ can require an ES module that has
+//    no top-level await. Without a default condition the root threw ERR_PACKAGE_PATH_NOT_EXPORTED.
+try {
+  const root = createRequire(import.meta.url)('@supersuit/cowitness')
+  if (typeof root.exifDateParts !== 'function') bad.push('@supersuit/cowitness does not export exifDateParts through require')
+} catch (e) { bad.push(`@supersuit/cowitness does not load through require: ${e.message.split('\n')[0]}`) }
 for (const b of bad) console.error(b)
 if (bad.length) process.exit(1)
 console.log('dist: client files keep use client, the server entry is guarded, the root entry is plain')
