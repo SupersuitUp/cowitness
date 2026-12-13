@@ -2,7 +2,7 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.28 (2026-12-13)
 
 - **`<Discussion startAfterFirst pinned>`.** `startAfterFirst` leaves out the item's own first message, which the app draws above (a question), and the compact count leaves it out too. `pinned={{ id, label }}` draws one message first under its label (the answer marked This helped) and not again in its place, with its address and reactions. Every other message keeps its address, so an app no longer hides a row with a CSS selector over this markup or draws an answer twice (ContinentalWorks/family-template#33).
 
