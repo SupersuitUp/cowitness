@@ -420,7 +420,7 @@ describe('deleting your own voice note', () => {
 
 // A question's own words are its conversation's first message, and the app draws them as the question above; the answer
 // marked This helped is drawn first, under the app's label. The package does both, so an app never hides a row with a
-// selector over this markup or draws one message twice (ContinentalWorks/family-template#33).
+// selector over this markup or draws one message twice (family-template#33).
 describe('the item\'s own first message, and one message pinned first', () => {
   it('startAfterFirst: the first message is not drawn; every other keeps its own address, and the count leaves it out', () => {
     draw({ startAfterFirst: true })
