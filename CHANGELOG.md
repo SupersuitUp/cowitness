@@ -2,6 +2,10 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- **`<Discussion startAfterFirst pinned>`.** `startAfterFirst` leaves out the item's own first message, which the app draws above (a question), and the compact count leaves it out too. `pinned={{ id, label }}` draws one message first under its label (the answer marked This helped) and not again in its place, with its address and reactions. Every other message keeps its address, so an app no longer hides a row with a CSS selector over this markup or draws an answer twice (ContinentalWorks/family-template#33).
+
 ## 0.9.27 (2026-12-12)
 
 - **The root entry loads through `require` too.** `@supersuit/cowitness` now has a `default` condition, so a CommonJS script (a `.ts` file run with tsx in an app without `"type": "module"`) can import from it instead of failing with `ERR_PACKAGE_PATH_NOT_EXPORTED`. `check-dist` proves it (cowitness#18).

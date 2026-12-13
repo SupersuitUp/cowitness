@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Discussion as Talk } from '../discussion-thread.js'
 
@@ -415,5 +415,58 @@ describe('deleting your own voice note', () => {
     await user.click(within(mine).getByRole('button', { name: 'Keep it' }))
     expect(within(mine).getByRole('button', { name: 'Delete voice note' })).toBeInTheDocument()
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+  })
+})
+
+// A question's own words are its conversation's first message, and the app draws them as the question above; the answer
+// marked This helped is drawn first, under the app's label. The package does both, so an app never hides a row with a
+// selector over this markup or draws one message twice (ContinentalWorks/family-template#33).
+describe('the item\'s own first message, and one message pinned first', () => {
+  it('startAfterFirst: the first message is not drawn; every other keeps its own address, and the count leaves it out', () => {
+    draw({ startAfterFirst: true })
+    expect(screen.queryByText('How did you file it in three places?')).toBeNull()
+    expect(document.getElementById('m-m-typed00001')).toBeNull()
+    const rows = screen.getAllByRole('listitem')
+    expect(rows.map((r) => r.id)).toEqual(['m-m-voice00001', 'm-m-voice00002'])
+    cleanup()
+    draw({ startAfterFirst: true, compact: true })
+    expect(screen.getByText('2 replies')).toBeInTheDocument()
+  })
+
+  it('startAfterFirst: a message with no id is still reacted to by its place in the whole conversation', async () => {
+    const old: Talk = { ...talk, messages: [{ by: 'bo', text: 'The question', at: AT }, { by: 'cy', text: 'An old answer', at: AT }] }
+    const user = userEvent.setup()
+    draw({ discussion: old, startAfterFirst: true })
+    expect(screen.queryByText('The question')).toBeNull()
+    const row = screen.getByText('An old answer').closest('li')!
+    expect(row.id).toBe('m-1')
+    await user.click(within(row).getByRole('button', { name: 'React to this message' }))
+    await user.click(within(row).getByRole('button', { name: 'Add 🙏' }))
+    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 1 })
+  })
+
+  it('pinned: the message is drawn first under its label, once, at its own address, and reacts as itself', async () => {
+    const user = userEvent.setup()
+    draw({ startAfterFirst: true, pinned: { id: 'm-voice00002', label: '✓ Helped Bo' } })
+    const rows = screen.getAllByRole('listitem')
+    expect(rows.map((r) => r.id)).toEqual(['m-m-voice00002', 'm-m-voice00001'])
+    expect(rows[0]).toHaveAttribute('data-pinned')
+    expect(rows[1]).not.toHaveAttribute('data-pinned')
+    expect(within(rows[0]).getByText('✓ Helped Bo')).toBeInTheDocument()
+    expect(screen.getAllByText('✓ Helped Bo')).toHaveLength(1)
+    expect(document.querySelectorAll('#m-m-voice00002')).toHaveLength(1)
+    await user.click(within(rows[0]).getByRole('button', { name: 'React to this message' }))
+    await user.click(within(rows[0]).getByRole('button', { name: 'Add 🙏' }))
+    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
+  })
+
+  it('pinned: a message no longer in the conversation pins nothing, and the first message is never pinned past startAfterFirst', () => {
+    draw({ pinned: { id: 'm-gone0000', label: '✓ Helped Bo' } })
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.queryByText('✓ Helped Bo')).toBeNull()
+    cleanup()
+    draw({ startAfterFirst: true, pinned: { id: 'm-typed00001', label: '✓ Helped Bo' } })
+    expect(screen.getAllByRole('listitem').map((r) => r.id)).toEqual(['m-m-voice00001', 'm-m-voice00002'])
+    expect(screen.queryByText('✓ Helped Bo')).toBeNull()
   })
 })

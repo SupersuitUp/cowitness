@@ -625,6 +625,13 @@ narrow column (cowitness#11).
 the box, and a ticked Send files the note with those words as its transcript (`text` on the filing), so the server
 never transcribes it again. Without it, typed words go as a typed reply and the server writes the note's words.
 
+`startAfterFirst` (optional) is for an item whose own words are the conversation's first message, drawn by the app
+above (a question): the conversation starts after it, and the compact count leaves it out. `pinned` (optional,
+`{ id, label }`) draws one message first under `label` (an answer marked This helped) and not again in its place; it
+keeps its address (`#m-<id>`) and its reactions. A pinned id no longer in the conversation pins nothing. A message with
+no id is still addressed by its place in the whole conversation, so neither option points a reaction at another
+message. An app never hides a row with a selector over this markup or draws a message twice (family-template#33).
+
 On any screen the discussion is a reading column at most 640 px wide, centered. A posted voice reply is one bubble
 (`VoiceBubble`, at most 400 px wide): a round play button, the recording's waveform filling in the accent as it plays,
 and the time left, with its transcript, "Writing down what was said…" or the failure and Try again inside the same

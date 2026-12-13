@@ -62,7 +62,7 @@ export async function sendDiscussionVoice(apiBase: string, blob: Blob, durationS
 }
 
 
-export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl }: {
+export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned }: {
   apiBase: string; discussion: Talk; me: string; names: Record<string, string>
   /** The item, after "this": "simulation", "bio", "expense". */
   noun: string
@@ -80,8 +80,14 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   compact?: boolean
   /** An app route that turns raw audio into `{ text }`. Given, a voice reply's words fill in under the take in the box. */
   transcribeUrl?: string
+  /** The item's own words are the conversation's first message and the app draws them above (a question): the
+   *  conversation starts after it, and the compact count leaves it out. Every other message keeps its address. */
+  startAfterFirst?: boolean
+  /** One message drawn first, under `label` (an answer marked This helped), and not again in its place. A message no
+   *  longer in the conversation, or the first one past `startAfterFirst`, pins nothing. */
+  pinned?: { id: string; label: string }
 }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER } = useCowitnessTheme()
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, accent: ACCENT } = useCowitnessTheme()
   // The app's look on the library's box: its ink to press, its hairline round the box, its own red to record.
   const fieldLook = useVoiceFieldLook()
   // What the page shows: the server's discussion, with this person's change drawn the instant they make it (by the same
@@ -232,8 +238,13 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
       <EmojiReactions me={me} names={names} marks={d.reactions} busy={false} anyEmoji onToggle={onItem} />
     </div>
   )
+  // Which messages are drawn, in order, each with its place in the whole conversation (a message with no id is
+  // addressed by that place, so skipping or moving a row never points a reaction at another message).
+  const rows = d.messages.map((x, i) => ({ x, i })).filter(({ i }) => !(startAfterFirst && i === 0))
+  const pinAt = pinned ? rows.findIndex(({ x }) => x.id === pinned.id) : -1
+  if (pinAt > 0) rows.unshift(...rows.splice(pinAt, 1))
   if (compact) {
-    const n = d.messages.length
+    const n = rows.length
     return (
       <section aria-label={`Conversation about this ${noun}`} className="mt-3">
         {itemRow}
@@ -246,14 +257,16 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     <section aria-label={`Conversation about this ${noun}`} className="mt-6" style={{ maxWidth: '640px', marginLeft: 'auto', marginRight: 'auto' }}>
       {itemRow}
 
-      {d.messages.length > 0 && (
+      {rows.length > 0 && (
         <ul className="mt-4">
-          {d.messages.map((x, i) => {
+          {rows.map(({ x, i }, n) => {
             const key = x.id ?? String(i)
             const at = x.id ?? i
             const name = names[x.by] ?? x.by
+            const isPinned = n === 0 && pinAt >= 0
             return (
-              <li key={key} id={`m-${key}`} className="py-3" style={{ borderTop: `1px solid ${HAIRLINE}` }}>
+              <li key={key} id={`m-${key}`} className="py-3" style={{ borderTop: `1px solid ${HAIRLINE}` }} {...(isPinned ? { 'data-pinned': '' } : {})}>
+                {isPinned && <p className="mb-1 text-xs font-bold uppercase tracking-wide" style={{ color: ACCENT }}>{pinned!.label}</p>}
                 <p className="text-sm" style={{ color: MUTED }}>
                   <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? ` · ${formatWhen(x.at)}` : ''}
                 </p>
