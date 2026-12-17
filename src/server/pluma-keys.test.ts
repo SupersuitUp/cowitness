@@ -109,7 +109,7 @@ describe('pair claim', () => {
     expect(key).toMatch(/^cwp1_[A-Za-z0-9]{20}_[A-Za-z0-9_-]{43}$/)
     const keyId = key.split('_')[1]
     expect(f.raw('pl', `key:${keyId}`)).toMatchObject({ kind: 'pluma', by: 'ana', mac: 'Studio', revokedAt: null })
-    expect(JSON.stringify(f.all('pl'))).not.toContain(key.split('_')[2])
+    expect(JSON.stringify(f.all('pl'))).not.toContain(key.split('_').slice(2).join('_'))
     const again = await claim(h, s.deviceCode)
     expect(again.status).toBe(401)
     expect(await again.json()).toEqual({ error: 'this code is not active' })
