@@ -2,6 +2,10 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.9.32 (2026-12-17)
+
+0.9.31 was tagged but never published: a test of Pluma keys failed at random when a key's secret began with an underscore. The test now reads the whole secret; the package code was always right. 0.9.32 carries everything in 0.9.31.
+
 ## 0.9.31 (2026-12-17)
 
 0.9.30 was tagged but never published: its own options-off check refused it, because rows carried reaction counts with the option off. 0.9.31 sends them only when `tileReactions` is on.
