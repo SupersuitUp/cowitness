@@ -2,8 +2,9 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.30 (2026-12-17)
 
+- Fix: in a post with several pictures, each picture sits in the middle of its slide. A wide photo beside a tall one was drawn at the top of the frame with an empty band below it (us-template#27).
 - Add: `features.tileReactions` (default off). Each archive tile with reactions or comments carries a small badge with both counts, spoken as "2 reactions, 1 comment". `SnapRow.reactions` (`{ emoji, comments }`) is written only when the snap has any, so a row for a quiet snap is exactly what it was (cowitness#1).
 
 ## 0.9.29 (2026-12-13)
