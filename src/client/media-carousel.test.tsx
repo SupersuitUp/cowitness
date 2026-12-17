@@ -60,3 +60,11 @@ it('a tap on a dot goes to that picture, and each dot says which picture it is',
   expect(third).toHaveAttribute('aria-current', 'true')
   expect(screen.getByText('3 / 3')).toBeInTheDocument()
 })
+// A wide picture beside a tall one sits in the middle of its slide, never stuck to the top with the
+// empty band below it (a report from a phone: a landscape photo in a carousel with a portrait one).
+it('every slide centres its picture or clip vertically', () => {
+  render(<MediaCarousel snap={snap} label="Snap from Ana" />)
+  const slides = [...screen.getByTestId('carousel-strip').children] as HTMLElement[]
+  expect(slides).toHaveLength(3)
+  for (const s of slides) expect(s.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-center']))
+})

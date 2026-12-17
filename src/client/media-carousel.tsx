@@ -15,7 +15,7 @@ function Clip({ item, label }: { item: Item; label: string }) {
   // Played once, when the tap turns controls on; a later re-render never restarts a paused clip.
   useEffect(() => { if (playing) void ref.current?.play?.()?.catch?.(() => undefined) }, [playing])
   return (
-    <div className="relative">
+    <div className="relative w-full">
       <video
         ref={ref} src={item.videoUrl} poster={item.posterUrl ?? undefined} controls={playing} playsInline preload="none"
         className="max-h-[70dvh] w-full object-contain" aria-label={label}
@@ -65,7 +65,7 @@ export function MediaCarousel({ snap, label }: { snap: SnapView; label: string }
         {items.map((it, i) => {
           const alt = `${label}, ${i + 1} of ${items.length}`
           return (
-            <div key={i} className="w-full shrink-0 snap-center">
+            <div key={i} className="flex w-full shrink-0 snap-center items-center justify-center">
               {it.kind === 'video' && it.videoUrl
                 ? <Clip item={it} label={alt} />
                 // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
