@@ -12,6 +12,11 @@ import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
 import { bylineLabel } from './byline.js'
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+// The badge's spoken words, so a screen reader hears the counts rather than the glyphs (cowitness#1).
+const reactionLabel = (x: { emoji: number; comments: number }) =>
+  [x.emoji ? plural(x.emoji, 'reaction') : '', x.comments ? plural(x.comments, 'comment') : ''].filter(Boolean).join(', ')
+
 // Everything either of you shared, forever, newest first, grouped by the day it was shared.
 // Grouping happens here because the server does not know the phone's time zone.
 // No tile prefetches its page: each one is a dynamic render, and a grid of them was twenty-odd
@@ -44,6 +49,7 @@ export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add
                   {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small />}
                   {r.hidden && <span className="absolute inset-x-0 bottom-1 text-center text-[11px] font-medium" style={{ color: INK }}>Hidden</span>}
                   {r.justUs && <span aria-label="Just us" className="absolute right-1 top-1 text-[11px]" style={{ color: INK }}>🔒</span>}
+                  {clientFeatures().tileReactions && r.reactions && <span aria-label={reactionLabel(r.reactions)} className="absolute bottom-1 right-1 rounded-full px-1.5 py-0.5 text-[11px] leading-none" style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff' }}>{r.reactions.emoji ? `♥ ${r.reactions.emoji}` : ''}{r.reactions.emoji && r.reactions.comments ? ' ' : ''}{r.reactions.comments ? `💬 ${r.reactions.comments}` : ''}</span>}
                   {r.origin === 'pluma' && <span aria-label="Pluma post" className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px]" style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
                 </Link>
                 <p className="mt-1 truncate px-0.5 text-[11px]" style={r.origin === 'pluma' ? { color: PLUMA, fontWeight: 600 } : { color: MUTED }}>

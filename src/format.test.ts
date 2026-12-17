@@ -16,6 +16,12 @@ describe('a snap as a row', () => {
       createdAt: '2026-09-27T19:00:00.000Z', witnessedAt: null, hidden: false,
     })
   })
+  it('counts reactions and comments when a snap has any, and writes nothing when it has none (#1)', () => {
+    const c = { id: 'c1', by: 'ana', text: 'hi', at: 'x' }
+    const r = { by: 'ana', emoji: '❤️', at: 'x' }
+    expect(snapRow(view({ comments: [c, { ...c, id: 'c2' }] as never, reactions: [r] as never })).reactions).toEqual({ emoji: 1, comments: 2 })
+    expect(snapRow(view({ comments: [] as never, reactions: [] as never }))).not.toHaveProperty('reactions')
+  })
   it('signs nothing on its own: a row with no thumbnail passed in has none', () => {
     expect(snapRow(view()).thumbUrl).toBeNull()
   })

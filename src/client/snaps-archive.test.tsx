@@ -94,6 +94,24 @@ describe('SnapsArchive with options', () => {
   })
 })
 
+// An app could not show how many reactions and comments a snap has on its tile (cowitness#1).
+describe('SnapsArchive reaction badges', () => {
+  it('with tileReactions on, a tile with reactions or comments carries a badge that says both counts', () => {
+    const base = clientConfig()
+    configure({ ...base, features: { tileReactions: true } })
+    try {
+      render(<SnapsArchive me="ana" names={NAMES} rows={[row({ reactions: { emoji: 2, comments: 1 } }), row({ id: 's2' })]} />)
+      const badges = screen.getAllByLabelText(/reaction|comment/)
+      expect(badges).toHaveLength(1)
+      expect(badges[0]).toHaveAttribute('aria-label', '2 reactions, 1 comment')
+    } finally { configure(base) }
+  })
+  it('without the option, no badge is drawn, exactly as before', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ reactions: { emoji: 2, comments: 1 } })]} />)
+    expect(screen.queryAllByLabelText(/reaction|comment/)).toHaveLength(0)
+  })
+})
+
 // A desktop drew three tiles a row, each a third of the page. With `wide` the row grows with the window.
 describe('SnapsArchive on a wide window', () => {
   it('with the wide option, 4 a row from 640 px and 5 from 1024 px, still 3 on a phone', () => {
