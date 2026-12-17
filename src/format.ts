@@ -18,7 +18,9 @@ export interface SnapRow {
 
 // `thumbUrl` is passed in rather than read off a SnapView, so a caller signs only the one image
 // a tile shows, and a row the page never draws (the streak's) signs nothing.
-export function snapRow(s: Snap, thumbUrl: string | null = null): SnapRow {
+// `counts` writes `reactions`: only an app with `features.tileReactions` on asks for it, so with every option
+// off a row is exactly what 0.1.3 sent (test/golden).
+export function snapRow(s: Snap, thumbUrl: string | null = null, counts = false): SnapRow {
   return {
     id: s.id, by: s.by, caption: s.caption, kind: s.kind,
     thumbUrl,
@@ -27,6 +29,6 @@ export function snapRow(s: Snap, thumbUrl: string | null = null): SnapRow {
     ...(s.justUs ? { justUs: true as const } : {}), ...(s.tags?.length ? { tags: s.tags } : {}),
     ...(s.origin === 'pluma' ? { origin: 'pluma' as const } : {}),
     ...(s.kind === 'voice' ? { words: s.voice?.text ?? '' } : {}),
-    ...((s.reactions?.length || s.comments?.length) ? { reactions: { emoji: s.reactions?.length ?? 0, comments: s.comments?.length ?? 0 } } : {}),
+    ...(counts && (s.reactions?.length || s.comments?.length) ? { reactions: { emoji: s.reactions?.length ?? 0, comments: s.comments?.length ?? 0 } } : {}),
   }
 }

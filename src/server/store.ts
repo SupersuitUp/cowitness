@@ -134,7 +134,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // The one image a tile shows, signed alone; a row the page never draws (the streak's) signs nothing.
   const tileRow = async (s: Snap<M>): Promise<SnapRow> => {
     const path = thumbPathOf(s)
-    return snapRow(s, path ? await host.media.signedUrl(path) : null)
+    return snapRow(s, path ? await host.media.signedUrl(path) : null, features.tileReactions)
   }
   const audioFile = (snapId: string, commentId: string, contentType: string) =>
     host.storage.bucket().file(reactionAudioPath(host.storage.prefix, snapId, commentId, contentType))
