@@ -11,7 +11,20 @@
   "urls": [],
   "configImport": "",
   "files": [
-    { "from": "src/app/api/us/snaps/_parse.ts", "to": "src/server/parse.ts", "map": "server" },
-    { "from": "src/app/api/us/snaps/_parse.test.ts", "to": "src/server/parse.test.ts", "map": "server" }
-  ]
+    {
+      "from": "src/app/api/us/snaps/_parse.ts",
+      "to": "src/server/parse.ts",
+      "map": "server"
+    },
+    {
+      "from": "src/app/api/us/snaps/_parse.test.ts",
+      "to": "src/server/parse.test.ts",
+      "map": "server"
+    }
+  ],
+  "diverged": [
+    "src/server/parse.ts",
+    "src/server/parse.test.ts"
+  ],
+  "unchanged": {}
 }

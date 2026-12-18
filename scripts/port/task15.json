@@ -130,5 +130,12 @@
         "streaksOf"
       ]
     }
-  ]
+  ],
+  "unchanged": {
+    "test/parity/oracle/rules.ts": "2f6cd9d473816ec9dc9ae6718777ba1b8a36856a8e4f556f61478948357fee32",
+    "test/parity/oracle/snap-rules.ts": "ee666e7587e4c10a2ffeb390f22f20614e5401335c6a0fa6482e8a6bf8179037",
+    "test/parity/oracle/types.ts": "0792ccd1712080dbd5b7f94e41dbb1f149135715b6c5153789ee55aee9d69ca4",
+    "test/parity/oracle/cowitness-format.ts": "a839b34d6249a6203d52b79fea49001f1c7f762fdb8848cc28b4fb0b4f9a2d34",
+    "test/parity/oracle/streak.ts": "dcef2cdf12ba2d13db0d0674a7b46fb69ca6fbe6cd299b4ffa8aa93daaeebae4"
+  }
 }

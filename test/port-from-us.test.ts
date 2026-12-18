@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 // These tests spawn processes, which a loaded machine can slow past the default five seconds.
 vi.setConfig({ testTimeout: 60_000 })
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -189,7 +190,7 @@ describe('port-from-us replace', () => {
 // Needs the source checkout at the pinned commit, which CI does not have: it runs wherever the
 // source app is on disk (US_REPO overrides the default location) and is skipped elsewhere.
 const SOURCE = process.env.US_REPO ?? join(process.env.HOME ?? '', 'Documents/github-repos/us-app')
-const MANIFESTS = ['task13', 'task14', 'task15']
+const MANIFESTS = ['task10', 'task12', 'task13', 'task14', 'task15']
 const pinOf = (name: string) => (JSON.parse(readFileSync(join(ROOT, `scripts/port/${name}.json`), 'utf8')) as { commit: string }).commit
 const haveSource = (name: string) => {
   try { execFileSync('git', ['-C', SOURCE, 'cat-file', '-e', `${pinOf(name)}^{commit}`], { stdio: 'ignore' }); return true } catch { return false }
@@ -210,6 +211,24 @@ describe.each(MANIFESTS)('the %s port', (name) => {
 })
 
 describe('the port manifests', () => {
+  // The byte-for-byte test above skips wherever the source app is not on disk, the release run included, so a ported
+  // file changed here went unnoticed until someone ran the tests beside the source. These digests need no source.
+  it('hold the digest of every ported file this package has not changed, so a change must be declared where it is made', () => {
+    const dir = join(ROOT, 'scripts/port')
+    let checked = 0
+    for (const name of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+      const m = JSON.parse(readFileSync(join(dir, name), 'utf8')) as { files: { to: string }[]; diverged?: string[]; unchanged?: Record<string, string> }
+      const still = m.files.map((f) => f.to).filter((to) => !(m.diverged ?? []).includes(to))
+      expect(Object.keys(m.unchanged ?? {}).sort(), `${name}: "unchanged" lists exactly the files not in "diverged"`).toEqual([...still].sort())
+      for (const to of still) {
+        const digest = createHash('sha256').update(readFileSync(join(ROOT, to))).digest('hex')
+        expect(digest, `${to} was changed here: move it from "unchanged" to "diverged" in scripts/port/${name}`).toBe(m.unchanged![to])
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(10)
+  })
+
   it('mark as diverged only files they port', () => {
     const dir = join(ROOT, 'scripts/port')
     for (const name of readdirSync(dir).filter((n) => n.endsWith('.json'))) {

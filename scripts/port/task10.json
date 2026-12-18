@@ -14,15 +14,57 @@
     },
     "group": {}
   },
-  "renames": { "NOTE_MAX": "MESSAGE_MAX" },
+  "renames": {
+    "NOTE_MAX": "MESSAGE_MAX"
+  },
   "urls": [],
   "configImport": "",
   "files": [
-    { "from": "src/lib/us/snap-rules.ts", "to": "src/snap-rules.ts", "map": "lib", "renames": true },
-    { "from": "src/lib/us/snap-rules.test.ts", "to": "src/snap-rules.test.ts", "map": "lib", "renames": true },
-    { "from": "src/app/components/cowitness-format.ts", "to": "src/format.ts", "map": "lib" },
-    { "from": "src/app/components/cowitness-format.test.ts", "to": "src/format.test.ts", "map": "lib" },
-    { "from": "src/app/components/streak.test.ts", "to": "src/streak.test.ts", "map": "lib" },
-    { "from": "src/app/components/notes-format.ts", "to": "src/client/group-by-day.ts", "map": "group", "only": ["dayOf", "groupByDayOf"] }
-  ]
+    {
+      "from": "src/lib/us/snap-rules.ts",
+      "to": "src/snap-rules.ts",
+      "map": "lib",
+      "renames": true
+    },
+    {
+      "from": "src/lib/us/snap-rules.test.ts",
+      "to": "src/snap-rules.test.ts",
+      "map": "lib",
+      "renames": true
+    },
+    {
+      "from": "src/app/components/cowitness-format.ts",
+      "to": "src/format.ts",
+      "map": "lib"
+    },
+    {
+      "from": "src/app/components/cowitness-format.test.ts",
+      "to": "src/format.test.ts",
+      "map": "lib"
+    },
+    {
+      "from": "src/app/components/streak.test.ts",
+      "to": "src/streak.test.ts",
+      "map": "lib"
+    },
+    {
+      "from": "src/app/components/notes-format.ts",
+      "to": "src/client/group-by-day.ts",
+      "map": "group",
+      "only": [
+        "dayOf",
+        "groupByDayOf"
+      ]
+    }
+  ],
+  "diverged": [
+    "src/snap-rules.ts",
+    "src/snap-rules.test.ts",
+    "src/format.ts",
+    "src/format.test.ts",
+    "src/streak.test.ts"
+  ],
+  "unchanged": {
+    "src/client/group-by-day.ts": "0abf55f5a83de1ee71d58464b2a27c5d7cf02cbc32bdcb51fc7e3e085f379770"
+  }
 }

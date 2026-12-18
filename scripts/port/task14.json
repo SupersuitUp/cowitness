@@ -358,6 +358,10 @@
     "src/client/witness-session.test.tsx",
     "src/client/bottom-sheet.tsx",
     "src/client/section-label.tsx",
-    "src/client/section-label.test.tsx"
-  ]
+    "src/client/section-label.test.tsx",
+    "src/client/picked-preview.tsx"
+  ],
+  "unchanged": {
+    "src/client/photo-input.tsx": "6634bf45def6a980a6f8ffc215003364acf6dafc0981ee50bfc7aad76b4bac42"
+  }
 }

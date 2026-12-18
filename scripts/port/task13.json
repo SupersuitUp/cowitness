@@ -457,6 +457,29 @@
     "src/client/witness-flow.ts",
     "src/client/witness-flow.test.ts",
     "src/client/snap-compose.ts",
-    "src/client/snap-compose.test.ts"
-  ]
+    "src/client/snap-compose.test.ts",
+    "src/client/snap-frames.ts",
+    "src/client/snap-frames.test.ts",
+    "src/client/photo-date.test.ts",
+    "src/client/snap-upload.test.ts",
+    "test/support/exif-date.ts"
+  ],
+  "unchanged": {
+    "src/client/recorder.ts": "73953421fb95532ba244627854ffffef8e3f9ad196ea6bed5aced96c1d647f4a",
+    "src/client/recorder.test.ts": "5e121e48a5d6f749469554270b3977953b545a31c10e6dc2c9c8090564d96b02",
+    "src/client/speech.ts": "e99d23a784adbcc614a9ff1cbe174eb42e7df0e8cc8086d5e7a5b90dafb8d20f",
+    "src/client/speech.test.ts": "1b354a5b798141df4c9a6c1a751d0057b5d504ac13d1a2dd7c6d3082c6760440",
+    "src/client/mic-level.ts": "e20983a74533fb9abf9e757fe84fb1075778196c9a0094bc6a46c6f4a31752ca",
+    "src/client/hearing.ts": "e2a3065a2a1dcef92e89b933a12799fda26438c69a97db17ac484279990fd967",
+    "src/client/hearing.test.ts": "429861e1ebed9e20aa9bc1249d91f7aaa236fae5e1bc4982c2bbc1e5c0f67dc7",
+    "src/client/reencode.ts": "a8aed1491efd72c1fe62b738c2ecabc0992594c9d9c47e7eacdbbc3e638e1ddf",
+    "src/client/reencode.test.ts": "4254c0f96c66f8a1bdd2bc617570ef4f55491a2c8fb14a8c3cdf181256d930be",
+    "src/client/upright.ts": "58e0b65a33513eb1ba144de04151d8d43720caec3df4f536d8bbafc20216700a",
+    "src/client/upright.test.ts": "9708c8496f7b6b9e53939b8da2f8894ef27a0d262fe29ddd84575f05cfb63484",
+    "src/client/history-layer.ts": "219087ded5214874173cdadcfb62de8316c7c51205ccc9e5d29a6046f4f5416d",
+    "src/client/history-layer.test.tsx": "33aab70aab02c1b87a5826aa2f783bd50db8063f674ab3e37b92faef3ceda77a",
+    "src/client/video-meta.ts": "f522884e122206eaf9c28895f0887227efb78b354557b004315ac1ec894e80ff",
+    "src/client/video-meta.test.ts": "2d5d62d12dfd21ef5dd33c4f892745185812fc824069597847273d14e80898e2",
+    "src/client/photo-date.ts": "360c1cfce1023b2391ad1f42536087aaa4ce3b558a320105350320514c53b769"
+  }
 }

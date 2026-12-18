@@ -16,6 +16,9 @@
 // A manifest may carry "diverged": [to, ...], the destinations this package has changed on purpose
 // since they were ported. They are never written again, so a re-port cannot undo that work, and the
 // reproduction test compares every other file. An entry naming no file in the manifest is refused.
+//
+// "unchanged" holds the sha256 of every other file, so a test that needs no source checkout (CI has
+// none) fails when one of them is changed without moving it to "diverged". A re-port prints the new ones.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
