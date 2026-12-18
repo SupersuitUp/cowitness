@@ -1,7 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { circleOf, mayHear, noticeKindOf, resolveFeatures, type NoticeKind, type Person, type Snap } from '@supersuit/cowitness'
-import { askPeopleOnce, createCowitnessHandlers, createNoticeSettings, createCowitnessStore, type CowitnessHost } from '@supersuit/cowitness/server'
+import { askPeopleOnce, createCowitnessHandlers, createDiscussions, createNoticeSettings, createCowitnessStore, snapDiscussionSeed, type CowitnessHost, type Discussions } from '@supersuit/cowitness/server'
 import { OPTIONS } from './options-features'
 
 // Every option on, so a type or an export an option needs and the package forgot fails this build.
@@ -32,6 +32,18 @@ export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: (
     const hears = parts.hears ?? createNoticeSettings(host).hears
     for (const to of await hears(noticeKindOf(what), may)) deliver({ to, what, snapId: s.id })
   }
+  // Moments' conversations: one tile of the app's discussions, which asks the store who sees a moment. The two name each
+  // other, so `of` is called on use.
+  const discussions: Discussions<K, 'moments'> = createDiscussions<K, 'moments'>({
+    member: async () => null,
+    db: () => getFirestore(),
+    tiles: { moments: { collection: 'moments_discussions', voice: 'kept' } },
+    sees: async (_tile, m, id) => (await createCowitnessStore(host).getSnapView(m, id)) !== null,
+    owner: async (_tile, id) => ((await getFirestore().collection('moments').doc(id).get()).data()?.by as K | undefined) ?? null,
+    seed: snapDiscussionSeed({ db: () => getFirestore(), collection: 'moments', tile: 'moments' }),
+    announce: async (_tile, news) => { for (const to of news.to) deliver({ to, what: 'message', snapId: news.itemId }) },
+    storage: { bucket: () => getStorage().bucket(), prefix: 'app/' },
+  })
   const host: CowitnessHost<K> = {
     member: async () => null,
     db: () => getFirestore(),
@@ -48,6 +60,7 @@ export function optionsHostWith(parts: { deliver?: (t: Told) => void; people?: (
     prompts: { collection: 'moments_prompts', timeZone: 'America/Los_Angeles', people: async () => [], save: async () => {}, nudge: () => {} },
     links: { collection: 'moments_links', isMember: async (m) => PEOPLE.some((p) => p.key === m), photoTicket: refuse, videoTicket: refuse },
     notices: { collection: 'moments_notices' },
+    discussion: { tile: 'moments', of: () => discussions },
   }
   return host
 }

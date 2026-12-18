@@ -6,7 +6,7 @@ describe('resolveFeatures', () => {
     expect(resolveFeatures()).toEqual({
       witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
       streak: { kind: 'each-and-together' }, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false, wide: false,
-      autoAdvance: false, reviewAtEnd: false, commentReactions: false, tileReactions: false,
+      autoAdvance: false, reviewAtEnd: false, commentReactions: false, tileReactions: false, sharedDiscussion: false,
     })
     expect(resolveFeatures({})).toEqual(DEFAULT_FEATURES)
   })

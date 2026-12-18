@@ -23,6 +23,7 @@ import { viewerCopy } from '../receipts.js'
 import { voicePeaks } from '../discussion-thread.js'
 import { noticeImagePath } from '../notices.js'
 import { createNoticeSettings } from './notices.js'
+import { refuseOldConversation, withDiscussion } from '../snap-discussion.js'
 import { personMoments, visibleMoments } from '../pluma-rules.js'
 import type { CaptionLink } from '../caption-links.js'
 
@@ -87,6 +88,10 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
       if (f.plumaPosts && isText(k.collection) && k.collection !== (host.pluma as { collection?: unknown } | undefined)?.collection) missing.push('keys.collection equal to pluma.collection (for member keys with pluma posts)')
     }
   }
+  if (f.sharedDiscussion) {
+    const d = host.discussion as Partial<NonNullable<CowitnessHost<M>['discussion']>> | undefined
+    if (!isText(d?.tile) || !isFn(d?.of)) missing.push('discussion.tile and discussion.of(), the app\'s discussions and the tile moments belong to (for the shared discussion)')
+  }
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }
@@ -115,6 +120,22 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     features.home === 'today' ? earlierOf(all, m, now, ctx) : features.home === 'open-or-recent' ? witnessedAndOlderOf(all, m, now, ctx) : witnessedOf(all, m, ctx)
   const snaps = () => host.db().collection(host.collection)
   const snapFrom = (doc: DocumentSnapshot): Snap<M> => ({ id: doc.id, ...(doc.data() as Omit<Snap<M>, 'id'>) })
+  // The sharedDiscussion option: the app's discussions, with its moments tile checked on first use. A tile with no seed
+  // would show every old conversation as empty, and one that keeps no voice would lose what a witness says.
+  const tile = host.discussion?.tile as string
+  let checked = false
+  const talks = () => {
+    const d = host.discussion!.of()
+    if (!checked) {
+      const facts = d.tileFacts(tile)
+      if (!facts.seeded) throw new Error(`cowitness: sharedDiscussion needs the discussions host to have a seed (snapDiscussionSeed) for the ${tile} tile`)
+      if (!facts.voice) throw new Error(`cowitness: sharedDiscussion needs the ${tile} tile to keep voice (voice: 'kept', with storage)`)
+      checked = true
+    }
+    return d
+  }
+  // The moment as everyone reads it: with the option on, its conversation is its discussion's.
+  const withTalk = async (s: Snap<M>): Promise<Snap<M>> => (features.sharedDiscussion ? withDiscussion<M, Snap<M>>(s, await talks().stored(tile, s.id)) : s)
   // A voice snap has no picture, so it never goes near the app's media pipeline: its one URL is
   // its recording's, signed behind the same visibility check as every other snap's media.
   const withUrls = async (s: Snap<M>): Promise<SnapView<M>> => (s.kind === 'voice'
@@ -262,8 +283,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   // A few snaps a day between a few people: one read, filtered here, no composite index.
   async function readSnaps(): Promise<Snap<M>[]> {
-    const q = await snaps().get()
-    return q.docs.map(snapFrom)
+    if (!features.sharedDiscussion) return (await snaps().get()).docs.map(snapFrom)
+    const [q, all] = await Promise.all([snaps().get(), talks().allStored(tile)])
+    return q.docs.map(snapFrom).map((s) => withDiscussion<M, Snap<M>>(s, all.get(s.id) ?? null))
   }
 
   async function listSnaps(m: M): Promise<SnapView<M>[]> {
@@ -298,7 +320,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     if (!doc.exists) return null
     const s = snapFrom(doc)
     if (visibleMoments([s], m, await plumaViewers()).length === 0) return null
-    return canSeeSnap(s, m, ctx) ? withUrls(viewerCopy(s, m)) : null
+    return canSeeSnap(s, m, ctx) ? withUrls(viewerCopy(await withTalk(s), m)) : null
   }
 
   // Read-apply-write, shared by every mutation. `update` throws to refuse, or returns null to leave
@@ -319,16 +341,46 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   // `before` is handed the snap as it was read, so a route can tell a change from a repeat.
   async function patchSnap(m: M, id: string, patch: SnapPatch, opts: { now?: string; before?: (s: Snap<M>) => void } = {}): Promise<Snap<M>> {
+    if (features.sharedDiscussion) refuseOldConversation(patch.kind)
     const ctx = await circle()
     const tags = patch.kind === 'tag' ? await tagSet() : undefined
     const viewers = await plumaViewers()
-    return rewrite(id, (s) => {
+    const change = (p: SnapPatch) => (s: Snap<M>): Snap<M> => {
       if (visibleMoments([s], m, viewers).length === 0) throw new RuleError('snap not found', 404)
       // A hidden snap the caller cannot see answers exactly like one that does not exist.
       if (!canSeeSnap(s, m, ctx)) throw new RuleError('snap not found', 404)
       opts.before?.(s)
-      return applySnapPatch(s, m, patch, { now: opts.now, ctx, tags, maxTags, justUs: features.justUs, receipts: features.receipts }) as Snap<M>
+      return applySnapPatch(s, m, p, { now: opts.now, ctx, tags, maxTags, justUs: features.justUs, receipts: features.receipts }) as Snap<M>
+    }
+    if (!features.sharedDiscussion) return rewrite(id, change(patch))
+    // A reaction on the moment is a mark on its discussion, announced from there.
+    if (patch.kind === 'reaction') {
+      const s = await visibleSnap(m, id)
+      return withDiscussion<M, Snap<M>>(s, await talks().patch(tile, m, id, { kind: 'react', emoji: patch.emoji, value: patch.value }))
+    }
+    const words = patch.kind === 'witness' ? patch.text?.trim() : undefined
+    if (!words) return withTalk(await rewrite(id, change(patch.kind === 'witness' ? { kind: 'witness' } : patch)))
+    return witnessWithWords(m, id, words, opts.now ?? nowIso(), change({ kind: 'witness' }))
+  }
+
+  // Witnessed with words, with the conversation in the discussion: the receipt on the moment and the words in its
+  // discussion are one transaction, so they can never disagree and a retry after a failure never says it twice.
+  async function witnessWithWords(m: M, id: string, words: string, now: string, stamp: (s: Snap<M>) => Snap<M>): Promise<Snap<M>> {
+    const d = talks()
+    const ref = snaps().doc(id)
+    const out = await host.db().runTransaction(async (tx) => {
+      const doc = await tx.get(ref)
+      if (!doc.exists) throw new RuleError('snap not found', 404)
+      const was = snapFrom(doc)
+      const seen = stamp(was)
+      const { discussion, told } = await d.replyIn(tx, tile, m, id, words, now)
+      const { id: _id, ...data } = seen
+      tx.set(ref, data)
+      return { snap: withDiscussion<M, Snap<M>>(seen, discussion), told, first: seen !== was }
     })
+    // A first witness is announced to the author with these words in it; anyone else who wrote here hears of the reply.
+    out.told(out.first ? [out.snap.by] : [])
+    return out.snap
   }
 
   async function listQueue(m: M): Promise<SnapView<M>[]> {
@@ -363,6 +415,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const { contentType } = validateReactionClip(input)
     const commentId = validateCommentId(input.commentId)
     await visibleSnap(m, snapId)
+    if (features.sharedDiscussion) {
+      const t = await talks().voiceUploadUrl(tile, m, snapId, { messageId: commentId, contentType: input.contentType, size: input.size, durationSec: input.durationSec })
+      return 'uploaded' in t ? reactionTicket(commentId, true, '', {}) : reactionTicket(commentId, false, t.url, t.requiredHeaders)
+    }
     const file = audioFile(snapId, commentId, contentType)
     const [exists] = await file.exists()
     if (exists) return reactionTicket(commentId, true, '', {})
@@ -379,6 +435,11 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     m: M, snapId: string, input: { commentId: unknown; contentType: unknown; durationSec: unknown; peaks?: unknown; text?: unknown },
   ): Promise<{ snap: Snap<M>; created: boolean }> {
     const commentId = validateCommentId(input.commentId)
+    if (features.sharedDiscussion) {
+      const s = await visibleSnap(m, snapId)
+      const { discussion, created } = await talks().fileVoice(tile, m, snapId, { messageId: commentId, contentType: input.contentType, durationSec: input.durationSec, peaks: input.peaks, text: input.text })
+      return { snap: withDiscussion<M, Snap<M>>(s, discussion), created }
+    }
     const peaks = voicePeaks(input.peaks)
     const words = reactionWords(input.text)
     const ct = typeof input.contentType === 'string' ? input.contentType.split(';')[0].trim() : ''
@@ -405,6 +466,8 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   async function reactionAudioUrl(m: M, snapId: string, commentId: string): Promise<string> {
     const s = await visibleSnap(m, snapId)
+    // Asked of the discussion, so a note deleted there never plays from the old copy.
+    if (features.sharedDiscussion) return talks().audioUrl(tile, m, snapId, commentId)
     const rec = s.comments?.find((c) => c.id === commentId && !c.discardedAt)?.recording
     if (!rec) throw new RuleError('recording not found', 404)
     return host.media.signedUrl(rec.path)
@@ -455,6 +518,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // The AUTO path, scheduled by the attach route right after it creates a reaction. A no-op unless
   // the recording is still exactly as attachReaction left it, so it can never run twice over one.
   async function transcribeReaction(snapId: string, commentId: string, language?: unknown): Promise<Snap<M>> {
+    if (features.sharedDiscussion) return withDiscussion<M, Snap<M>>(await rewrite(snapId, () => null), await talks().transcribe(tile, snapId, commentId))
     const lang = spokenLanguage(language, transcriber().languages)
     let ran = true
     const marked = await rewrite(snapId, (s) => {
@@ -470,6 +534,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // Try again, from anyone who can see the snap. Refused with a conflict while a genuine
   // transcription is still live; recovers one the platform killed mid-run.
   async function retranscribeReaction(m: M, snapId: string, commentId: string, language?: unknown): Promise<Snap<M>> {
+    if (features.sharedDiscussion) {
+      const s = await visibleSnap(m, snapId)
+      return withDiscussion<M, Snap<M>>(s, await talks().retry(tile, m, snapId, commentId))
+    }
     const lang = spokenLanguage(language, transcriber().languages)
     const ctx = await circle()
     const marked = await rewrite(snapId, (s) => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Comment, MemberNames, EmojiReaction, PlumaExtra } from '../types.js'
+import type { Comment, CommentImage, MemberNames, EmojiReaction, PlumaExtra } from '../types.js'
 import { resolveFeatures, type CowitnessFeatures } from '../features.js'
 
 // What a snap's conversation slot is given. The app draws the conversation itself, so a snap's
@@ -43,6 +43,13 @@ export interface CowitnessClientConfig {
   renderPluma?(props: PlumaSlotProps): ReactNode
   /** Which options are on, the same value the app gives its host. Absent: none. */
   features?: Partial<CowitnessFeatures>
+  /**
+   * Required when the `sharedDiscussion` option is on: where a moment's discussion is mounted (the base of the app's
+   * discussion handlers for that moment, e.g. `/api/moments/<id>/discussion`). The moment screen then draws
+   * <Discussion> there and `renderThread` is not asked. `imageSrc` is the address of a picture an old comment carried;
+   * without it the message says how many pictures it has. `told` is the line under the reply bar.
+   */
+  discussion?: { apiBase(snapId: string): string; imageSrc?(image: CommentImage): string; told?: string }
   /** An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under
    *  the take in a moment's reply box (SnapReplyField), to read over before Send, and go with the recording. */
   transcribeUrl?: string
@@ -51,6 +58,7 @@ export interface CowitnessClientConfig {
 let current: CowitnessClientConfig | null = null
 
 export function configure(c: CowitnessClientConfig): void {
+  if (c.features?.sharedDiscussion && typeof c.discussion?.apiBase !== 'function') throw new Error('cowitness: sharedDiscussion needs config.discussion.apiBase, where a moment\'s discussion is mounted')
   current = c
 }
 

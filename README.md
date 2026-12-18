@@ -190,6 +190,7 @@ so is an option turned on without the host part it needs.
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
 | `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
+| `sharedDiscussion: true` | A moment's conversation is the shared discussion: the same replies, quotes, voice notes and reactions as every other discussion in the app, on the moment screen and in a witness session. See [One conversation under a moment](#one-conversation-under-a-moment). | `discussion`: `tile` and `of()`; on the screens, `config.discussion.apiBase` | off | none on a snap; the discussion's own record |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
 | `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `switches`, `collection` and `pairUrl()` (`member()` and `check()` are optional; `members` limits who may turn it on), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
 
@@ -666,8 +667,35 @@ null for a moment with nothing to carry. `snapDiscussionSeed({ db, collection, t
 pass `seed: snapDiscussionSeed({ db, collection: <your snaps collection>, tile: 'moments' })`, and each moment's
 old conversation moves into its discussion on its first read, in that read's transaction, once. The snap record
 is read and never written, so this is the migration: every app copy runs it lazily, with no post-merge step,
-and turning it off leaves the old comments where they were. `SnapDetail` still draws the old comments; drawing
-the shared `<Discussion>` under a moment is a later, opt-in change.
+and turning it off leaves the old comments where they were.
+
+#### One conversation under a moment
+
+`features.sharedDiscussion` makes that discussion the moment's only conversation, all at once, so nothing is ever said in
+two places. Set the tile up as above with `voice: 'kept'` and `storage`, mount its handlers for a moment, then:
+
+```ts
+// the host: `of` is called on use, so the two may name each other
+features: { sharedDiscussion: true },
+discussion: { tile: 'moments', of: () => discussions },
+// the screens
+features: { sharedDiscussion: true },
+discussion: { apiBase: (id) => `/api/moments/${id}/discussion`, imageSrc: (image) => `/api/pictures/${image.id}` },
+```
+
+- `SnapDetail` draws `<Discussion>` and no longer asks `renderThread`. The message draws the `quote` and `images` an old
+  comment carried; without `imageSrc` it says how many pictures there are.
+- Words typed while witnessing, spoken reactions and emoji on the moment are written to the discussion, through the
+  addresses the witness session already uses. The stamp and the words are saved together or not at all.
+- The old patches (`comment`, `comment-heart`, `comment-reaction`, `discard-reaction`) are refused with a 409 and a plain
+  sentence, so a page left open from before cannot write where nobody reads.
+- Tile counts, the new dot, the receipts and every `Snap` the store hands out carry the discussion's messages as
+  `comments` and its marks as `reactions`.
+- Replies and reactions are told by the DISCUSSIONS host's `announce`, so `announce.message`, `heart`, `reacted`,
+  `commentReacted` and `spoken` here go quiet: word those there before turning this on. Witnessing with words is still one
+  `announce.witnessed` to the author, who is not told twice.
+- What the discussion allows is the discussion's rule: only the person who said a voice note can try its words again.
+- Turning it off again shows the old comments as they were; what was said in the discussion meanwhile stays there.
 
 `ReplyAction({icon, label, onClick, pressed?, onMouseDown?, disabled?, accent?, hairline?, color?, worded?})` draws one of
 the small actions under a reply (`icon`: `'heart'`, `'discard'` or `'paste'`) as a 48 x 44 chip in the reaction
@@ -780,6 +808,7 @@ it is.
 - `LinkAccounts` is the page where a person links their accounts in other apps, one row per app in
   `links.apps`. Mount it on the page each linked app names as `page`. `useLinkedApps()` answers the
   person's apps, for an app that draws its own.
+- `<Discussion onChange={(d) => ...}>` is handed the conversation as drawn, at the start and after every change.
 - `SnapDetail`, with `receipts` on, draws "Witnessed" (each witness and when, for the person who
   shared it only) and "Reactions" (each emoji with who gave it, and who left a voice reaction).
 - `NoticeSettings` is a person's Settings: the notice switches, the app's extras and Sign out. See

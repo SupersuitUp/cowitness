@@ -1,7 +1,7 @@
 'use client'
 import { clientConfig, clientFeatures } from './config.js'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames } from '../types.js'
 import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
@@ -21,6 +21,9 @@ import { SectionLabel } from './section-label.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { setEmojiReaction } from '../discussion.js'
 import { commentMarks } from '../snap-rules.js'
+import { emptyDiscussion, type Discussion as Talk } from '../discussion-thread.js'
+import { discussionComments, snapDiscussion } from '../snap-discussion.js'
+import { Discussion } from './discussion.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
 // reason would be meaningless once it is transcribing again, and an old startedAt would make it
@@ -82,7 +85,14 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
 
   const POLL_MS = 4000
   const POLL_MAX_MS = 5 * 60 * 1000
-  const transcribing = (comments ?? []).some((c) => c.recording?.status === 'transcribing')
+  // The sharedDiscussion option: the conversation is <Discussion>, which reads, writes and checks back on its own address.
+  // What the server sent as this moment's comments and reactions already is that discussion.
+  const shared = clientFeatures().sharedDiscussion ? clientConfig().discussion! : null
+  const opening = useMemo(() => snapDiscussion(snap) ?? emptyDiscussion(snap.id, snap.createdAt), [snap])
+  const [talk, setTalk] = useState<Talk>(opening)
+  const said = shared ? discussionComments(talk) : comments
+
+  const transcribing = !shared && (comments ?? []).some((c) => c.recording?.status === 'transcribing')
 
   // Bumped by every local, decisive change to `comments` (a send, a heart, a Try again). A poll
   // in flight when one of those lands is carrying an older snapshot of the conversation; it
@@ -258,10 +268,16 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       )}
       {shareNote && <p aria-live="polite" className="mt-1 text-xs" style={{ color: MUTED }}>{shareNote}</p>}
       {receipts && mine && <WhoWitnessed snap={snap} names={names} me={me} onPhone={onPhone} />}
-      {receipts && !hidden && <WhoReacted reactions={reactions} comments={comments} names={names} me={me} />}
+      {receipts && !hidden && <WhoReacted reactions={shared ? talk.reactions : reactions} comments={said} names={names} me={me} />}
       {retryNote && <p aria-live="polite" className="mt-2 text-xs" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
-      {!hidden && clientConfig().renderThread({
+      {!hidden && shared && (
+        <Discussion apiBase={shared.apiBase(snap.id)} discussion={opening} me={me} names={names} noun="moment"
+          told={shared.told ?? 'The person who shared it, and everyone who wrote here, is told.'}
+          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})}
+          onChange={setTalk} />
+      )}
+      {!hidden && !shared && clientConfig().renderThread({
         snapId: snap.id, me, names, comments: comments?.filter((c) => !c.discardedAt), onSent: (next) => commit(() => next),
         reactions, onReact: (emoji, value) => { void patchDiscussion({ kind: 'reaction', emoji, value }) },
         onDiscard: (commentId) => { void patchDiscussion({ kind: 'discard-reaction', commentId }) },

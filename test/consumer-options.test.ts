@@ -4,6 +4,7 @@ import type { Person, Snap } from '../src/index.js'
 import { fakeFirestore } from './support/fake-firestore.js'
 import { optionsHome, optionsHostWith, type Told } from './consumer/lib/host-options.js'
 import { createNoticeSettings } from '../src/server/notices.js'
+import { createDiscussions } from '../src/server/discussions.js'
 
 // The consumer app's options host is the worked example an app copies, so what it does with an
 // announcement is held to the package's own rule: every recipient checked with mayHear.
@@ -64,7 +65,8 @@ describe('the consumer makes a store per request', () => {
     const who: Person<K>[] = [{ key: 'a', role: 'shares' }, { key: 'b', role: 'shares' }, { key: 'c', role: 'witnesses' }]
     const people = vi.fn(async () => who)
     const f = fakeFirestore()
-    const host = { ...optionsHostWith({ people }), db: () => f.db as never }
+    const made = optionsHostWith({ people })
+    const host = { ...made, db: () => f.db as never, discussion: { tile: 'moments', of: () => createDiscussions<K, 'moments'>({ member: async () => null, db: () => f.db as never, tiles: { moments: { collection: 'moments_discussions', voice: 'kept' } }, sees: async () => true, seed: async () => null, storage: made.storage }) } }
     const first = await optionsHome('c', host)
     expect(first.can).toEqual({ share: false, witness: true })
     expect(first.tagChoices).toEqual([{ id: 't-first', label: 'First' }])

@@ -15,6 +15,7 @@ export function Options() {
         uploadUrls: { photo: '/api/photos/upload-url', video: '/api/videos/upload-url' },
         renderThread: (p) => <Thread {...p} />,
         features: OPTIONS,
+        discussion: { apiBase: (id) => `/api/moments/${id}/discussion` },
       }}
       theme={{ ink: '#222222' }}
     >

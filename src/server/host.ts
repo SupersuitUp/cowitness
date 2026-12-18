@@ -1,6 +1,7 @@
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
 import type { getStorage } from 'firebase-admin/storage'
 import type { CowitnessFeatures, Person } from '../features.js'
+import type { Discussions } from './discussions.js'
 import type { CaptionLink } from '../caption-links.js'
 import type { NoticePrefs } from '../notices.js'
 import type { Comment, FiledMedia, MediaPaths, PlumaExtra, MediaSnap, MediaUrls, PromptPerson, PromptSettings, Snap, SnapPatch, TagChoice } from '../types.js'
@@ -208,6 +209,18 @@ export interface CowitnessHost<M extends string> {
     claim(m: M, patch: SnapPatch): Promise<SnapPatch>
     attach(patch: SnapPatch, parent: { collection: 'snaps'; id: string }, comments: Comment<M>[] | undefined): Promise<void>
   }
+  /**
+   * Required when the `sharedDiscussion` option is on: the app's own discussions (createDiscussions), and the tile in
+   * them that moments belong to. That tile must keep voice (`voice: 'kept'`, with `storage`), since a witness speaks, and
+   * have `seed: snapDiscussionSeed(...)`, or every old comment would vanish from the screen; a tile without either is
+   * refused on its first use. `of` is called on use, never at import, so the two may refer to each other.
+   *
+   * With the option on, replies and reactions are announced by the DISCUSSIONS host (`announce(tile, news)`), never by
+   * `announce.message`, `heart`, `reacted`, `commentReacted` or `spoken` here. A moment witnessed with words is still one
+   * `announce.witnessed` to its author, who is not told again about the same words.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the app's own tile names, which this host never reads
+  discussion?: { tile: string; of(): Discussions<M, any> }
   /** Optional: without it, spoken reactions stay playable with no words under them. */
   transcription?: {
     /** The languages a speaker may name; anything else is 'auto'. */

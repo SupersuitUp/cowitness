@@ -2,6 +2,11 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- **Add: `features.sharedDiscussion` (default off).** A moment's conversation becomes the shared `<Discussion>`, all at once: the moment screen draws it, witnessing with words, a voice or an emoji writes to it, the old comment patches are refused, and counts, the new dot and receipts read it. It needs `host.discussion` and `config.discussion.apiBase`; replies and reactions are then announced by the discussions host (cowitness#10).
+- Add: `<Discussion>` draws the `quote` and `images` a message carries (`imageSrc`), and calls `onChange` with the conversation as drawn.
+
 ## 0.9.32 (2026-12-17)
 
 0.9.31 was tagged but never published: a test of Pluma keys failed at random when a key's secret began with an underscore. The test now reads the whole secret; the package code was always right. 0.9.32 carries everything in 0.9.31.

@@ -7,6 +7,7 @@ import { validateCaptionLinks, type CaptionLink } from '../caption-links.js'
 import { localTakenAt, validateVideoDims } from '../shared-rules.js'
 import { isPluma, livePlumaByKey, parsePlumaItems, validateExtra } from '../pluma-rules.js'
 import { PLUMA_CAPTION_MAX, validateCaption, validateCommentId } from '../snap-rules.js'
+import { refuseOldConversation } from '../snap-discussion.js'
 import { plumaPostRefusal } from '../pluma/post-check.js'
 import { tagsToAnnounce } from '../tag-rules.js'
 import type { PlumaExtra, Snap, SnapPatch } from '../types.js'
@@ -54,6 +55,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
   }
   const tell = (m: M, snap: Snap<M>, patch: SnapPatch, now: string, before?: Snap<M>) => {
     if (patch.kind === 'comment-reaction') return tellCommentReaction(m, snap, patch, now, before)
+    // With the shared discussion on, a reaction is news from the app's discussions, which announced it already.
+    if (features.sharedDiscussion && patch.kind === 'reaction') return
     const a = announcementOf(m, snap, patch, now, features.witnessing)
     if (!a) return
     if (a.kind === 'message') quietly('message', () => host.announce.message(m, snap, a.comment))
@@ -430,6 +433,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         const id = (await params).id
         // With an option off its patch is refused with the words it always had, before the store is touched.
         const parsed = parseSnapPatch(await req.json(), { tags: features.tags, justUs: features.justUs, commentReactions: features.commentReactions })
+        // Refused before the app claims a comment's pictures.
+        if (features.sharedDiscussion) refuseOldConversation(parsed.kind)
         const patch = host.commentImages ? await host.commentImages.claim(m, parsed) : parsed
         const now = new Date().toISOString()
         let before: Snap<M> | undefined
@@ -454,6 +459,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         if (body.expectedBy !== undefined && body.expectedBy !== m) throw new RuleError('sign in as the person who recorded this reaction', 403)
         const commentId = validateCommentId(body.commentId)
         const { snap, created } = await store.attachReaction(m, id, body)
+        // With the shared discussion on, filing it there told people and set its words going.
+        if (features.sharedDiscussion) return Response.json(viewerCopy(snap, m))
         if (created && host.announce.spoken) {
           const c = snap.comments?.find((x) => x.id === commentId)
           if (c) quietly('spoken', () => host.announce.spoken!(m, snap, c))

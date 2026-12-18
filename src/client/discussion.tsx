@@ -4,6 +4,7 @@ import '@supersuit/components/voice-field/styles.css'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
+import type { CommentImage } from '../types.js'
 import { clientConfig } from './config.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
@@ -62,7 +63,7 @@ export async function sendDiscussionVoice(apiBase: string, blob: Blob, durationS
 }
 
 
-export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned }: {
+export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned, imageSrc, onChange }: {
   apiBase: string; discussion: Talk; me: string; names: Record<string, string>
   /** The item, after "this": "simulation", "bio", "expense". */
   noun: string
@@ -86,6 +87,10 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   /** One message drawn first, under `label` (an answer marked This helped), and not again in its place. A message no
    *  longer in the conversation, or the first one past `startAfterFirst`, pins nothing. */
   pinned?: { id: string; label: string }
+  /** The address of a picture a message carried over from an old comment. Absent: the message says how many it has. */
+  imageSrc?: (image: CommentImage) => string
+  /** Called with the conversation as drawn, at the start and after every change, for a page that shows more about it. */
+  onChange?: (d: Talk) => void
 }) {
   const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, accent: ACCENT } = useCowitnessTheme()
   // The app's look on the library's box: its ink to press, its hairline round the box, its own red to record.
@@ -97,6 +102,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   const confirmed = useRef<Talk>(discussion)
   const latest = useRef(0)
   useEffect(() => { confirmed.current = discussion; setD(discussion) }, [discussion])
+  const changed = useRef(onChange)
+  changed.current = onChange
+  useEffect(() => { changed.current?.(d) }, [d])
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
   const [hint, setHint] = useState('')
@@ -270,9 +278,11 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                 <p className="text-sm" style={{ color: MUTED }}>
                   <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? ` · ${formatWhen(x.at)}` : ''}
                 </p>
+                {x.quote && <blockquote className="mt-1 whitespace-pre-wrap pl-3 text-sm" style={{ color: MUTED, borderLeft: `2px solid ${HAIRLINE}` }}>{x.quote}</blockquote>}
                 {x.recording && x.id
                   ? <VoiceBody message={x} name={name} mine={x.by === me} src={`${apiBase}/voice/${x.id}/audio`} onRetry={() => { void retry(x) }} />
-                  : <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
+                  : x.text && <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
+                {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} /> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   {reactingTo === key
                     ? <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} anyEmoji onToggle={onMessage(key, at)} />
@@ -315,6 +325,23 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
 // A kept voice reply: one bubble that plays in every state, with its transcript inside it once it arrives.
 function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message; name: string; mine: boolean; src: string; onRetry(): void }) {
   return <div className="mt-1"><VoiceReplyBubble text={x.text} recording={x.recording!} name={name} mine={mine} src={src} onRetry={onRetry} /></div>
+}
+
+// The pictures a message carried over from an old comment, at their own shape, so nothing jumps as they load.
+function Pictures({ images, src, name }: { images: CommentImage[]; src?: (image: CommentImage) => string; name: string }) {
+  const { muted, hairline } = useCowitnessTheme()
+  const count = images.length === 1 ? '1 picture' : `${images.length} pictures`
+  if (!src) return <p className="mt-1 text-sm" style={{ color: muted }}>{count}</p>
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {images.map((im, i) => (
+        // eslint-disable-next-line @next/next/no-img-element -- the app's own address for it
+        <img key={im.id} src={src(im)} width={im.width} height={im.height} loading="lazy"
+          alt={images.length === 1 ? `Picture from ${name}` : `Picture ${i + 1} of ${images.length} from ${name}`}
+          className="h-auto rounded-xl" style={{ maxWidth: images.length === 1 ? '100%' : 'calc(50% - 4px)', maxHeight: '60dvh', width: 'auto', backgroundColor: hairline }} />
+      ))}
+    </div>
+  )
 }
 
 // Where the discussion keeps no voice, the field draws no microphone.

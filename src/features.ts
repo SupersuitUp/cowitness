@@ -66,6 +66,13 @@ export interface CowitnessFeatures {
    * Off: no badge, exactly as before.
    */
   tileReactions: boolean
+  /**
+   * A moment's conversation is the shared discussion (createDiscussions, host.discussion) instead of the comments on its
+   * own record, all of it at once: the moment screen draws <Discussion>; what a witness types, says or reacts with is
+   * written there; the old comment patches are refused; and counts, receipts and the new dot read it. Off: a moment
+   * keeps its own comments, exactly as before.
+   */
+  sharedDiscussion: boolean
 }
 
 /**
@@ -81,6 +88,7 @@ export const DEFAULT_FEATURES: Readonly<CowitnessFeatures> = Object.freeze({
   witnessing: 'each-other', voiceSnaps: false, justUs: false, tags: false, doubleCamera: true, prompts: false,
   streak: Object.freeze({ kind: 'each-and-together' }) as StreakRule, home: 'open', links: false, receipts: false, plumaPosts: false, memberKeys: false, carousels: false,
   wide: false, autoAdvance: false, reviewAtEnd: false, commentReactions: false, tileReactions: false,
+  sharedDiscussion: false,
 })
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -121,6 +129,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   if (typeof out.reviewAtEnd !== 'boolean') throw new Error('cowitness: reviewAtEnd must be true or false')
   if (typeof out.commentReactions !== 'boolean') throw new Error('cowitness: commentReactions must be true or false')
   if (typeof out.tileReactions !== 'boolean') throw new Error('cowitness: tileReactions must be true or false')
+  if (typeof out.sharedDiscussion !== 'boolean') throw new Error('cowitness: sharedDiscussion must be true or false')
   return out
 }
 

@@ -120,12 +120,12 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
     })
   }
 
-  function tell(tile: T, kind: 'message' | 'reacted', from: M, d: Discussion, p: { kind: 'reply' } | { kind: 'react'; message?: number }, extra: { messageId?: string; voice?: boolean } = {}) {
+  function tell(tile: T, kind: 'message' | 'reacted', from: M, d: Discussion, p: { kind: 'reply' } | { kind: 'react'; message?: number }, extra: { messageId?: string; voice?: boolean; /** Told another way about this same change. */ already?: readonly M[] } = {}) {
     if (!host.announce) return
     later(`announce ${kind}`, async () => {
       const owner = host.owner ? await host.owner(tile, d.itemId) : null
       const audience = owner === null && host.audience ? await host.audience(tile, d.itemId) : []
-      const to = discussionRecipients(d, from, p, owner, audience) as M[]
+      const to = (discussionRecipients(d, from, p, owner, audience) as M[]).filter((x) => !extra.already?.includes(x))
       if (!to.length) return
       await host.announce!(tile, {
         kind, from, to, itemId: d.itemId,
@@ -146,6 +146,36 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
       if (seeded) tx.set(ref, write(d))
       return d
     })
+  }
+
+  // What cowitness's own store needs for a moment (host.discussion). None of these asks `sees`: the store has already
+  // asked its own rules who sees the moment, and an app calling them must do the same.
+  /** Whether a tile keeps voice notes and moves old conversations in. A tile not listed is a 404. */
+  const tileFacts = (tile: T) => ({ voice: spec(tile).voice === 'kept' && !!host.storage, seeded: !!host.seed })
+  /** The conversation as stored, or null before anyone opened or wrote in it. Writes nothing. */
+  async function stored(tile: T, itemId: string): Promise<Discussion | null> {
+    const doc = await col(tile).doc(itemId).get()
+    return doc.exists ? read(itemId, doc.data() as object) : null
+  }
+  /** Every stored conversation of a tile, by item, in one read. Writes nothing. */
+  async function allStored(tile: T): Promise<Map<string, Discussion>> {
+    const got = await col(tile).get()
+    return new Map(got.docs.map((doc) => [doc.id, read(doc.id, doc.data() as object)]))
+  }
+  /** A reply written inside the caller's own transaction, so it lands with the caller's write or not at all. Call it
+   *  after the caller's reads and before its writes. `told` sends the news once the transaction has committed. */
+  async function replyIn(tx: Transaction, tile: T, m: M, itemId: string, text: string, now: string): Promise<{ discussion: Discussion; told(already: readonly M[]): void }> {
+    const { d } = await current(tile, itemId, tx, now)
+    const next = applyDiscussionPatch(d, m, { kind: 'reply', text }, now, newMessageId)
+    tx.set(col(tile).doc(itemId), write(next))
+    return {
+      discussion: next,
+      told: (already) => {
+        tell(tile, 'message', m, next, { kind: 'reply' }, { messageId: next.messages.at(-1)?.id, already })
+        indexed(tile, itemId)
+        counted(tile, 'reply-typed', m)
+      },
+    }
   }
 
   /** One change by one member, checked by the pure rules inside a transaction. Returns the conversation as it becomes. */
@@ -257,6 +287,19 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
     return { discussion: next, created }
   }
 
+  /** File a note and everything that follows from it: the news, the count, and its words written down after the answer. */
+  async function fileVoice(tile: T, m: M, itemId: string, input: Parameters<typeof attachVoice>[3]): Promise<{ discussion: Discussion; created: boolean }> {
+    const { discussion, created } = await attachVoice(tile, m, itemId, input)
+    if (created) {
+      const messageId = input.messageId as string
+      tell(tile, 'message', m, discussion, { kind: 'reply' }, { messageId, voice: true })
+      counted(tile, 'reply-voice', m)
+      const waits = discussion.messages.find((x) => x.id === messageId)?.recording?.status === 'transcribing'
+      if (host.transcription && waits) later('transcription', () => transcribe(tile, itemId, messageId))
+    }
+    return { discussion, created }
+  }
+
   async function audioUrl(tile: T, m: M, itemId: string, messageId: string): Promise<string> {
     const d = await get(tile, m, itemId)
     const rec = d.messages.find((x) => x.id === messageId)?.recording
@@ -361,15 +404,7 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
         POST: (req: Request, ctx: Ctx) => handle(async () => {
           const m = await signedIn(req)
           const b = await body(req)
-          const itemId = (await ctx.params)[param]
-          const { discussion, created } = await attachVoice(tile, m, itemId, { messageId: b.messageId, contentType: b.contentType, durationSec: b.durationSec, peaks: b.peaks, text: b.text })
-          if (created) {
-            const messageId = b.messageId as string
-            tell(tile, 'message', m, discussion, { kind: 'reply' }, { messageId, voice: true })
-            counted(tile, 'reply-voice', m)
-            const waits = discussion.messages.find((x) => x.id === messageId)?.recording?.status === 'transcribing'
-            if (host.transcription && waits) later('transcription', () => transcribe(tile, itemId, messageId))
-          }
+          const { discussion } = await fileVoice(tile, m, (await ctx.params)[param], { messageId: b.messageId, contentType: b.contentType, durationSec: b.durationSec, peaks: b.peaks, text: b.text })
           return Response.json({ discussion })
         }),
       },
@@ -392,7 +427,8 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
 
   return {
     get, patch, awaiting, deleteIn, deleteVoice,
-    voiceUploadUrl, attachVoice, audioUrl, transcribe, retry,
+    tileFacts, stored, allStored, replyIn,
+    voiceUploadUrl, attachVoice, fileVoice, audioUrl, transcribe, retry,
     handlers, voiceHandlers,
   }
 }
