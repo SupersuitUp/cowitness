@@ -2,7 +2,7 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.33 (2026-12-19)
 
 - **Add: `features.sharedDiscussion` (default off).** A moment's conversation becomes the shared `<Discussion>`, all at once: the moment screen draws it, witnessing with words, a voice or an emoji writes to it, the old comment patches are refused, and counts, the new dot and receipts read it. It needs `host.discussion` and `config.discussion.apiBase`; replies and reactions are then announced by the discussions host (cowitness#10).
 - Add: `<Discussion>` draws the `quote` and `images` a message carries (`imageSrc`), and calls `onChange` with the conversation as drawn.
