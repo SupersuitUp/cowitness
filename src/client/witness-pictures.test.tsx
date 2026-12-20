@@ -227,6 +227,11 @@ describe('WitnessSession, a moment of several pictures', () => {
 })
 
 describe('WitnessSession, a moment of one picture', () => {
+  it('one clip is fitted whole inside the stage too, never cut off at the top and bottom', () => {
+    const { container } = walk([snap('v', { kind: 'video', videoUrl: 'https://v/1' })])
+    expect(container.querySelector('video')!.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['h-full', 'w-full']))
+  })
+
   it('is drawn exactly as before: one picture, no strip, no count, and Next', () => {
     walk([snap('a'), snap('b')])
     expect(screen.getByTestId('witness-stage').innerHTML).toBe('<img alt="Snap from Ben" class="max-h-full max-w-full object-contain" src="https://img/da">')

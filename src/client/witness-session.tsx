@@ -481,7 +481,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
               : pictures.length > 1
               ? <MediaCarousel key={snap.id} snap={snap} label={snapAlt(snap, names)} walk={{
                   at: look.at, onAt: onPicture,
-                  clip: (item, label) => <WitnessVideo fill clip={item} label={label} onEnded={videoEnded} />,
+                  clip: (item, label) => <WitnessVideo clip={item} label={label} onEnded={videoEnded} />,
                 }} />
               : snap.kind === 'video'
               ? <WitnessVideo key={snap.id} clip={snap} label={snapAlt(snap, names)} onEnded={videoEnded} />
@@ -545,8 +545,8 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // is the gesture a phone wants before it plays sound; if it still refuses, a tap plays it.
 // It carries the phone's own controls, so a witness can pause and seek back as on a snap's own
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
-// `fill`: the clip is one slide of several, fitted whole inside it.
-function WitnessVideo({ clip, label, fill = false, onEnded }: { clip: Pick<SnapView, 'videoUrl' | 'posterUrl'>; label: string; fill?: boolean; onEnded?(): void }) {
+// Its box has the height of the stage or slide it is in, so the clip's max height holds and the whole frame shows.
+function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl' | 'posterUrl'>; label: string; onEnded?(): void }) {
   const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
@@ -560,7 +560,7 @@ function WitnessVideo({ clip, label, fill = false, onEnded }: { clip: Pick<SnapV
     return () => { here = false; el.pause() }
   }, [])
   return (
-    <div className={`relative flex ${fill ? 'h-full w-full' : 'max-h-full max-w-full'} items-center justify-center`}>
+    <div className="relative flex h-full w-full items-center justify-center">
       <video
         ref={ref} src={clip.videoUrl} poster={clip.posterUrl ?? undefined} aria-label={label}
         playsInline controls preload="auto" onEnded={onEnded} className="max-h-full max-w-full"
