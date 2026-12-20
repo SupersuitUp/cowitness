@@ -1,6 +1,6 @@
 import { DISCUSSION_EMOJIS, isSingleEmoji, setEmojiReaction } from './discussion.js'
 import { RuleError } from './errors.js'
-import { NOTHING_HEARD } from './shared-rules.js'
+import { NOTHING_HEARD, validateCommentImages } from './shared-rules.js'
 import type { CommentImage, Recording } from './types.js'
 
 // A DISCUSSION: the conversation under one shared item of a tile (a simulation, a bio, an expense, a
@@ -16,8 +16,8 @@ export interface Mark { by: string; emoji: string; at: string }
  * One message under the item. `id` is absent only on messages written before ids existed.
  * `spoken`: its words came from a recording the writer read over before sending.
  * `recording`: a kept voice note; `text` is its transcript once it arrives.
- * `quote` and `images`: carried over from a moment's old comment (snapDiscussion), so nothing it held is lost.
- * No patch writes them; they are read and drawn only.
+ * `images`: pictures sent with it, at most four, or carried over from a moment's old comment (snapDiscussion).
+ * `quote`: carried over from an old comment only. No patch writes it; it is read and drawn.
  */
 export interface Message {
   id?: string; by: string; text: string; at: string; spoken?: true; recording?: Recording
@@ -41,7 +41,7 @@ export interface Discussion {
  * `message` is a message's place (a number, from links made before ids) or its id.
  */
 export type DiscussionPatch =
-  | { kind: 'reply'; text: unknown; spoken?: unknown; id?: unknown }
+  | { kind: 'reply'; text: unknown; spoken?: unknown; id?: unknown; /** Pictures already uploaded (CommentImage[]), at most four. */ images?: unknown }
   | { kind: 'react'; emoji: unknown; value: unknown; message?: unknown }
   /** Delete one of your own voice notes, words and all. Its bytes stay in storage. */
   | { kind: 'delete'; message: unknown }
@@ -89,7 +89,7 @@ export function awaitingWord(d: Pick<Discussion, 'messages'>, m: string): boolea
 /** A request body as a patch: only the two kinds a person may send. */
 export function parseDiscussionPatch(body: unknown): DiscussionPatch {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
-  if (b.kind === 'reply') return { kind: 'reply', text: b.text, ...(b.spoken === undefined ? {} : { spoken: b.spoken }), ...(b.id === undefined ? {} : { id: b.id }) }
+  if (b.kind === 'reply') return { kind: 'reply', text: b.text, ...(b.spoken === undefined ? {} : { spoken: b.spoken }), ...(b.id === undefined ? {} : { id: b.id }), ...(b.images === undefined ? {} : { images: b.images }) }
   if (b.kind === 'react') return { kind: 'react', emoji: b.emoji, value: b.value, ...(b.message === undefined ? {} : { message: b.message }) }
   if (b.kind === 'delete') return { kind: 'delete', message: b.message }
   throw new DiscussionError('say what to do: kind reply, react or delete', 400)
@@ -107,6 +107,8 @@ function messageId(v: unknown): string {
   return v
 }
 
+const pictureIds = (images?: readonly CommentImage[]): string => (images ?? []).map((x) => x.id).join(' ')
+
 function roomFor(d: Discussion): void {
   if (d.messages.length >= DISCUSSION_MESSAGES_MAX) throw new DiscussionError('this has as many messages as it can hold; carry on somewhere new', 400)
 }
@@ -117,18 +119,20 @@ function roomFor(d: Discussion): void {
  */
 export function applyDiscussionPatch(d: Discussion, m: string, p: DiscussionPatch, now: string, newId?: () => string): Discussion {
   if (p.kind === 'reply') {
-    if (typeof p.text !== 'string' || !p.text.trim()) throw new DiscussionError('a message cannot be empty', 400)
+    // Pictures by the same rule a snap's comments always had: at most four, each a safe id and a real size.
+    const images = validateCommentImages(p.images)
+    if (typeof p.text !== 'string' || (!p.text.trim() && !images?.length)) throw new DiscussionError('a message cannot be empty', 400)
     const text = p.text.trim()
     if (text.length > DISCUSSION_MESSAGE_MAX) throw new DiscussionError(`a message must be at most ${DISCUSSION_MESSAGE_MAX} characters`, 400)
     const id = p.id === undefined ? newId?.() : messageId(p.id)
     // A resend after a lost answer carries the same id: filed once. Anything else under that id is not this message.
     const there = id === undefined ? undefined : d.messages.find((x) => x.id === id)
     if (there) {
-      if (there.by === m && there.text === text) return d
+      if (there.by === m && there.text === text && pictureIds(there.images) === pictureIds(images)) return d
       throw new DiscussionError('that message id was already used', 409)
     }
     roomFor(d)
-    const msg: Message = { ...(id === undefined ? {} : { id }), by: m, text, at: now, ...(p.spoken === true ? { spoken: true as const } : {}), reactions: [] }
+    const msg: Message = { ...(id === undefined ? {} : { id }), by: m, text, at: now, ...(p.spoken === true ? { spoken: true as const } : {}), ...(images?.length ? { images } : {}), reactions: [] }
     return { ...d, messages: [...d.messages, msg], lastBy: m, updatedAt: now }
   }
   if (p.kind === 'react') {

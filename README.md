@@ -640,6 +640,18 @@ bubble. The waveform is the recording's own shape: the phone reads 32 levels fro
 `peaks` with the filing (kept on the recording, at most 64, each 0 to 1); a note filed before that has its shape read
 from its audio where the browser can decode it, and is drawn flat until then.
 
+**Pictures in a reply** are off until the app gives both halves, and then a message carries up to four
+(`COMMENT_IMAGES_MAX`), with words or without. The screen: `sendImage(file)` on `<Discussion>`, or in `config.discussion`
+for a moment, uploads one picked picture to the app's own storage, start to finish, and answers `{ id, width, height }`.
+The server: `commentImages` on the host of `createDiscussions`. `claim(tile, member, images)` runs before the message is
+written: refuse a picture that is not this member's own, not finished or already sent, and answer each with the size the
+app measured. `attach(tile, member, { itemId, messageId, images })` runs after, so whoever sees the item can open them;
+it must be safe to repeat, because a resend runs it again. A resend under the same id is filed once and never claimed twice. A picture that
+does not go up keeps the words and the pictures in the box, and one already up is not uploaded again. With a kept take
+in the box, the voice reply goes first and the pictures follow as their own message. Without `commentImages` a message
+with a picture is refused in plain words; without `sendImage` no reply offers one. `imageSrc(image)` is where a
+message's pictures are read.
+
 `DiscussionInput` and `DiscussionSend` are controlled client components for the host's own
 composer. The input keeps a 17px font and both preserve a 44px minimum touch target. Hosts keep
 their authorization, send transport and attachments. `readDiscussionDraft`, `writeDiscussionDraft`
@@ -659,7 +671,7 @@ already do. Standalone screens may pass their own accent and hairline without co
 anchor comparison and persist inside their own transaction.
 
 **A moment's conversation as the shared discussion.** `snapDiscussion(snap)` (root entry, pure) reads a snap's
-`comments` into a `Discussion`: ids, words, voice notes, `quote` and `images` kept (a `Message` may now carry the
+`comments` into a `Discussion`: ids, words, voice notes, `quote` and `images` kept (a `Message` may carry the
 last two), each comment's old `hearts` read as ❤️ marks beside its emoji `reactions`, the snap's own `reactions` as
 marks on the item, discarded voice notes left out, `lastBy` and `updatedAt` set from what is there. It returns
 null for a moment with nothing to carry. `snapDiscussionSeed({ db, collection, tile })` (server entry) is a ready
@@ -684,7 +696,8 @@ discussion: { apiBase: (id) => `/api/moments/${id}/discussion`, imageSrc: (image
 ```
 
 - `SnapDetail` draws `<Discussion>` and no longer asks `renderThread`. The message draws the `quote` and `images` an old
-  comment carried; without `imageSrc` it says how many pictures there are.
+  comment carried; without `imageSrc` it says how many pictures there are. New pictures need `sendImage` here and
+  `commentImages` on the discussions host (above); the snap host's own `commentImages` is for the old comments only.
 - Words typed while witnessing, spoken reactions and emoji on the moment are written to the discussion, through the
   addresses the witness session already uses. The stamp and the words are saved together or not at all.
 - The old patches (`comment`, `comment-heart`, `comment-reaction`, `discard-reaction`) are refused with a 409 and a plain

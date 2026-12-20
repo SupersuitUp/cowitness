@@ -47,9 +47,11 @@ export interface CowitnessClientConfig {
    * Required when the `sharedDiscussion` option is on: where a moment's discussion is mounted (the base of the app's
    * discussion handlers for that moment, e.g. `/api/moments/<id>/discussion`). The moment screen then draws
    * <Discussion> there and `renderThread` is not asked. `imageSrc` is the address of a picture an old comment carried;
-   * without it the message says how many pictures it has. `told` is the line under the reply bar.
+   * without it the message says how many pictures it has. `told` is the line under the reply bar. `sendImage` uploads one
+   * picked picture, start to finish, and lets a reply carry up to four; give it with the host's `commentImages`, or leave
+   * both out and no reply offers a picture.
    */
-  discussion?: { apiBase(snapId: string): string; imageSrc?(image: CommentImage): string; told?: string }
+  discussion?: { apiBase(snapId: string): string; imageSrc?(image: CommentImage): string; sendImage?(file: File): Promise<CommentImage>; told?: string }
   /** An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under
    *  the take in a moment's reply box (SnapReplyField), to read over before Send, and go with the recording. */
   transcribeUrl?: string

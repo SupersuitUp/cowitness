@@ -4,10 +4,12 @@ import '@supersuit/components/voice-field/styles.css'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
+import { COMMENT_IMAGES_MAX } from '../shared-rules.js'
 import type { CommentImage } from '../types.js'
 import { clientConfig } from './config.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { formatWhen as defaultWhen } from './format-when.js'
+import { PhotoInput } from './photo-input.js'
 import { forget, indexedDbVault, memoryVault, newRecordingId, type VaultStore } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
 import { postJson, putWithProgress } from './upload.js'
@@ -30,6 +32,8 @@ export { transcriberAt }
 // too", ticked by default, as the owner asked. With `transcribeUrl` the words fill in under
 // the take, and a ticked Send files the note WITH those words, so it is never transcribed twice; unticked, only the
 // words are sent and the take leaves the phone.
+
+interface PickedPicture { key: string; file: File; preview: string; sent?: CommentImage }
 
 /** The vault a voice reply waits in when the app has no CowitnessProvider naming one. */
 const DISCUSSION_VAULT = 'cowitness-discussion-recordings'
@@ -63,7 +67,7 @@ export async function sendDiscussionVoice(apiBase: string, blob: Blob, durationS
 }
 
 
-export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned, imageSrc, onChange }: {
+export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned, imageSrc, sendImage, onChange }: {
   apiBase: string; discussion: Talk; me: string; names: Record<string, string>
   /** The item, after "this": "simulation", "bio", "expense". */
   noun: string
@@ -87,12 +91,15 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   /** One message drawn first, under `label` (an answer marked This helped), and not again in its place. A message no
    *  longer in the conversation, or the first one past `startAfterFirst`, pins nothing. */
   pinned?: { id: string; label: string }
-  /** The address of a picture a message carried over from an old comment. Absent: the message says how many it has. */
+  /** The address of a picture a message carries. Absent: the message says how many it has. */
   imageSrc?: (image: CommentImage) => string
+  /** Uploads one picked picture, start to finish, and answers what the message carries; a throw's words are shown. Given
+   *  (with the host's `commentImages`), a reply may carry up to four pictures. Absent: no reply offers one. */
+  sendImage?: (file: File) => Promise<CommentImage>
   /** Called with the conversation as drawn, at the start and after every change, for a page that shows more about it. */
   onChange?: (d: Talk) => void
 }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, accent: ACCENT } = useCowitnessTheme()
+  const { ink: INK, onInk: ON_INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, accent: ACCENT } = useCowitnessTheme()
   // The app's look on the library's box: its ink to press, its hairline round the box, its own red to record.
   const fieldLook = useVoiceFieldLook()
   // What the page shows: the server's discussion, with this person's change drawn the instant they make it (by the same
@@ -123,6 +130,22 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   const wordsOnly = voice === 'words' && !compact
   // In words mode, whether what is in the box came from a take: the reply is then filed as spoken.
   const spoken = useRef(false)
+  // Pictures picked for the next message. `sent` is set once one is uploaded, so a Send tried again never uploads it twice.
+  const [pics, setPics] = useState<PickedPicture[]>([])
+  const picsNow = useRef(pics)
+  picsNow.current = pics
+  useEffect(() => () => { for (const p of picsNow.current) URL.revokeObjectURL(p.preview) }, [])
+  const picker = useRef<HTMLInputElement>(null)
+  const room = COMMENT_IMAGES_MAX - pics.length
+  const pick = (files: File[]) => {
+    const images = files.filter((f) => !f.type || f.type.startsWith('image/'))
+    setHint(images.length > room ? `Up to ${COMMENT_IMAGES_MAX} pictures in one message.` : '')
+    setPics((now) => [...now, ...images.slice(0, room).map((file) => ({ key: newRecordingId(), file, preview: URL.createObjectURL(file) }))])
+  }
+  const unpick = (gone: PickedPicture) => { URL.revokeObjectURL(gone.preview); setHint(''); setPics((now) => now.filter((p) => p.key !== gone.key)) }
+  // The id a message with pictures was last sent under: the same message sent again after a lost answer keeps it, so it is
+  // filed once and its pictures are never refused as already sent.
+  const lastTry = useRef<{ what: string; id: string } | null>(null)
   const server = (next: Talk) => { confirmed.current = next; setD(next) }
 
   async function change(body: DiscussionPatch, done?: () => void): Promise<boolean> {
@@ -153,6 +176,35 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     if (!ok) setReply((now) => (now.trim() ? now : text))
     setSending(false)
   }
+  // The pictures go up one after another, before anything is written. One that does not go up leaves the words and the
+  // pictures in the box and says why.
+  async function uploaded(): Promise<CommentImage[] | null> {
+    const out: CommentImage[] = []
+    if (pics.length) setNote(pics.length === 1 ? 'Sending your picture…' : 'Sending your pictures…')
+    for (const p of pics) {
+      try {
+        const sent = p.sent ?? await sendImage!(p.file)
+        out.push(sent)
+        setPics((now) => now.map((x) => (x.key === p.key ? { ...x, sent } : x)))
+      } catch (err) {
+        setNote('')
+        setHint(`Not sent: ${err instanceof Error && err.message ? err.message : 'a picture did not go up. Try again.'}`)
+        return null
+      }
+    }
+    setNote('')
+    return out
+  }
+  async function sendPictures(text: string, images: CommentImage[]): Promise<void> {
+    const what = JSON.stringify([text.trim(), images.map((x) => x.id)])
+    if (lastTry.current?.what !== what) lastTry.current = { what, id: newMessageId() }
+    const ok = await change({ kind: 'reply', text, id: lastTry.current.id, images, ...(spoken.current && text.trim() ? { spoken: true } : {}) }, () => setReply(''))
+    if (!ok) { setReply((now) => (now.trim() ? now : text)); return }
+    for (const p of pics) URL.revokeObjectURL(p.preview)
+    setPics([])
+    spoken.current = false
+    lastTry.current = null
+  }
   const onItem = (emoji: string, value: boolean) => void change({ kind: 'react', emoji, value })
   const onMessage = (key: string, at: string | number) => (emoji: string, value: boolean) => {
     if (reactingTo === key) setReactingTo(null)
@@ -167,7 +219,18 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   async function sendFromField(sent?: VoiceSend) {
     const text = (sent?.text ?? reply).trim()
     const audio = sent?.audio ?? []
-    if (!audio.length) { if (text) await sendTyped(); return }
+    let images: CommentImage[] = []
+    if (pics.length) {
+      setHint('')
+      setSending(true)
+      const up = await uploaded()
+      if (!up) { setSending(false); throw new Error('a picture did not go up') }
+      images = up
+    }
+    if (!audio.length) {
+      if (images.length) { await sendPictures(sent?.text ?? reply, images); setSending(false) } else if (text) await sendTyped()
+      return
+    }
     const withNote = transcribeUrl && text ? text : undefined
     setSending(true)
     setNote('Sending your voice reply…')
@@ -184,7 +247,8 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
       throw err
     } finally { setSending(false) }
     if (withNote) setReply('')
-    else if (text) await sendTyped()
+    // The pictures are a message of their own after the voice reply, with any words the note did not carry.
+    if (images.length) { setSending(true); await sendPictures(withNote ? '' : text, images); setSending(false) } else if (!withNote && text) await sendTyped()
   }
 
   // A voice reply an earlier version's recorder kept in the vault carries no member, so it cannot be sent under whoever is
@@ -306,14 +370,40 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
       <div className="mt-4">
         {composer
           ? composer(send)
-          : <div className="cw-voice-reply" style={fieldLook}>
+          : <>
+              {pics.length > 0 && (
+                <ul className="mb-2 flex flex-wrap gap-2" aria-label="Pictures to send">
+                  {pics.map((p) => (
+                    <li key={p.key} className="relative overflow-hidden rounded-xl" style={{ width: 80, height: 80, backgroundColor: HAIRLINE }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL */}
+                      <img src={p.preview} alt="" className="h-full w-full object-cover" />
+                      <button type="button" onClick={() => unpick(p)} disabled={sending} aria-label="Remove this picture" className="absolute top-0 right-0 flex items-start justify-end p-1" style={{ width: 44, height: 44 }}>
+                        <span aria-hidden="true" className="flex items-center justify-center rounded-full text-sm" style={{ width: 26, height: 26, backgroundColor: INK, color: ON_INK }}>✕</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="cw-voice-reply" style={fieldLook}>
               <VoiceField key={me} store={voiceStoreNow()} id={`discussion:${apiBase}`} member={me} label={`Write a reply about this ${noun}`} placeholder="Say it, or type a reply…"
                 multiline value={reply} onChange={(v) => { setReply(v); if (!v.trim()) spoken.current = false }} {...(keepsVoice ? { attachRecording: 'ask' as const } : {})} newKey={newMessageId}
                 {...((keepsVoice || wordsOnly) && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
                 {...(wordsOnly ? { onHeard: () => { spoken.current = true } } : {})}
-                onSend={(sent) => sendFromField(sent)} sendDisabled={sending || !reply.trim()}
+                onSend={(sent) => sendFromField(sent)} sendDisabled={sending || (!reply.trim() && !pics.length)}
                 toast={fieldToast(setNote)} {...(keepsVoice || (wordsOnly && transcribeUrl) ? {} : { Mic: NoMic })} />
-            </div>}
+              </div>
+              {sendImage && (
+                <div className="mt-2">
+                  <PhotoInput ref={picker} label="Choose pictures" accept="image/*" onFiles={pick} />
+                  <button type="button" onClick={() => picker.current?.click()} disabled={sending || room <= 0} aria-label="Add a picture" title="Add a picture"
+                    className="inline-flex items-center justify-center rounded-full border disabled:opacity-40" style={{ borderColor: HAIRLINE, color: MUTED, width: 48, height: 44 }}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </>}
         {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
         <p className="mt-2 text-sm" style={{ color: MUTED }}>{told}</p>
       </div>
@@ -327,7 +417,7 @@ function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message;
   return <div className="mt-1"><VoiceReplyBubble text={x.text} recording={x.recording!} name={name} mine={mine} src={src} onRetry={onRetry} /></div>
 }
 
-// The pictures a message carried over from an old comment, at their own shape, so nothing jumps as they load.
+// The pictures a message carries, at their own shape, so nothing jumps as they load.
 function Pictures({ images, src, name }: { images: CommentImage[]; src?: (image: CommentImage) => string; name: string }) {
   const { muted, hairline } = useCowitnessTheme()
   const count = images.length === 1 ? '1 picture' : `${images.length} pictures`

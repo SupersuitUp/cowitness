@@ -25,6 +25,23 @@ describe('a discussion under an item', () => {
     expect(d2.updatedAt).toBe(t(2))
   })
 
+  it('a reply may carry up to four pictures, with words or without, and an empty one is still refused', () => {
+    const d = emptyDiscussion('e1', t(0))
+    const im = (n: number) => ({ id: `im${n}`, width: 30, height: 40 })
+    const reply = (images: unknown, text = '', id = 'm-picture01') => applyDiscussionPatch(d, 'ada', parseDiscussionPatch({ kind: 'reply', text, id, images }), t(1))
+    expect(reply([im(1), { ...im(2), extra: 'dropped' }]).messages).toEqual([{ id: 'm-picture01', by: 'ada', text: '', at: t(1), images: [im(1), im(2)], reactions: [] }])
+    expect(reply([im(1)], 'Here').messages[0]).toMatchObject({ text: 'Here', images: [im(1)] })
+    expect(reply([], 'Here').messages[0]).not.toHaveProperty('images')
+    for (const bad of [[], undefined, [im(1), im(1)], [1, 2, 3, 4, 5].map(im), 'im1', [{ id: '../x', width: 1, height: 1 }], [{ id: 'a', width: 0, height: 1 }]]) {
+      const e = err(() => reply(bad))
+      expect(isRuleError(e) && e.status).toBe(400)
+    }
+    // A resend after a lost answer is filed once; other pictures under that id are not this message.
+    const sent = reply([im(1)])
+    expect(applyDiscussionPatch(sent, 'ada', { kind: 'reply', text: '', id: 'm-picture01', images: [im(1)] }, t(2))).toBe(sent)
+    expect(err(() => applyDiscussionPatch(sent, 'ada', { kind: 'reply', text: '', id: 'm-picture01', images: [im(2)] }, t(2))).status).toBe(409)
+  })
+
   it('refuses empty, too long, and past the most one item holds', () => {
     const d = emptyDiscussion('e1', t(0))
     expect(err(() => applyDiscussionPatch(d, 'ada', { kind: 'reply', text: '  ' }, t(1))).status).toBe(400)

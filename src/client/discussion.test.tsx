@@ -470,3 +470,83 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(screen.queryByText('✓ Helped Bo')).toBeNull()
   })
 })
+
+describe('pictures in a reply', () => {
+  const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' })
+  const picker = () => screen.getByLabelText('Choose pictures') as HTMLInputElement
+  beforeEach(() => {
+    let n = 0
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => `blob:p${++n}`), revokeObjectURL: vi.fn() }))
+  })
+  const server = () => { answer = (_u, _m, body) => json(200, { discussion: { ...talk, messages: [...talk.messages, { ...(body as object), by: 'ada', at: AT, reactions: [] }] } }) }
+
+  it('offers none unless the app gives an upload', () => {
+    draw()
+    expect(screen.queryByRole('button', { name: 'Add a picture' })).toBeNull()
+  })
+
+  it('sends up to four, uploaded first, with no words needed, and empties the box', async () => {
+    server()
+    const user = userEvent.setup()
+    const sendImage = vi.fn(async (f: File) => ({ id: f.name.slice(0, 3), width: 30, height: 40 }))
+    draw({ sendImage, imageSrc: (im) => `/pictures/${im.id}` })
+    expect(screen.getByRole('button', { name: 'Add a picture' })).toBeEnabled()
+    await user.upload(picker(), ['im1.jpg', 'im2.jpg', 'im3.jpg', 'im4.jpg', 'im5.jpg'].map(file))
+    expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByRole('button', { name: 'Add a picture' })).toBeDisabled()
+    expect(screen.getByText('Up to 4 pictures in one message.')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Remove this picture' })[3])
+    expect(sendImage).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0].body).toMatchObject({ kind: 'reply', text: '', images: [1, 2, 3].map((n) => ({ id: `im${n}`, width: 30, height: 40 })) })
+    expect(await screen.findByRole('img', { name: 'Picture 1 of 3 from Ada' })).toHaveAttribute('src', '/pictures/im1')
+    expect(screen.queryByRole('list', { name: 'Pictures to send' })).toBeNull()
+  })
+
+  it('a picture that does not go up keeps the words and the pictures, says why, and is the only one sent again', async () => {
+    server()
+    const user = userEvent.setup()
+    let down = true
+    const sendImage = vi.fn(async (f: File) => { if (f.name === 'im2.jpg' && down) throw new Error('the picture did not upload'); return { id: f.name.slice(0, 3), width: 30, height: 40 } })
+    draw({ sendImage, imageSrc: (im) => `/pictures/${im.id}` })
+    await user.type(screen.getByRole('textbox'), 'Look')
+    await user.upload(picker(), [file('im1.jpg'), file('im2.jpg')])
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not sent: the picture did not upload')
+    expect(calls).toHaveLength(0)
+    expect(screen.getByRole('textbox')).toHaveValue('Look')
+    expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(2)
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(sendImage.mock.calls.map(([f]) => f.name)).toEqual(['im1.jpg', 'im2.jpg', 'im2.jpg'])
+  })
+
+  it('a message whose answer was lost goes again under the same id, so it is filed once', async () => {
+    const user = userEvent.setup()
+    answer = () => json(500, { error: 'Something went wrong' })
+    draw({ sendImage: async () => ({ id: 'im1', width: 30, height: 40 }), imageSrc: (im) => `/pictures/${im.id}` })
+    await user.upload(picker(), [file('im1.jpg')])
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(1)
+    server()
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls).toHaveLength(2))
+    expect((calls[0].body as { id: string }).id).toBe((calls[1].body as { id: string }).id)
+  })
+
+  it('a take and a picture: the voice reply with its words, then the pictures as a message of their own', async () => {
+    const user = userEvent.setup()
+    answer = (url) => url.endsWith('/upload-url') ? json(200, { uploaded: true }) : json(200, { discussion: talk })
+    draw({ sendImage: async () => ({ id: 'im1', width: 30, height: 40 }), imageSrc: (im) => `/pictures/${im.id}`, transcribeUrl: '/api/speech' })
+    await act(async () => { mic.take!({ key: 'm-take0000001', blob: new Blob(['a'], { type: 'audio/mp4' }), ms: 3000 }) })
+    await user.upload(picker(), [file('im1.jpg')])
+    await user.click(await screen.findByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const sent = calls.filter((c) => c.url.startsWith(API)).map((c) => `${c.method} ${c.url.slice(API.length)}`)
+    expect(sent).toEqual(['POST /voice/upload-url', 'POST /voice', 'PATCH '])
+    expect(calls.at(-1)!.body).toMatchObject({ kind: 'reply', text: '', images: [{ id: 'im1' }] })
+  })
+})

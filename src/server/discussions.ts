@@ -2,7 +2,7 @@ import 'server-only'
 import { after } from 'next/server'
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import { RuleError, isRuleError } from '../errors.js'
-import { CLIP_MAX_BYTES, audioExtension } from '../shared-rules.js'
+import { CLIP_MAX_BYTES, audioExtension, validateCommentImages } from '../shared-rules.js'
 import { validateReactionClip } from '../snap-rules.js'
 import { spokenLanguage } from '../language.js'
 import { VOICE_UPLOADER_KEY } from '../voice-rules.js'
@@ -11,7 +11,7 @@ import {
   retryTranscript, settleTranscript, voicePeaks, voiceWords, type Discussion, type DiscussionPatch,
 } from '../discussion-thread.js'
 import { snapDiscussion } from '../snap-discussion.js'
-import type { Recording, Snap } from '../types.js'
+import type { CommentImage, Recording, Snap } from '../types.js'
 import type { Bucket, CowitnessHost } from './host.js'
 import { handle as handleWith, redirectToFile } from './http.js'
 
@@ -51,6 +51,18 @@ export interface DiscussionHost<M extends string, T extends string> {
   index?(tile: T, itemId: string): void
   /** Counts only, never words. */
   count?(tile: T, what: DiscussionCount, m: M): void
+  /**
+   * Pictures in a reply, uploaded and kept by the app with every other conversation's pictures. Absent: a reply with one
+   * is refused, and everything else is as before.
+   * `claim` runs before the message is written: refuse (a RuleError) a picture that is not this member's own, not
+   * finished, or already sent, and answer each with the size the app measured.
+   * `attach` runs after it is written, so whoever sees the item can open its pictures. It may be called again for the same message
+   * (a resend after a lost answer), so it must be safe to repeat. A throw goes to `log`; the message stays.
+   */
+  commentImages?: {
+    claim(tile: T, m: M, images: CommentImage[]): Promise<CommentImage[]>
+    attach(tile: T, m: M, e: { itemId: string; messageId: string; images: CommentImage[] }): Promise<void>
+  }
   /** Where kept voice notes go: `${prefix}discussions-audio/<tile>/<itemId>/<messageId>.<ext>`. Required for a tile with `voice: 'kept'`. */
   storage?: { bucket(): Bucket; prefix: string }
   /** A short-lived read link for one stored file. Absent: a 10-minute signed link from the bucket. */
@@ -178,10 +190,29 @@ export function createDiscussions<M extends string, T extends string>(host: Disc
     }
   }
 
+  // A reply's pictures, claimed before it is written. One already filed under this id by this member is a resend: its
+  // pictures were claimed the first time, and claiming them again would refuse it as already sent.
+  async function claimed(tile: T, m: M, itemId: string, p: DiscussionPatch): Promise<DiscussionPatch> {
+    if (p.kind !== 'reply') return p
+    const images = validateCommentImages(p.images)
+    if (!images?.length) return p
+    if (!host.commentImages) throw new RuleError('pictures cannot be sent here', 400)
+    const there = p.id === undefined ? undefined : (await stored(tile, itemId))?.messages.find((x) => x.id === p.id)
+    return there?.by === m ? p : { ...p, images: await host.commentImages.claim(tile, m, images) }
+  }
+  async function attachPictures(tile: T, m: M, d: Discussion, id: unknown): Promise<void> {
+    const msg = id === undefined ? d.messages.at(-1) : d.messages.find((x) => x.id === id)
+    if (!host.commentImages || !msg?.id || !msg.images?.length) return
+    try { await host.commentImages.attach(tile, m, { itemId: d.itemId, messageId: msg.id, images: msg.images }) }
+    catch (err) { say('discussion: commentImages.attach failed', err) }
+  }
+
   /** One change by one member, checked by the pure rules inside a transaction. Returns the conversation as it becomes. */
   async function patch(tile: T, m: M, itemId: string, p: DiscussionPatch): Promise<Discussion> {
     await mustSee(tile, m, itemId)
-    const { before, next } = await rewrite(tile, itemId, (d, now) => applyDiscussionPatch(d, m, p, now, newMessageId))
+    const ready = await claimed(tile, m, itemId, p)
+    const { before, next } = await rewrite(tile, itemId, (d, now) => applyDiscussionPatch(d, m, ready, now, newMessageId))
+    if (ready.kind === 'reply' && Array.isArray(ready.images) && ready.images.length) await attachPictures(tile, m, next, ready.id)
     if (next === before) return next
     // Writing back is news; putting a reaction ON is news; taking one back, or a tap that changed nothing, is not.
     if (p.kind === 'reply') {

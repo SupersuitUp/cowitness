@@ -14,7 +14,7 @@ const settle = () => Promise.all(scheduled.splice(0))
 
 // A family-sized host: ana shared session s1, ben and cy see it too; a stranger sees nothing. The
 // session's old replies are the seed. Voice is kept for sessions and not for bios.
-function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buffer) => Promise<string>; signedUrl?: (path: string) => Promise<string> } = {}) {
+function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buffer) => Promise<string>; signedUrl?: (path: string) => Promise<string>; commentImages?: DiscussionHost<M, T>['commentImages'] } = {}) {
   const f = fakeFirestore()
   const b = fakeBucket()
   f.seed('sessions', { s1: { sharedBy: 'ana', replies: [{ by: 'ben', text: 'Old reply', at: '2031-01-01T00:00:00.000Z' }] }, s2: { sharedBy: 'ben' } })
@@ -44,6 +44,7 @@ function setup(opts: { on?: boolean; owner?: M | null; transcribe?: (audio: Buff
     transcription: { languages: ['en', 'fr'], transcribe },
     languageOf: async () => 'fr',
     on: () => opts.on ?? true,
+    ...(opts.commentImages ? { commentImages: opts.commentImages } : {}),
   }
   const d = createDiscussions(host)
   return { f, b, d, host, announce, index, count, seed, transcribe, as: (m: M | null) => { who = m } }
@@ -279,6 +280,67 @@ describe('createDiscussions: kept voice', () => {
     const again = await d.voiceHandlers('sessions', 'id').transcribe.POST(json('POST', {}), ctx({ id: 's1', messageId: 'm-voice0001' }))
     expect(again.status).toBe(200)
     expect(((await again.json()) as { discussion: Discussion }).discussion.messages[1]).toMatchObject({ text: 'second time' })
+  })
+})
+
+describe('createDiscussions: pictures in a reply', () => {
+  const picture = { id: 'im1', width: 1, height: 1 }
+  const pictures = () => {
+    const sentBefore = new Set<string>()
+    return {
+      claim: vi.fn(async (_tile: T, _m: M, images: { id: string; width: number; height: number }[]) => {
+        if (images.some((i) => sentBefore.has(i.id))) throw new RuleError('that picture was already sent', 400)
+        return images.map((i) => ({ id: i.id, width: 800, height: 600 }))
+      }),
+      attach: vi.fn(async (_tile: T, _m: M, e: { itemId: string; messageId: string; images: { id: string }[] }) => { for (const i of e.images) sentBefore.add(i.id) }),
+    }
+  }
+
+  it('claims them before the message is written, keeps the sizes the app measured, and attaches them after', async () => {
+    const commentImages = pictures()
+    const { d, f, announce } = setup({ commentImages })
+    const res = await d.handlers('sessions', 'id').PATCH(json('PATCH', { kind: 'reply', text: '', id: 'm-picture01', images: [picture] }), ctx({ id: 's2' }))
+    await settle()
+    expect(res.status).toBe(200)
+    expect(commentImages.claim).toHaveBeenCalledWith('sessions', 'ana', [picture])
+    expect(f.raw('fy_session_discussions', 's2')).toMatchObject({ lastBy: 'ana', messages: [{ id: 'm-picture01', text: '', images: [{ id: 'im1', width: 800, height: 600 }] }] })
+    expect(commentImages.attach).toHaveBeenCalledWith('sessions', 'ana', { itemId: 's2', messageId: 'm-picture01', images: [{ id: 'im1', width: 800, height: 600 }] })
+    expect(announce).toHaveBeenCalledTimes(1)
+  })
+
+  it('a resend after a lost answer is filed once and never refused as already sent; the same picture in a new message is', async () => {
+    const commentImages = pictures()
+    const { d, announce } = setup({ commentImages })
+    const p = { kind: 'reply', text: 'Look', id: 'm-picture01', images: [picture] } as const
+    await d.patch('sessions', 'ana', 's2', p)
+    expect((await d.patch('sessions', 'ana', 's2', p)).messages).toHaveLength(1)
+    await settle()
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect((await refusal(d.patch('sessions', 'ana', 's2', { ...p, id: 'm-picture02' }))).message).toBe('that picture was already sent')
+    // Someone else's message id is not theirs to resend.
+    expect((await refusal(d.patch('sessions', 'cy', 's2', { ...p, images: [{ ...picture, id: 'im9' }] }))).status).toBe(409)
+    expect((await d.get('sessions', 'ana', 's2')).messages).toHaveLength(1)
+  })
+
+  it('a resend heals an attach that failed, and a failed attach never loses the message', async () => {
+    const commentImages = pictures()
+    commentImages.attach.mockRejectedValueOnce(new Error('pictures store down'))
+    const { d } = setup({ commentImages })
+    const p = { kind: 'reply', text: '', id: 'm-picture01', images: [picture] } as const
+    expect((await d.patch('sessions', 'ana', 's2', p)).messages).toHaveLength(1)
+    await d.patch('sessions', 'ana', 's2', p)
+    expect(commentImages.attach).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for no picture before the person sees the item, and an app that takes none refuses one in plain words', async () => {
+    const commentImages = pictures()
+    const on = setup({ commentImages })
+    expect((await refusal(on.d.patch('bios', 'cy', 'b1', { kind: 'reply', text: '', images: [picture] }))).status).toBe(404)
+    expect(commentImages.claim).not.toHaveBeenCalled()
+    const off = setup()
+    const e = await refusal(off.d.patch('sessions', 'ana', 's2', { kind: 'reply', text: 'Look', images: [picture] }))
+    expect([e.status, e.message]).toEqual([400, 'pictures cannot be sent here'])
+    expect(off.f.raw('fy_session_discussions', 's2')).toBeUndefined()
   })
 })
 

@@ -75,6 +75,16 @@ describe('the moment screen with sharedDiscussion', () => {
     expect(seen).toEqual([1, 0])
   })
 
+  it('a reply under a moment can carry a picture when the app gives an upload, and not otherwise', async () => {
+    turnOn()
+    const first = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    expect(screen.queryByRole('button', { name: 'Add a picture' })).toBeNull()
+    first.unmount()
+    turnOn({ discussion: { ...clientConfig().discussion!, sendImage: async () => ({ id: 'im9', width: 30, height: 40 }) } })
+    await act(async () => { render(<SnapDetail snap={snap()} me="ana" names={NAMES} />) })
+    expect(screen.getByRole('button', { name: 'Add a picture' })).toBeInTheDocument()
+  })
+
   it('with no address for pictures, says how many there are', () => {
     const { container } = render(<Discussion apiBase="/x" discussion={snapDiscussion(snap())!} me="ana" names={NAMES} noun="moment" told="" />)
     expect(within(container).getByText('1 picture')).toBeInTheDocument()
