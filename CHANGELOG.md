@@ -2,7 +2,7 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
-## Unreleased
+## 0.9.36 (2026-12-19)
 
 - Fix: the Witness walk shows every picture and clip of a snap before it can be marked seen. It drew only the first, so a snap of several was marked seen with the rest never shown or mentioned. A sideways swipe or a dot goes between them, with the "2 / 4" count under the picture; the button, and the swipe up that does the same, is "Next picture" until each has been on screen, then Next. A clip plays when it is reached. Auto next gives each picture its time and each clip its length. Leaving early with only an emoji or a spoken reply keeps the reply and leaves the snap waiting; typed words still save with the witness. A snap of one picture is drawn exactly as before.
 - Add: a list tile says how many pictures and clips its snap holds (`SnapRow.pictures`, a number, written only on a snap of several), and so does the list at the end of a walk. An app that builds its own rows with `snapRow` gets it with no change. An app that builds its own queue must keep each snap's signed `more`, as the package's own lists do.
