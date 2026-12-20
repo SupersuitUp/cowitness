@@ -40,6 +40,12 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 - Tagged and never published: its own check refused a private word in a reference. 0.9.29 carries the same change.
 
+## 0.9.37 (2026-12-20)
+
+- **Streaks have a grace period.** One missed day is held open through the whole next day, in every app: sharing that
+  day keeps your streak and the together streak. The missed day is not counted, and two in a row end the streak. A
+  streak rule with `graceDays: 0` turns it off. Counted by `@supersuit/streak-steward` 0.1.2.
+
 ## 0.9.27 (2026-12-12)
 
 - **The root entry loads through `require` too.** `@supersuit/cowitness` now has a `default` condition, so a CommonJS script (a `.ts` file run with tsx in an app without `"type": "module"`) can import from it instead of failing with `ERR_PACKAGE_PATH_NOT_EXPORTED`. `check-dist` proves it (cowitness#18).

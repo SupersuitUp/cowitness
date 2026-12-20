@@ -2,8 +2,8 @@
 // otherwise, and the defaults are exactly how the package behaved before options existed.
 export type Witnessing = 'each-other' | 'audience'
 export type HomeWindow = 'open' | 'today' | 'open-or-recent'
-export type HouseholdStreakRule = { kind: 'household'; timeZone: string; since: string; freeSkipsPerWeek: 0 | 1 }
-export type StreakRule = { kind: 'each-and-together' } | HouseholdStreakRule
+export type HouseholdStreakRule = { kind: 'household'; timeZone: string; since: string; freeSkipsPerWeek: 0 | 1; graceDays?: 0 | 1 }
+export type StreakRule = { kind: 'each-and-together'; graceDays?: 0 | 1 } | HouseholdStreakRule
 
 export interface CowitnessFeatures {
   /** each-other: everyone shares and witnesses everyone else. audience: people() says who shares and who witnesses, and each witness has their own seen. */
@@ -18,7 +18,7 @@ export interface CowitnessFeatures {
   doubleCamera: boolean
   /** Capture reminders at each person's own times, one person per reminder. */
   prompts: boolean
-  /** each-and-together: a streak per person and one together, in the phone's own day. household: one count for everyone who shares, in one time zone, from a start date. false: no streak anywhere, neither drawn nor sent (an app where a broken streak would read as guilt). */
+  /** each-and-together: a streak per person and one together, in the phone's own day. household: one count for everyone who shares, in one time zone, from a start date. Either kind holds one missed day open through the whole next day (graceDays, default 1; 0 turns it off). false: no streak anywhere, neither drawn nor sent (an app where a broken streak would read as guilt). */
   streak: StreakRule | false
   /** open: the home holds what nobody has witnessed yet, and the shelf what has been. today: the home holds the last 24 hours, witnessed or not, and the shelf everything older. open-or-recent: the home holds everything unwitnessed and everything shared in the last 48 hours, and the shelf what is both witnessed and older. Nothing is ever deleted either way. */
   home: HomeWindow
@@ -119,6 +119,7 @@ export function resolveFeatures(f: Partial<CowitnessFeatures> = {}): CowitnessFe
   } else if (out.streak.kind !== 'each-and-together') {
     throw new Error('cowitness: streak.kind must be each-and-together or household')
   }
+  if (out.streak && out.streak.graceDays !== undefined && out.streak.graceDays !== 0 && out.streak.graceDays !== 1) throw new Error('cowitness: streak.graceDays must be 0 or 1')
   if (out.links !== false) checkLinks(out.links)
   if (typeof out.receipts !== 'boolean') throw new Error('cowitness: receipts must be true or false')
   if (typeof out.plumaPosts !== 'boolean') throw new Error('cowitness: plumaPosts must be true or false')

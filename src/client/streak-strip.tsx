@@ -37,6 +37,10 @@ function Pill({ label, s }: { label: string; s: Streak }) {
 // The household streak is one count for everyone who shares, in the app's own time zone. A person
 // who does not share (`shares` false) is shown no streak at all: a count over what they can see would
 // be wrong, and one over everything would tell them private days exist.
+// One missed day is held open through the whole next day, in every app, unless the app's streak
+// rule says `graceDays: 0`: a day that ran past midnight is not the end of a streak.
+const GRACE_DAYS = 1
+
 const listOf = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows: SnapRow[]; me: Member; names: MemberNames; shares?: boolean; timeZone?: StreakZones }) {
@@ -46,8 +50,9 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
   useEffect(() => setNow(new Date()), [])
   // An app with the streak off (streak: false) shows none, whatever rows it is handed.
   if (!now || !shares || rule === false) return null
+  const graceDays = rule.graceDays ?? GRACE_DAYS
   if (rule.kind === 'household') {
-    const h = householdStreakOf(rows, now, rule)
+    const h = householdStreakOf(rows, now, { ...rule, graceDays })
     return (
       <section aria-label="Streak" className="px-4">
         <ul className="flex gap-2"><Pill label="Days in a row" s={{ count: h.count, postedToday: h.capturedToday }} /></ul>
@@ -59,7 +64,7 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
     )
   }
   const keys = Object.keys(names)
-  const s = timeZone ? zonedStreaksOf(rows, now, keys, timeZone) : streaksOf(rows, now, keys)
+  const s = timeZone ? zonedStreaksOf(rows, now, keys, timeZone, 0, graceDays) : streaksOf(rows, now, keys, 0, graceDays)
   // Everyone else, in the order the server named them: one pill each, so a group of three or more sees every person
   // (the strip once drew exactly one other, which hid the third member of a continent). Two people read as before.
   const others: Member[] = keys.filter((k) => k !== me)

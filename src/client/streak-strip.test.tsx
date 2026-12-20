@@ -41,6 +41,26 @@ describe('StreakStrip', () => {
     render(<StreakStrip rows={[r3('ana', 27), r3('ben', 27), r3('cy', 27)]} me="ana" names={three} />)
     expect(screen.getByText('You shared today. Everyone else did too.')).toBeInTheDocument()
   })
+  it('holds a streak through the day after a missed day, until something is shared', () => {
+    const { unmount } = render(<StreakStrip rows={[row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['🔥2You', '🔥3Ben', '🔥2Together'])
+    expect(screen.getByText('Share a snap today to keep your 2-day streak.')).toBeInTheDocument()
+    unmount()
+    render(<StreakStrip rows={[row('ana', 27), row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['🔥3You', '🔥3Ben', '🔥2Together'])
+  })
+  it('ends a streak after two missed days', () => {
+    render(<StreakStrip rows={[row('ana', 24), row('ana', 23)]} me="ana" names={NAMES} />)
+    expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
+  })
+  it('an app can turn the grace period off', () => {
+    const before = clientConfig()
+    configure({ ...before, features: { streak: { kind: 'each-and-together', graceDays: 0 } } })
+    try {
+      render(<StreakStrip rows={[row('ana', 25), row('ana', 24)]} me="ana" names={NAMES} />)
+      expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
+    } finally { configure(before) }
+  })
   it('invites a first streak when there is none', () => {
     render(<StreakStrip rows={[]} me="ben" names={NAMES} />)
     expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
@@ -69,8 +89,8 @@ describe('StreakStrip, household', () => {
   }
   const hrow = (createdAt: string): SnapRow => ({ id: createdAt, by: 'ana', caption: '', kind: 'photo', thumbUrl: null, durationSec: null, createdAt, witnessedAt: null, hidden: false })
   it('shows one count for everyone who shares, and the free skip', () => household(() => {
-    render(<StreakStrip me="ana" names={{ ana: 'Ana', ben: 'Ben' }} rows={[hrow('2026-10-01T18:00:00Z'), hrow('2026-09-29T18:00:00Z')]} />)
-    // Shared on the 1st and on the 29th: the 30th is that week's free skip, so the count is 2.
+    render(<StreakStrip me="ana" names={{ ana: 'Ana', ben: 'Ben' }} rows={[hrow('2026-10-01T18:00:00Z'), hrow('2026-09-28T18:00:00Z')]} />)
+    // Shared on the 1st and on the 28th: the grace period holds the 30th and the 29th is that week's free skip, so the count is 2.
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(screen.getByText(/One free skip used this week/)).toBeInTheDocument()
     expect(screen.queryByText('Together')).toBeNull()
@@ -113,8 +133,8 @@ describe('StreakStrip, counted in the zone the couple keeps', () => {
     expect(pills()).toEqual(['🔥15You', '🔥15Ben', '🔥15Together'])
   })
 
-  it('is the bug with no zone: the phone\'s own day collapses his streak and theirs', () => {
+  it('miscounts with no zone: the phone\'s own day drops days from his streak and theirs', () => {
     render(<StreakStrip rows={rows()} me="ana" names={NAMES} />)
-    expect(pills()).toEqual(['🔥15You', '🔥1Ben', '0Together'])
+    expect(pills()).toEqual(['🔥15You', '🔥14Ben', '🔥13Together'])
   })
 })

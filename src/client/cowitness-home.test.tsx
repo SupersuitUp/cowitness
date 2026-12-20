@@ -181,6 +181,6 @@ describe('CowitnessHome, the zone the streak is counted in', () => {
     unmount()
     // No zone: the phone's own day, which is what every app that passes none still gets.
     render(<CowitnessHome rows={[]} streak={streakRows()} witnessed={0} queue={[]} me="ana" names={NAMES} />)
-    expect(pills()).toEqual(['🔥15You', '🔥1Ben', '0Together'])
+    expect(pills()).toEqual(['🔥15You', '🔥14Ben', '🔥13Together'])
   }))
 })
