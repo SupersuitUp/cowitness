@@ -274,7 +274,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       {!hidden && shared && (
         <Discussion apiBase={shared.apiBase(snap.id)} discussion={opening} me={me} names={names} noun="moment"
           told={shared.told ?? 'The person who shared it, and everyone who wrote here, is told.'}
-          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})}
+          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(shared.imageViewer ? { imageViewer: shared.imageViewer } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})}
           onChange={setTalk} />
       )}
       {!hidden && !shared && clientConfig().renderThread({

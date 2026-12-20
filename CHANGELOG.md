@@ -2,6 +2,10 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- Add: `imageViewer` on `<Discussion>` and in `config.discussion`. Given, a tap on a picture in a message opens it in the app's own full-screen view, as a picture in a comment under a snap did before the shared conversation. Off without it.
+
 ## 0.9.34 (2026-12-19)
 
 - Add: a reply in a shared discussion can carry up to four pictures, with words or without, as a comment under a snap always could. Off until the app gives both halves: `sendImage` on `<Discussion>` or `config.discussion`, and `commentImages` (`claim`, `attach`) on the host of `createDiscussions`. A message without pictures is stored exactly as before, and 0.9.33 already draws one that has them (cowitness#10).

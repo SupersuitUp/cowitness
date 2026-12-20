@@ -2,7 +2,7 @@
 
 import '@supersuit/components/voice-field/styles.css'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
 import { COMMENT_IMAGES_MAX } from '../shared-rules.js'
 import type { CommentImage } from '../types.js'
@@ -67,7 +67,7 @@ export async function sendDiscussionVoice(apiBase: string, blob: Blob, durationS
 }
 
 
-export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned, imageSrc, sendImage, onChange }: {
+export function Discussion({ apiBase, discussion, me, names, noun, told, voice = 'kept', vaultName, composer, formatWhen = defaultWhen, compact, transcribeUrl, startAfterFirst, pinned, imageSrc, sendImage, imageViewer, onChange }: {
   apiBase: string; discussion: Talk; me: string; names: Record<string, string>
   /** The item, after "this": "simulation", "bio", "expense". */
   noun: string
@@ -96,6 +96,8 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   /** Uploads one picked picture, start to finish, and answers what the message carries; a throw's words are shown. Given
    *  (with the host's `commentImages`), a reply may carry up to four pictures. Absent: no reply offers one. */
   sendImage?: (file: File) => Promise<CommentImage>
+  /** The app's own full-screen view of one picture, drawn while it is open. Given, a tap on a picture opens it. */
+  imageViewer?: (image: CommentImage, onClose: () => void) => ReactNode
   /** Called with the conversation as drawn, at the start and after every change, for a page that shows more about it. */
   onChange?: (d: Talk) => void
 }) {
@@ -346,7 +348,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                 {x.recording && x.id
                   ? <VoiceBody message={x} name={name} mine={x.by === me} src={`${apiBase}/voice/${x.id}/audio`} onRetry={() => { void retry(x) }} />
                   : x.text && <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
-                {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} /> : null}
+                {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} viewer={imageViewer} /> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   {reactingTo === key
                     ? <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} anyEmoji onToggle={onMessage(key, at)} />
@@ -418,18 +420,27 @@ function VoiceBody({ message: x, name, mine, src, onRetry }: { message: Message;
 }
 
 // The pictures a message carries, at their own shape, so nothing jumps as they load.
-function Pictures({ images, src, name }: { images: CommentImage[]; src?: (image: CommentImage) => string; name: string }) {
+function Pictures({ images, src, name, viewer }: { images: CommentImage[]; src?: (image: CommentImage) => string; name: string; viewer?: (image: CommentImage, onClose: () => void) => ReactNode }) {
   const { muted, hairline } = useCowitnessTheme()
+  const [open, setOpen] = useState<CommentImage | null>(null)
+  const close = useCallback(() => setOpen(null), [])
   const count = images.length === 1 ? '1 picture' : `${images.length} pictures`
   if (!src) return <p className="mt-1 text-sm" style={{ color: muted }}>{count}</p>
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      {images.map((im, i) => (
-        // eslint-disable-next-line @next/next/no-img-element -- the app's own address for it
-        <img key={im.id} src={src(im)} width={im.width} height={im.height} loading="lazy"
-          alt={images.length === 1 ? `Picture from ${name}` : `Picture ${i + 1} of ${images.length} from ${name}`}
-          className="h-auto rounded-xl" style={{ maxWidth: images.length === 1 ? '100%' : 'calc(50% - 4px)', maxHeight: '60dvh', width: 'auto', backgroundColor: hairline }} />
-      ))}
+      {images.map((im, i) => {
+        const maxWidth = images.length === 1 ? '100%' : 'calc(50% - 4px)'
+        const picture = (
+          // eslint-disable-next-line @next/next/no-img-element -- the app's own address for it
+          <img key={im.id} src={src(im)} width={im.width} height={im.height} loading="lazy"
+            alt={images.length === 1 ? `Picture from ${name}` : `Picture ${i + 1} of ${images.length} from ${name}`}
+            className="h-auto rounded-xl" style={{ maxWidth: viewer ? '100%' : maxWidth, maxHeight: '60dvh', width: 'auto', backgroundColor: hairline }} />
+        )
+        return viewer
+          ? <button key={im.id} type="button" aria-label={images.length === 1 ? 'Open the picture' : `Open picture ${i + 1} of ${images.length}`} onClick={() => setOpen(im)} style={{ maxWidth }}>{picture}</button>
+          : picture
+      })}
+      {open && viewer?.(open, close)}
     </div>
   )
 }

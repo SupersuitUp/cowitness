@@ -650,7 +650,8 @@ it must be safe to repeat, because a resend runs it again. A resend under the sa
 does not go up keeps the words and the pictures in the box, and one already up is not uploaded again. With a kept take
 in the box, the voice reply goes first and the pictures follow as their own message. Without `commentImages` a message
 with a picture is refused in plain words; without `sendImage` no reply offers one. `imageSrc(image)` is where a
-message's pictures are read.
+message's pictures are read. `imageViewer(image, onClose)` draws the app's own full-screen view of one; with it a tap on a
+picture opens it, and without it a picture is only drawn.
 
 `DiscussionInput` and `DiscussionSend` are controlled client components for the host's own
 composer. The input keeps a 17px font and both preserve a 44px minimum touch target. Hosts keep

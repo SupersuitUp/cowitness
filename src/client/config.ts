@@ -49,9 +49,10 @@ export interface CowitnessClientConfig {
    * <Discussion> there and `renderThread` is not asked. `imageSrc` is the address of a picture an old comment carried;
    * without it the message says how many pictures it has. `told` is the line under the reply bar. `sendImage` uploads one
    * picked picture, start to finish, and lets a reply carry up to four; give it with the host's `commentImages`, or leave
-   * both out and no reply offers a picture.
+   * both out and no reply offers a picture. `imageViewer` is the app's own full-screen view of one picture; with it, a tap
+   * on a picture opens it.
    */
-  discussion?: { apiBase(snapId: string): string; imageSrc?(image: CommentImage): string; sendImage?(file: File): Promise<CommentImage>; told?: string }
+  discussion?: { apiBase(snapId: string): string; imageSrc?(image: CommentImage): string; sendImage?(file: File): Promise<CommentImage>; imageViewer?(image: CommentImage, onClose: () => void): ReactNode; told?: string }
   /** An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under
    *  the take in a moment's reply box (SnapReplyField), to read over before Send, and go with the recording. */
   transcribeUrl?: string

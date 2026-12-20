@@ -85,6 +85,21 @@ describe('the moment screen with sharedDiscussion', () => {
     expect(screen.getByRole('button', { name: 'Add a picture' })).toBeInTheDocument()
   })
 
+  it('a picture opens in the app\'s own viewer when it gives one, and is only a picture otherwise', async () => {
+    turnOn()
+    const first = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    expect(screen.queryByRole('button', { name: 'Open the picture' })).toBeNull()
+    first.unmount()
+    turnOn({ discussion: { ...clientConfig().discussion!, imageViewer: (image, onClose) => <div role="dialog"><button type="button" onClick={onClose}>Close {image.id}</button></div> } })
+    await act(async () => { render(<SnapDetail snap={snap()} me="ana" names={NAMES} />) })
+    const user = userEvent.setup()
+    const open = screen.getByRole('button', { name: 'Open the picture' })
+    expect(within(open).getByRole('img', { name: 'Picture from Ben' })).toBeInTheDocument()
+    await user.click(open)
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close im1' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('with no address for pictures, says how many there are', () => {
     const { container } = render(<Discussion apiBase="/x" discussion={snapDiscussion(snap())!} me="ana" names={NAMES} noun="moment" told="" />)
     expect(within(container).getByText('1 picture')).toBeInTheDocument()
