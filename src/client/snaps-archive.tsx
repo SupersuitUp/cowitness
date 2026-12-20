@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { Member, MemberNames } from '../types.js'
 import type { SnapRow } from '../format.js'
 import { groupByDayOf } from './group-by-day.js'
+import { PictureCount } from './picture-count.js'
 import { NoPoster, VideoMark } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
@@ -47,6 +48,7 @@ export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add
                     ? <img src={r.thumbUrl} alt={r.origin === 'pluma' ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
                     : <NoPoster />}
                   {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small />}
+                  <PictureCount n={r.pictures} />
                   {r.hidden && <span className="absolute inset-x-0 bottom-1 text-center text-[11px] font-medium" style={{ color: INK }}>Hidden</span>}
                   {r.justUs && <span aria-label="Just us" className="absolute right-1 top-1 text-[11px]" style={{ color: INK }}>🔒</span>}
                   {clientFeatures().tileReactions && r.reactions && <span aria-label={reactionLabel(r.reactions)} className="absolute bottom-1 right-1 rounded-full px-1.5 py-0.5 text-[11px] leading-none" style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff' }}>{r.reactions.emoji ? `♥ ${r.reactions.emoji}` : ''}{r.reactions.emoji && r.reactions.comments ? ' ' : ''}{r.reactions.comments ? `💬 ${r.reactions.comments}` : ''}</span>}

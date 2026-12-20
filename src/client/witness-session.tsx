@@ -10,7 +10,7 @@ import { MESSAGE_MAX } from '../shared-rules.js'
 import { REACTION_MAX_SEC } from '../snap-rules.js'
 import { layersIn, useHistoryLayer } from './history-layer.js'
 import { formatWhen } from './format-when.js'
-import { advance, begin, isDone, isSwipeUp, progressLabel, sendsRecording, witnessPatch } from './witness-flow.js'
+import { advance, begin, isDone, isMoreUpThanAcross, isSwipeUp, lookAt, nextUnshown, progressLabel, sendsRecording, witnessPatch, type Look } from './witness-flow.js'
 import { noPosterBg } from './video-mark.js'
 import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap } from './recorder.js'
 import { voiceFormat } from './voice-format.js'
@@ -25,6 +25,8 @@ import { useCowitnessTheme } from './theme.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
 import { snapAlt } from './snap-alt.js'
+import { carouselItems, MediaCarousel } from './media-carousel.js'
+import { PictureCount, pictureCountWords } from './picture-count.js'
 import { EmojiReactions } from './discussion-controls.js'
 
 interface Props {
@@ -59,6 +61,10 @@ const keepAuto = (on: boolean) => { try { window.localStorage.setItem(AUTO_ADVAN
 // fine: every Next was its own save, and the rest waits in the queue. It is a history layer, so
 // the phone's back gesture ends it.
 //
+// A snap of several pictures and clips is walked whole: a sideways swipe or a dot goes between them, as on the
+// snap's own page, and until each one has been on screen the button (and the swipe up, which always does what
+// the button says) is "Next picture". Only then is it Next, which marks the snap witnessed. One picture: as ever.
+//
 // With a microphone, each snap gets its own recording on the session's one stream (the component
 // library's heldMicTake: hands-free, one take per snap, no recorder of Co-witness's own), kept on the
 // phone chunk by chunk as it is made. Next sends it in the background when something was said
@@ -88,7 +94,8 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   const lastSpokeAt = useRef(0)
   // What this session witnessed, in order, for the list at the end (features.reviewAtEnd).
   const [seen, setSeen] = useState<SnapView[]>([])
-  const touchY = useRef<number | null>(null)
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const [lastLook, setLook] = useState<Look>({ id: '', at: 0, shown: [0] })
   const stream = useRef<MediaStream | null>(null)
   const listener = useRef<Listener | null>(null)
   const vault = useRef<VaultStore>(memoryVault())
@@ -107,6 +114,12 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   const done = isDone(session)
   const snap = done ? null : items[session.index]
   const last = session.index === session.total - 1
+  // Where the person is among this snap's pictures. Kept under the snap's id, so the next snap starts at its first.
+  const pictures = snap ? carouselItems(snap) : []
+  const look: Look = snap && lastLook.id === snap.id ? lastLook : { id: snap?.id ?? '', at: 0, shown: [0] }
+  const unshown = nextUnshown(look, pictures.length)
+  const onPicture = (i: number) => setLook(lookAt(look, i))
+  const nextLabel = unshown !== null ? 'Next picture' : last ? 'Done' : 'Next'
   const listening = micState === 'on' && mode === 'voice' && !clock.capped
 
   // Every way out goes through here exactly once: the ×, Close, and the self-close after the
@@ -298,6 +311,8 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   // a render (the back gesture, the page going away).
   const snapNow = useRef<SnapView | null>(snap)
   snapNow.current = snap
+  const allShown = useRef(true)
+  allShown.current = unshown === null
   const nexting = useRef(false)
   const savedOnLeave = useRef(false)
 
@@ -324,13 +339,18 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
     savedOnLeave.current = true
     pending.current = null
     const f = p ?? cut()
-    void f.then((finished) => { release(finished, words); return witness(s.id, words) })
+    // A snap left with a picture still not shown stays waiting; what was said or tapped is kept all the same. Typed
+    // words have no save but the witness's own, and are never lost, so they take it.
+    const seenWhole = allShown.current || !!words.trim()
+    void f.then((finished) => { release(finished, words); return seenWhole ? witness(s.id, words) : null })
   }
   saveOnLeaveRef.current = saveOnLeave
   useEffect(() => () => saveOnLeaveRef.current(), [])
 
   const next = async () => {
-    if (!snap || saving || reactingNow.current) return
+    if (!snap || saving) return
+    if (unshown !== null) { onPicture(unshown); return }
+    if (reactingNow.current) return
     setSaving(true)
     setFailed(false)
     nexting.current = true
@@ -365,7 +385,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   // or the three minute stop. Talking starts the count again, so a spoken reply is never cut off.
   useEffect(() => { if (autoAdvance) setAuto(readAuto()) }, [autoAdvance])
   const autoOn = autoAdvance && auto
-  const counting = autoOn && !!snap && snap.kind !== 'video' && snap.kind !== 'voice'
+  const counting = autoOn && !!snap && pictures[look.at]?.kind !== 'video' && snap.kind !== 'voice'
     && !typed.trim() && mode !== 'typing' && !saving && !reacting && !clock.capped
   useEffect(() => {
     if (!counting) return
@@ -377,7 +397,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
       setAutoLeft(left)
     }, 1000)
     return () => clearInterval(timer)
-  }, [counting, snap?.id])
+  }, [counting, snap?.id, look.at])
   const toggleAuto = () => { const on = !auto; setAuto(on); keepAuto(on) }
   // A video moves on when it ends, unless the person has started a reply.
   const videoEnded = () => {
@@ -427,10 +447,11 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                   return (
                     <li key={s.id}>
                       <Link href={`${clientConfig().pageBase}/${s.id}`} prefetch={false} onClick={leaveForSnap}
-                        aria-label={`React or comment: ${s.caption?.trim() || snapAlt(s, names)}`}
-                        className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-xs text-white/80">
+                        aria-label={`React or comment: ${s.caption?.trim() || snapAlt(s, names)}${pictureCountWords(carouselItems(s).length)}`}
+                        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-xs text-white/80">
                         {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
                         {s.kind !== 'voice' && pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">Voice</span>}
+                        <PictureCount n={carouselItems(s).length} />
                       </Link>
                     </li>
                   )
@@ -445,18 +466,25 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
           <div
             data-testid="witness-stage"
             className="flex min-h-0 flex-1 items-center justify-center"
-            onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null }}
+            onTouchStart={(e) => { const t = e.touches[0]; touch.current = t ? { x: t.clientX, y: t.clientY } : null }}
             onTouchEnd={(e) => {
-              const start = touchY.current
-              touchY.current = null
-              const end = e.changedTouches[0]?.clientY
-              if (start !== null && end !== undefined && isSwipeUp(start, end)) void next()
+              const start = touch.current
+              touch.current = null
+              const end = e.changedTouches[0]
+              if (!start || !end || !isSwipeUp(start.y, end.clientY)) return
+              if (pictures.length > 1 && !isMoreUpThanAcross(end.clientX - start.x, end.clientY - start.y)) return
+              void next()
             }}
           >
             {snap.kind === 'voice'
               ? <div key={snap.id} className="w-full"><VoiceMedia snap={snap} me={me} tone="dark" /></div>
+              : pictures.length > 1
+              ? <MediaCarousel key={snap.id} snap={snap} label={snapAlt(snap, names)} walk={{
+                  at: look.at, onAt: onPicture,
+                  clip: (item, label) => <WitnessVideo fill clip={item} label={label} onEnded={videoEnded} />,
+                }} />
               : snap.kind === 'video'
-              ? <WitnessVideo key={snap.id} snap={snap} label={snapAlt(snap, names)} onEnded={videoEnded} />
+              ? <WitnessVideo key={snap.id} clip={snap} label={snapAlt(snap, names)} onEnded={videoEnded} />
               // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
               : <img key={snap.id} src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-full max-w-full object-contain" />}
           </div>
@@ -479,7 +507,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 </span>
               </div>
             )}
-            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one snap. Tap {last ? 'Done' : 'Next'} when you are ready.</p>}
+            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one snap. Tap {nextLabel} when you are ready.</p>}
             {micState === 'off' && <p className="mt-3 text-sm text-white/70">The microphone is off. You can type.</p>}
             {micState === 'on' && mode === 'typing' && <p className="mt-3 text-sm text-white/70">The mic is paused while you type.</p>}
 
@@ -489,7 +517,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 <textarea
                   id="witness-typed" value={typed} maxLength={MESSAGE_MAX} rows={2}
                   onChange={(e) => { setTyped(e.target.value); setFailed(false) }}
-                  placeholder={`Say something back, or just tap ${last ? 'Done' : 'Next'}`}
+                  placeholder={`Say something back, or just tap ${nextLabel}`}
                   className="mt-3 w-full resize-none rounded-2xl bg-white/10 px-4 py-3 text-[17px] leading-relaxed text-white outline-none placeholder:text-white/50"
                 />
               </>
@@ -499,7 +527,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
               {listening && <button type="button" onClick={typeInstead} className="h-12 rounded-full border border-white/40 px-5 text-sm">Type instead</button>}
               <span aria-live="polite" className="text-sm" style={{ color: ACCENT_SOFT }}>{failed ? 'Not saved. Try again.' : ''}</span>
               <button type="button" onClick={() => { void next() }} disabled={saving || reacting} className="h-12 rounded-full bg-white px-8 text-[17px] font-medium text-black disabled:opacity-50">
-                {last ? 'Done' : 'Next'}
+                {nextLabel}
               </button>
             </div>
           </div>
@@ -517,7 +545,8 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // is the gesture a phone wants before it plays sound; if it still refuses, a tap plays it.
 // It carries the phone's own controls, so a witness can pause and seek back as on a snap's own
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
-function WitnessVideo({ snap, label, onEnded }: { snap: SnapView; label: string; onEnded?(): void }) {
+// `fill`: the clip is one slide of several, fitted whole inside it.
+function WitnessVideo({ clip, label, fill = false, onEnded }: { clip: Pick<SnapView, 'videoUrl' | 'posterUrl'>; label: string; fill?: boolean; onEnded?(): void }) {
   const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
@@ -525,15 +554,17 @@ function WitnessVideo({ snap, label, onEnded }: { snap: SnapView; label: string;
     const el = ref.current
     if (!el) return
     el.muted = false
-    void Promise.resolve(el.play()).catch(() => setBlocked(true))
-    return () => { el.pause() }
+    // A play cut off by this screen going away (or React mounting it twice) was not refused.
+    let here = true
+    void Promise.resolve(el.play()).catch(() => { if (here) setBlocked(true) })
+    return () => { here = false; el.pause() }
   }, [])
   return (
-    <div className="relative flex max-h-full max-w-full items-center justify-center">
+    <div className={`relative flex ${fill ? 'h-full w-full' : 'max-h-full max-w-full'} items-center justify-center`}>
       <video
-        ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
+        ref={ref} src={clip.videoUrl} poster={clip.posterUrl ?? undefined} aria-label={label}
         playsInline controls preload="auto" onEnded={onEnded} className="max-h-full max-w-full"
-        style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
+        style={{ backgroundColor: clip.posterUrl ? undefined : noPosterBg(ink) }}
       />
       {blocked && (
         <button type="button" onClick={() => { setBlocked(false); void ref.current?.play() }} className="absolute inset-0 flex items-center justify-center text-lg">

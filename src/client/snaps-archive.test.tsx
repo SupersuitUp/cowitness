@@ -112,6 +112,14 @@ describe('SnapsArchive reaction badges', () => {
   })
 })
 
+describe('SnapsArchive, a snap of several pictures', () => {
+  it('says how many on its tile, and nothing on a snap of one', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ id: 'one' }), row({ id: 'four', caption: 'at the park', pictures: 4 })]} />)
+    expect(screen.getAllByLabelText(/ pictures$/)).toHaveLength(1)
+    expect(within(screen.getByRole('link', { name: /at the park/ })).getByLabelText('4 pictures')).toHaveTextContent('4')
+  })
+})
+
 // A desktop drew three tiles a row, each a third of the page. With `wide` the row grows with the window.
 describe('SnapsArchive on a wide window', () => {
   it('with the wide option, 4 a row from 640 px and 5 from 1024 px, still 3 on a phone', () => {

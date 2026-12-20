@@ -25,6 +25,13 @@ describe('a snap as a row', () => {
     // Not asked (tileReactions off): the row is what it always was, so the options-off golden holds.
     expect(snapRow(busy)).not.toHaveProperty('reactions')
   })
+  it('says how many pictures and clips a snap holds when it holds several, as a number, never their paths', () => {
+    const extra = { kind: 'photo', width: 1, height: 1, paths: { original: 'eo', display: 'ed', thumb: 'et' } }
+    const r = snapRow({ ...view(), more: [extra, extra, extra] } as never)
+    expect(r.pictures).toBe(4)
+    expect(JSON.stringify(r)).not.toMatch(/"e[odt]"/)
+    expect(snapRow({ ...view(), more: [] } as never)).not.toHaveProperty('pictures')
+  })
   it('signs nothing on its own: a row with no thumbnail passed in has none', () => {
     expect(snapRow(view()).thumbUrl).toBeNull()
   })

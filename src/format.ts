@@ -14,6 +14,8 @@ export interface SnapRow {
   origin?: 'pluma'
   // How many emoji reactions and comments the snap has; written only when it has any (cowitness#1).
   reactions?: { emoji: number; comments: number }
+  // How many pictures and clips the snap holds; written only when it holds more than one. A number, never their paths.
+  pictures?: number
 }
 
 // `thumbUrl` is passed in rather than read off a SnapView, so a caller signs only the one image
@@ -29,6 +31,7 @@ export function snapRow(s: Snap, thumbUrl: string | null = null, counts = false)
     ...(s.justUs ? { justUs: true as const } : {}), ...(s.tags?.length ? { tags: s.tags } : {}),
     ...(s.origin === 'pluma' ? { origin: 'pluma' as const } : {}),
     ...(s.kind === 'voice' ? { words: s.voice?.text ?? '' } : {}),
+    ...(s.more?.length ? { pictures: s.more.length + 1 } : {}),
     ...(counts && (s.reactions?.length || s.comments?.length) ? { reactions: { emoji: s.reactions?.length ?? 0, comments: s.comments?.length ?? 0 } } : {}),
   }
 }

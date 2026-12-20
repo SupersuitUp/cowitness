@@ -1,14 +1,14 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SnapView } from '../types.js'
 import { useCowitnessTheme } from './theme.js'
-import { noPosterBg } from './video-mark.js'
+import { NoPoster, noPosterBg } from './video-mark.js'
 
-type Item = { kind: string; displayUrl: string | null; posterUrl?: string | null; videoUrl?: string }
+export type CarouselItem = { kind: string; displayUrl: string | null; posterUrl?: string | null; videoUrl?: string }
 
 // A clip shows its poster with the round play button over it (cw-pluma-post-v2.html .play); a tap
 // plays it in place, with its own controls from then on.
-function Clip({ item, label }: { item: Item; label: string }) {
+function Clip({ item, label }: { item: CarouselItem; label: string }) {
   const [playing, setPlaying] = useState(false)
   const { ink, pluma } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
@@ -30,6 +30,13 @@ function Clip({ item, label }: { item: Item; label: string }) {
   )
 }
 
+/** The pictures and clips of a snap, its own first, then the rest in order. */
+export const carouselItems = (snap: SnapView): CarouselItem[] =>
+  [{ kind: snap.kind, displayUrl: snap.displayUrl, posterUrl: snap.posterUrl, videoUrl: snap.videoUrl }, ...(snap.more ?? [])]
+
+/** How the Witness walk drives the strip: it holds the place, fills its stage, and plays a clip with its own player. */
+export interface CarouselWalk { at: number; onAt(i: number): void; clip(item: CarouselItem, label: string): ReactNode }
+
 /** Past this many, the dots shrink so the row never crowds a phone's width. */
 const MANY = 6
 
@@ -43,30 +50,64 @@ const MANY = 6
  * letterboxed screenshot. On the card they read the same on a dark photo or a light one. Inactive
  * dots are the ink at 60% (at least 3:1 on the card for the shipped themes), the active one is the
  * accent and twice as wide, so it is told apart by shape as well as colour.
+ *
+ * `walk`: the same strip on the Witness walk's black stage. The walk holds the place, so its button can
+ * step through the pictures; a fast swipe stops at each one, so none is passed over; and a clip is the
+ * walk's player while it is on screen, its poster otherwise.
  */
-export function MediaCarousel({ snap, label }: { snap: SnapView; label: string }) {
-  const items: Item[] = [{ kind: snap.kind, displayUrl: snap.displayUrl, posterUrl: snap.posterUrl, videoUrl: snap.videoUrl }, ...(snap.more ?? [])]
-  const [at, setAt] = useState(0)
+export function MediaCarousel({ snap, label, walk }: { snap: SnapView; label: string; walk?: CarouselWalk }) {
+  const items = carouselItems(snap)
+  const [own, setOwn] = useState(0)
+  const at = walk?.at ?? own
+  const setAt = (i: number) => { if (walk) walk.onAt(i); else setOwn(i) }
   const strip = useRef<HTMLDivElement>(null)
-  const { ink: INK, accent: ACCENT } = useCowitnessTheme()
+  const theme = useCowitnessTheme()
+  const [INK, ACCENT] = walk ? ['#ffffff', '#ffffff'] : [theme.ink, theme.accent]
   const many = items.length > MANY
   const dot = many ? 5 : 6
-  const go = (i: number) => {
+  // Where a tap on a dot, or the walk's button, is scrolling to. The slides it passes on the way were not shown, so
+  // they are not reported; a hand on the strip takes over.
+  const target = useRef<number | null>(null)
+  const scrollTo = (i: number) => {
     const el = strip.current
-    if (el) { const left = i * el.clientWidth; if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' }); else el.scrollLeft = left }
-    setAt(i)
+    if (!el || (el.clientWidth && Math.round(el.scrollLeft / el.clientWidth) === i)) return
+    target.current = i
+    const left = i * el.clientWidth
+    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' }); else el.scrollLeft = left
   }
+  const go = (i: number) => { scrollTo(i); setAt(i) }
+  const byHand = () => { target.current = null }
+  // The walk's button moved the place: bring its slide in.
+  const walkAt = walk?.at
+  useEffect(() => { if (walkAt !== undefined && target.current !== walkAt) scrollTo(walkAt) }, [walkAt])
   return (
-    <div>
+    <div className={walk ? 'flex h-full w-full min-w-0 flex-col' : undefined}>
       <div
-        ref={strip} data-testid="carousel-strip" className="flex snap-x snap-mandatory overflow-x-auto" style={{ scrollbarWidth: 'none' }}
-        onScroll={(e) => { const el = e.currentTarget; if (el.clientWidth) setAt(Math.round(el.scrollLeft / el.clientWidth)) }}
+        ref={strip} data-testid="carousel-strip" className={`flex snap-x snap-mandatory overflow-x-auto${walk ? ' min-h-0 flex-1' : ''}`}
+        // On the walk only sideways drags scroll here: a drag up is the walk's own.
+        style={{ scrollbarWidth: 'none', ...(walk ? { touchAction: 'pan-x' } : {}) }}
+        onTouchStart={byHand} onWheel={byHand} onPointerDown={byHand}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          if (!el.clientWidth) return
+          const i = Math.round(el.scrollLeft / el.clientWidth)
+          if (target.current !== null && target.current !== i) return
+          target.current = null
+          if (i !== at) setAt(i)
+        }}
       >
         {items.map((it, i) => {
           const alt = `${label}, ${i + 1} of ${items.length}`
           return (
-            <div key={i} className="flex w-full shrink-0 snap-center items-center justify-center">
-              {it.kind === 'video' && it.videoUrl
+            <div key={i} className={`flex w-full shrink-0 snap-center items-center justify-center${walk ? ' h-full' : ''}`} style={walk ? { scrollSnapStop: 'always' } : undefined}>
+              {walk
+                ? it.kind === 'video' && i === at
+                  ? walk.clip(it, alt)
+                  : it.displayUrl
+                  // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
+                  ? <img src={it.displayUrl} alt={alt} className="max-h-full max-w-full object-contain" />
+                  : <span role="img" aria-label={alt} className="relative block h-full w-full"><NoPoster /></span>
+                : it.kind === 'video' && it.videoUrl
                 ? <Clip item={it} label={alt} />
                 // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
                 : <img src={it.displayUrl ?? undefined} alt={alt} className="max-h-[70dvh] w-full object-contain" />}
