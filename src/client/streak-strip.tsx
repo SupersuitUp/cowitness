@@ -23,7 +23,8 @@ function Pill({ label, s }: { label: string; s: Streak }) {
 }
 
 // Days in a row each of you shared a snap, and days in a row you both did. A streak whose owner
-// has not shared yet today is faded: still alive, ends at midnight. Rendered only after mount,
+// has not shared yet today is faded: still alive. Missing today ends it at midnight only when its grace
+// day is already used or the rule has `graceDays: 0`; otherwise tomorrow still saves it. Rendered only after mount,
 // because the day is read from a clock the server does not have.
 //
 // `timeZone` is the zone the streak is kept in: one named zone for everyone, or the zone each
