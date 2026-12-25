@@ -37,7 +37,7 @@ import { CameraIcon, MicIcon, PhotosIcon, VideoIcon } from './icons.js'
 // unticked every time the sheet opens, and never beside "just us", which stays here.
 export function AddSnap({ tagChoices = [], languages, shares = false, stack = false }: {
   tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean
-  /** From 1024 px, one way under another in place of side by side: for a narrow column beside something tall. */
+  /** From 1024 px, three ways stand one under another: this sits in a narrow column. Two share its line. */
   stack?: boolean
 } = {}) {
   const theme = useCowitnessTheme()
@@ -162,7 +162,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false, stack = fa
         const EDGE = 'mx-[var(--ss-gutter,1rem)]'
         return ways.length > 3
           ? <div className={`${EDGE} flex flex-col gap-2`}><ButtonRow>{ways.slice(0, 2)}</ButtonRow><ButtonRow>{ways.slice(2)}</ButtonRow></div>
-          : <ButtonRow className={`${EDGE}${stack ? ' lg:flex-col' : ''}`}>{ways}</ButtonRow>
+          : <ButtonRow className={`${EDGE}${stack && ways.length > 2 ? ' lg:flex-col' : ''}`}>{ways}</ButtonRow>
       })()}
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />

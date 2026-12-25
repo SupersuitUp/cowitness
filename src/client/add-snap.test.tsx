@@ -129,6 +129,18 @@ describe('AddSnap', () => {
       for (const b of [picker, voice]) expect(b.className).toBe('ss-btn')
     })
 
+    // The narrow column of a desktop has room for two short words, not three (2026-12-25).
+    it('in a narrow column three ways stand one under another, and two share a line', () => {
+      const row = () => screen.getByRole('button', { name: 'Voice note' }).parentElement!.className
+      configure({ ...base, features: { doubleCamera: true, carousels: true, voiceSnaps: true } })
+      const three = render(<AddSnap stack />)
+      expect(row()).toContain('lg:flex-col')
+      three.unmount()
+      configure({ ...base, features: { doubleCamera: false, carousels: true, voiceSnaps: true } })
+      render(<AddSnap stack />)
+      expect(row()).not.toContain('lg:flex-col')
+    })
+
     it('takes photos and a video in one pick, as one gallery post', async () => {
       vi.mocked(postSnapItems).mockReset().mockResolvedValue()
       render(<AddSnap />)

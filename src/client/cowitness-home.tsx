@@ -146,7 +146,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
         {(can.share || dropped) && (
           <div className={`${waits ? 'mt-4' : ''}${list ? ` ${SIDE} lg:row-start-1 lg:mt-0` : ''}`.trim()}>
             {dropped && <p role="status" className="mb-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
-            {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list && waits} />}
+            {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list} />}
             {can.share && underShare != null && <div className="mt-2 px-[var(--ss-gutter,1rem)]">{underShare}</div>}
           </div>
         )}
