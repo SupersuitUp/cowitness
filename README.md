@@ -839,7 +839,7 @@ it is.
   gap on every day its owner shared only late, and shows that owner's streak and the together
   streak as broken when neither is. The household streak (`streak: { kind: 'household' }`) has
   always counted in its rule's own zone and ignores this prop.
-- `SnapDetail` takes `foot`, the app's own control under the reply box (a Paste button, say)
+- `SnapDetail` takes `foot`, the app's own control under the reply box (a Paste button, say).
 - `SnapDetail` and `SnapsArchive` take `tagLabels` (each tag id's label), and show a snap's tags
   only when it is given.
 - `AddSnap` takes `shares`: "just us" is offered only when it is true, because the server refuses
