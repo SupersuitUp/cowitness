@@ -39,10 +39,7 @@ export interface CowitnessFeatures {
    * exactly as before, and a `more` in a filing is refused 400.
    */
   carousels: boolean
-  /**
-   * The screens are laid out for a wide window too: from 640 px the archive grid shows 4 tiles a row, from 1024 px 5,
-   * so a desktop never draws three tiles each a third of the page. Off: 3 a row at every width, exactly as before.
-   */
+  /** Nothing since 0.10.0: the screens use a wide window in every app. Kept so an app's setting that has it is still read. */
   wide: boolean
   /**
    * The witness session offers an Auto next switch. It starts off, and each person's choice is kept on their phone. On: a

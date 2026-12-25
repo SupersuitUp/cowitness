@@ -135,44 +135,34 @@ describe('SnapsArchive, a snap of several pictures', () => {
   })
 })
 
-// A day of four or fewer is two a row and a busier day three, so a photo is never smaller than it has to be (0.10.0;
-// three a row always before). From 1024 px a picture has a size and the row holds as many as fit, never fewer than on a
-// phone. `wide` adds one more a row between 640 and 1024 px.
-const FEW_DESKTOP = ' lg:grid-cols-[repeat(auto-fill,minmax(min(15rem,calc(50%-0.25rem)),1fr))]'
-const MANY_DESKTOP = ' lg:grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(33.33%-0.34rem)),1fr))]'
+// On a phone a day of four or fewer is two a row and a busier day three, so a photo is never smaller than it has to be
+// (0.10.0; three a row always before). Where the list itself is wide, the days are a wall: a day takes as many columns as
+// it has pictures, so quiet days stand side by side. The list measures itself, so it is right beside anything.
 describe('SnapsArchive, how many a row', () => {
   const day = (n: number, at = today) => Array.from({ length: n }, (_, i) => row({ id: `d${at.getTime()}-${i}`, createdAt: at.toISOString() }))
   const grids = (c: HTMLElement) => [...c.querySelectorAll('ol')].map((o) => o.className)
+  const spans = (c: HTMLElement) => [...c.querySelectorAll('section')].map((o) => o.className.match(/@min-\[\S+\]:col-span-\S+/g))
 
-  it('two a row for a day of 1 to 4, three for a day of 5 or more, at every width', () => {
-    for (const n of [1, 2, 4]) {
+  it('on a phone: two a row for a day of 1 to 4, three for a day of 5 or more', () => {
+    for (const [n, cols] of [[1, 2], [2, 2], [4, 2], [5, 3], [9, 3]]) {
       const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
-      expect(grids(container)).toEqual(['grid grid-cols-2 gap-2' + FEW_DESKTOP])
-      unmount()
-    }
-    for (const n of [5, 9]) {
-      const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
-      expect(grids(container)).toEqual(['grid grid-cols-3 gap-2' + MANY_DESKTOP])
+      expect(grids(container)[0].split(' ').slice(0, 3)).toEqual(['grid', 'gap-2', `grid-cols-${cols}`])
       unmount()
     }
   })
 
-  it('each day is counted on its own: a quiet day stays two a row beside a busy one', () => {
-    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1)
-    const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[...day(6), ...day(2, yesterday)]} />)
-    expect(grids(container)).toEqual(['grid grid-cols-3 gap-2' + MANY_DESKTOP, 'grid grid-cols-2 gap-2' + FEW_DESKTOP])
-  })
-
-  it('with the wide option, one more a row from 640 px', () => {
-    const base = clientConfig()
-    configure({ ...base, features: { wide: true } })
-    try {
-      const few = render(<SnapsArchive me="ana" names={NAMES} rows={day(3)} />)
-      expect(grids(few.container)).toEqual(['grid grid-cols-2 gap-2 sm:grid-cols-3' + FEW_DESKTOP])
-      few.unmount()
-      const many = render(<SnapsArchive me="ana" names={NAMES} rows={day(7)} />)
-      expect(grids(many.container)).toEqual(['grid grid-cols-3 gap-2 sm:grid-cols-4' + MANY_DESKTOP])
-    } finally { configure(base) }
+  it('where the list is wide, a day takes a column for each picture, and its pictures fill exactly that', () => {
+    const back = (d: number) => { const x = new Date(today); x.setDate(today.getDate() - d); return x }
+    const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[...day(1), ...day(2, back(1)), ...day(3, back(2)), ...day(7, back(3))]} />)
+    expect(container.firstElementChild!.firstElementChild!.className).toContain('@container')
+    expect(spans(container)).toEqual([
+      ['@min-[36rem]:col-span-1', '@min-[60rem]:col-span-1'], ['@min-[36rem]:col-span-2', '@min-[60rem]:col-span-2'],
+      ['@min-[36rem]:col-span-3', '@min-[60rem]:col-span-3'], ['@min-[36rem]:col-span-3', '@min-[60rem]:col-span-4'],
+    ])
+    expect(grids(container).map((g) => g.match(/@min-\[\S+\]:grid-cols-\S+/g))).toEqual([
+      ['@min-[36rem]:grid-cols-1', '@min-[60rem]:grid-cols-1'], ['@min-[36rem]:grid-cols-2', '@min-[60rem]:grid-cols-2'],
+      ['@min-[36rem]:grid-cols-3', '@min-[60rem]:grid-cols-3'], ['@min-[36rem]:grid-cols-4', '@min-[60rem]:grid-cols-5'],
+    ])
   })
 
   it('names stay readable on the smaller tiles: 13 px three a row, 15 px two a row', () => {

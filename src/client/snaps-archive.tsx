@@ -32,15 +32,15 @@ const reactionLabel = (x: { emoji: number; comments: number }) =>
 // A second mark in a corner sits under the first, never over it: top left is a video's length and then a Pluma post's
 // mark, top right the picture count and then "just us". The foot is who shared it, or Hidden, and the reaction counts.
 //
-// A day of four or fewer is drawn two a row, and a busier day three, so a photo is never smaller than it has to be. Who
-// shared it is on the picture itself: their face and their name.
+// On a phone a day of four or fewer is drawn two a row, and a busier day three, so a photo is never smaller than it has to
+// be. Where the list is wide the days are a wall: each takes a column for each picture, so quiet days stand side by side
+// and none leaves the page half empty. Who shared it is on the picture itself: their face and their name.
 //
 // `shares` is whether this person may share (default true; CowitnessHome passes `can.share`). It only words the empty
 // list: a person who may only witness is told where moments will show, never to add one. `empty` given wins.
 export function SnapsArchive({ rows, me, names, empty, tagLabels, shares = true }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string>; shares?: boolean }) {
   const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
   const [now] = useState(() => new Date())
-  const wide = clientFeatures().wide
   const tones = tonesOf(names)
   if (rows.length === 0) {
     return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty ?? (shares ? 'Nothing shared yet. Add a snap from your day.' : 'Nothing shared yet. Moments people share show here.')}</p>
@@ -48,28 +48,37 @@ export function SnapsArchive({ rows, me, names, empty, tagLabels, shares = true 
   let drawn = 0
   return (
     <div className="px-[var(--ss-gutter,1rem)]">
-      {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => {
-        const few = g.rows.length <= FEW
-        const cols = few ? 'grid-cols-2' : 'grid-cols-3'
-        // From 1024 px a picture has a size and the row holds as many as fit, never fewer than a phone's row.
-        const more = (wide ? (few ? ' sm:grid-cols-3' : ' sm:grid-cols-4') : '') + (few
-          ? ' lg:grid-cols-[repeat(auto-fill,minmax(min(15rem,calc(50%-0.25rem)),1fr))]'
-          : ' lg:grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(33.33%-0.34rem)),1fr))]')
-        return (
-          <section key={g.day} aria-label={g.day} className="mb-7">
-            <SectionLabel className="mb-2.5 px-1">{g.day}</SectionLabel>
-            <ol className={`grid ${cols} gap-2${more}`}>
-              {g.rows.map((r) => <li key={r.id} className="min-w-0"><Tile r={r} me={me} names={names} tone={tones[r.by]} small={!few} first={drawn++ < 6} />
-                {r.tags?.length && tagLabels ? <p className="mt-1 truncate px-0.5 text-[13px]" style={{ color: MUTED }}>{r.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
-              </li>)}
-            </ol>
-          </section>
-        )
-      })}
+      <div className="@container">
+        <div className="gap-x-2 @min-[36rem]:grid @min-[36rem]:grid-cols-3 @min-[60rem]:grid-cols-4">
+          {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => {
+            const few = g.rows.length <= FEW
+            const [span, cols] = WALL[Math.min(g.rows.length, FEW + 1) - 1]
+            return (
+              <section key={g.day} aria-label={g.day} className={`mb-7 min-w-0 ${span}`}>
+                <SectionLabel className="mb-2.5">{g.day}</SectionLabel>
+                <ol className={`grid gap-2 ${few ? 'grid-cols-2' : 'grid-cols-3'} ${cols}`}>
+                  {g.rows.map((r) => <li key={r.id} className="min-w-0"><Tile r={r} me={me} names={names} tone={tones[r.by]} small={!few} first={drawn++ < 6} />
+                    {r.tags?.length && tagLabels ? <p className="mt-1 truncate px-0.5 text-[13px]" style={{ color: MUTED }}>{r.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
+                  </li>)}
+                </ol>
+              </section>
+            )
+          })}
+        </div>
+      </div>
     </div>
   )
 }
 const FEW = 4
+// THE WALL, where the list itself is 36 rem wide or more: for a day of 1, 2, 3, 4 and more pictures, the columns it takes
+// and the pictures a row inside them. Written out whole, because an app's Tailwind reads class names, never sums.
+const WALL = [
+  ['@min-[36rem]:col-span-1 @min-[60rem]:col-span-1', '@min-[36rem]:grid-cols-1 @min-[60rem]:grid-cols-1'],
+  ['@min-[36rem]:col-span-2 @min-[60rem]:col-span-2', '@min-[36rem]:grid-cols-2 @min-[60rem]:grid-cols-2'],
+  ['@min-[36rem]:col-span-3 @min-[60rem]:col-span-3', '@min-[36rem]:grid-cols-3 @min-[60rem]:grid-cols-3'],
+  ['@min-[36rem]:col-span-3 @min-[60rem]:col-span-4', '@min-[36rem]:grid-cols-3 @min-[60rem]:grid-cols-4'],
+  ['@min-[36rem]:col-span-3 @min-[60rem]:col-span-4', '@min-[36rem]:grid-cols-4 @min-[60rem]:grid-cols-5'],
+]
 // On a picture, words are white over the picture's own darkened foot, by day and by night.
 const FOOT = 'linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.34) 55%, transparent)'
 const CHIP = 'rgb(0 0 0 / 0.55)'
