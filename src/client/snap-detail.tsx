@@ -16,6 +16,7 @@ import { faceOf, listOf, otherIn, tonesOf } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
 import { snapAlt } from './snap-alt.js'
+import { askAgainIfMissed } from './missed-picture.js'
 import { bylineLabel } from './byline.js'
 import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
@@ -346,7 +347,7 @@ function SnapPhoto({ src, alt, onAgain }: { src: string | null | undefined; alt:
     )
   }
   // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-  return <img src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="max-h-[70dvh] w-full object-contain" />
+  return <img ref={askAgainIfMissed} src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="max-h-[70dvh] w-full object-contain" />
 }
 
 // Each witness's own seen, first seen first.

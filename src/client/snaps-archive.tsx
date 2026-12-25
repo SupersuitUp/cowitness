@@ -13,6 +13,7 @@ import { MEDIA_GROUND, NoPoster, VideoMark } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
+import { askAgainIfMissed } from './missed-picture.js'
 import { bylineLabel } from './byline.js'
 import { LockIcon, MicIcon, PhotosIcon } from './icons.js'
 import { faceOf, tonesOf } from './people.js'
@@ -106,7 +107,7 @@ function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; na
           </span>
         : r.thumbUrl && !failed
         // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-        ? <img src={r.thumbUrl} alt={alt} loading={first ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
+        ? <img ref={askAgainIfMissed} src={r.thumbUrl} alt={alt} loading={first ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
         : r.thumbUrl
         ? <span role="img" aria-label={alt} data-testid="picture-failed" className="flex h-full w-full items-center justify-center pb-6" style={{ backgroundColor: MEDIA_GROUND, color: 'rgb(255 255 255 / 0.7)' }}><PhotosIcon /></span>
         // A video with no poster frame: the dark stand-in, still named for a screen reader.
