@@ -37,7 +37,7 @@ export function VoiceMedia({ snap, me = '', tone = 'light' }: { snap: SnapView; 
     else setVoice((v) => (v ? { ...v, status: 'failed', reason: 'the request did not reach the server' } : v))
   }
   const offer = mayRetranscribeVoice({ ...snap, more: undefined, voice }, me, new Date().toISOString())
-  const again = (label: string) => offer ? <>{' '}<button type="button" onClick={retry} className="underline underline-offset-2">{label}</button></> : null
+  const again = (label: string) => offer ? <>{' '}<button type="button" onClick={retry} className="ml-1 text-[15px] font-semibold" style={{ color: tone === 'dark' ? '#ffffff' : INK, minHeight: 44, marginTop: -12, marginBottom: -12, verticalAlign: 'middle' }}>{label}</button></> : null
   const color = tone === 'dark' ? '#ffffff' : INK
   // Words written down, and a recording to play: karaoke text over the player, every word a place to play from.
   const said = !voice?.status && voice?.text?.trim() ? voice.text : ''

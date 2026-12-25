@@ -38,7 +38,7 @@ export function CaptureReminders({ initial, children }: { initial: PromptSetting
         <div className="mt-3 flex gap-2">
           <button type="button" className="h-11 px-3 text-sm" style={{ color: INK }} onClick={() => setEditing(true)}>Edit times</button>
           {snoozed
-            ? <><span className="flex h-11 items-center text-sm" style={{ color: MUTED }}>Snoozed for today</span><button type="button" className="h-11 px-3 text-sm underline underline-offset-2" style={{ color: INK }} onClick={() => save({ snoozeToday: false })}>Undo</button></>
+            ? <><span className="flex h-11 items-center text-sm" style={{ color: MUTED }}>Snoozed for today</span><button type="button" className="h-11 px-3 text-sm font-semibold" style={{ color: INK }} onClick={() => save({ snoozeToday: false })}>Undo</button></>
             : <button type="button" className="h-11 px-3 text-sm" style={{ color: INK }} onClick={() => save({ snoozeToday: true })}>Not today</button>}
         </div>
       )}
