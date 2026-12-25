@@ -71,7 +71,7 @@
     "voice"
   ],
   "dependencies": {
-    "@supersuit/artifacts": "^0.80.0",
+    "@supersuit/artifacts": "^0.80.0 || ^0.89.0",
     "@supersuit/streak-steward": "^0.1.2",
     "mediabunny": "1.66.5",
     "server-only": "^0.0.1"
