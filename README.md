@@ -16,12 +16,16 @@ uploaded, what each moment becomes for the people told, and how it looks.
 npm install @supersuit/cowitness
 ```
 
-Peers: `react` and `react-dom` 19, `next` 16, and `firebase-admin` 13 for the server entry. With
-Tailwind 4, add to the stylesheet that imports Tailwind:
+Peers: `react` and `react-dom` 19, `next` 16, `@supersuit/components` 0.9 (the buttons, cards, faces, prints and rows
+the screens are drawn with), and `firebase-admin` 13 for the server entry. With Tailwind 4, add to the stylesheet that
+imports Tailwind:
 
 ```css
 @source "../node_modules/@supersuit/cowitness/dist";
 ```
+
+The screens import the component library's styles they need themselves (button, card, face, prints, row, voice field),
+so an app imports none of them for Co-witness.
 
 ## Three entry points
 
@@ -162,8 +166,10 @@ The package hands these security decisions to the host, and cannot check them fo
 
 ## Options
 
-With no options the package is exactly what 0.1.3 was; every new field is optional and written
+With no options the server is exactly what 0.1.3 was; every new field is optional and written
 only by an app that turned its option on. This holds for every request 0.1.3's own client sends.
+The screens kept the same promise until 0.10.0, which gave every one of them a new look on purpose.
+Since then, with no options the screens are what 0.10.0 draws: an option that is off still never shows.
 One request it did not send is now refused: with the options off, a filing body that carries
 a `justUs` other than `false` or `null`, or any `tags` but `null`, answers 400 rather than being filed with the field ignored, because an app
 that sends them believes the option is on, and ignoring the flag would show a private snap to
@@ -572,6 +578,24 @@ components, because `renderThread` is a function:
 </CowitnessProvider>
 ```
 
+**An app that keeps its colours in the component library's theme passes `LIBRARY_THEME`**, and Co-witness then
+follows the app between day and night with nothing drawn again:
+
+```tsx
+import { LIBRARY_THEME } from '@supersuit/cowitness' // also from '@supersuit/cowitness/client'
+
+<CowitnessProvider config={config} theme={LIBRARY_THEME}>...</CowitnessProvider>
+```
+
+Every token in it is a variable that `appTheme` (`@supersuit/components/theme`) sets on the page, so it holds no colour
+of its own. The root entry is plain, so a server layout can import it and hand it to the app's own client component.
+An app with its own fixed colours passes them as before, and is drawn in those colours in both looks. The camera and
+the witness walk are dark in both looks, whatever the theme.
+
+**`names` is in the order people joined, the same on every screen.** A person is drawn as a face, in a colour worked
+out from `names` in the order it is handed in. Handed in join order, a person who joins takes a free colour and nobody
+already there changes theirs. Handed in another order on another screen, a person is one colour here and another there.
+
 **Config: pass every value, because nothing defaults.** The package cannot guess where an app
 mounted its routes or what it calls things, so a missing value is a wrong address, not a fallback.
 
@@ -583,7 +607,7 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `vaultName` | The IndexedDB database spoken reactions wait in until the server has them. An app that held recordings before it used this package passes the name it always used. |
 | `renderThread` | Draws the conversation under a snap, so messages look like every other conversation in the app. |
 | `transcribeUrl` | Optional. An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under the take in a moment's reply box (`SnapReplyField`) and go with the recording, so it is filed written down. |
-| `features` | Optional. The options, the same value the host has. Absent: none, and the screens are exactly 0.1.3's. A screen given different options from the server offers what the server refuses. |
+| `features` | Optional. The options, the same value the host has. Absent: none, and the screens are the plain ones (as 0.10.0 draws them). A screen given different options from the server offers what the server refuses. |
 
 `renderThread` is given `ThreadSlotProps`:
 
@@ -756,7 +780,7 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 |---|---|
 | `serif` | The font stack for headings and captions. |
 | `bg` | The page background, and the background a double-camera snap is drawn on. |
-| `ink` | Text and the full-screen backdrop. Must be `#rrggbb`: a video with no poster is drawn in ink at 90%. |
+| `ink` | Text, and at 90% the stand-in for a video with no poster. `#rrggbb` or a CSS variable. |
 | `muted` | Secondary text. |
 | `hairline` | Dividers and borders. |
 | `onInk` | Text drawn on top of ink. |
@@ -765,6 +789,7 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 | `accentSoft` | The softer accent a failed-save note is written in. |
 | `danger` | Destructive actions and errors. |
 | `placeholder` | The hint text inside an empty field. |
+| `field` | Optional. The fill of a box a person writes in. An app whose page is a CSS variable names it (`LIBRARY_THEME` does). |
 
 `rows`, `streak`, `witnessed` and `queue` come from `store.listCowitness(me)` in a server
 component. `names` maps each member key to a display name and is passed from the server, so names
@@ -786,6 +811,8 @@ it is.
 
 ### The screens with options
 
+- `CowitnessHome` takes `list` (default true). `list={false}` draws what waits, the ways to share and the shelf row, with
+  no list of snaps under them, for a page that draws its own list. With nothing waiting it then says so itself.
 - `CowitnessHome` takes `can` (`{ share, witness }`, from `store.whoAmI(me)`; default both), so a
   person who only witnesses is never offered the share sheet and is shown no household streak, and a
   person who only shares is not told what is waiting. `tagChoices` (from `store.tagChoices()`) is the

@@ -8,8 +8,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } fr
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Classes only the package's components use, so finding them proves Tailwind scanned dist/.
-const CLASSES = ['.aspect-square', '.rounded-xl']
+// Classes only the package's components use, so finding them proves Tailwind scanned dist/. The second line is the
+// component library's parts the screens are drawn with (0.10.0): the screens import those styles themselves, so finding
+// them proves an app gets the look with no style import of its own.
+const CLASSES = ['.aspect-square', '.rounded-xl',
+  '.ss-btn', '.ss-btn-row', '.ss-card', '.ss-prints', '.ss-face', '.ss-row']
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const APP = join(ROOT, 'test/consumer')

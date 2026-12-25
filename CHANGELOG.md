@@ -2,6 +2,38 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.10.0 (2026-12-24)
+
+A new look for every screen, drawn with the component library (`@supersuit/components` 0.9): people first, as faces, and what is new as a stack of photo prints. It is a minor, so an app takes it by hand. The server is not changed at all.
+
+**What an app must do to take it**
+
+- Install `@supersuit/components` `^0.9.0`. It is a peer, and 0.7 no longer satisfies it.
+- Import no styles for Co-witness. The screens import the library styles they use themselves (button, card, face, prints and row are new; the voice field as before). An app that already imports them loses nothing.
+- **Pass `LIBRARY_THEME` when the app keeps its colours in the library's theme** (`appTheme`): `<CowitnessProvider theme={LIBRARY_THEME}>`, from `@supersuit/cowitness` (the plain root entry, so a server layout can import it) or from `@supersuit/cowitness/client`. Every token is a variable the library sets, so the screens follow the app between day and night with nothing drawn again. An app that passes its own fixed colours keeps them, in both looks.
+- **Hand `names` in the order people joined, the same on every screen.** A face takes its colour from that order, so a person who joins never moves a colour somebody already has.
+- Remove the app's own workarounds. CSS written over the streak strip's markup no longer matches it: each person is now their face, their count and their name, on the page with no tinted box, and the line under them is in the app's text face. A page that hid the package's list or its empty line to draw its own list passes `list={false}` to `CowitnessHome` instead.
+- Check any test or selector of the app's own that read the old words (listed under "What changes without doing anything").
+- The camera and the witness walk stay dark in both looks. Nothing to do.
+
+**What changes without doing anything**
+
+- **Home.** What waits is a card: up to three prints of what was shared, the first with its sharer's face, "3 new moments", "From Ana and Ben", and one button. The button reads Witness and its name for a screen reader is still "Witness (3)". A tap anywhere on the card opens the session. With nothing waiting, the ways to share lead, and "Nothing waiting for you." is said once: it is left out when the empty list under it already says there is nothing.
+- **Ways to share.** One line of buttons with short words and icons: Camera, Photos (or Photo and Video), Voice. Their names for a screen reader are unchanged: "Double camera photo", "Share one or more photos or videos", "Voice note". Four ways (camera, photo, video, voice) are two lines of two.
+- **The shelf** is a row: "Witnessed" with "4 moments you have seen", or "Earlier" with "3 moments older than a day". Its link was named "Witnessed (4) ›".
+- **Archive.** A day of four or fewer is two a row and a busier day three (with `wide`: one more from 640 px, and again from 1024 px). Who shared a snap is on the picture: their face and their name. Marks never overlap: top left is a video's length and then a Pluma post's mark, top right the picture count and then "just us", and the foot holds the name and the reaction counts. A hidden snap says Hidden in its foot. Day headings are sentences in the ink, not small grey capitals. The first six pictures load at once and the rest as they come near.
+- **A moment.** Under the picture: the face of who shared it, their name, and when on its own line. "Seen by Ben and Cy" and "Also in Family" are lines of their own; they were joined to the byline with middle dots. With receipts on, who witnessed and who reacted are drawn with faces.
+- **Streaks.** Each person's count stands over their face and name.
+- **Sheets** are a centred dialog on a wide window, with the library's popover ground and scrim.
+- **Reactions.** The visible word is React; the button's name is still "React to this message". A reaction's name in the read-only row is "❤️ from Ana" (it was "❤️ · Ana").
+- Page content sits at `var(--ss-gutter, 1rem)`, the app shell's own edge. Nothing a person reads is under 13 px.
+- Add: `CowitnessHome` takes `list` (default true). `LIBRARY_THEME` is exported.
+- Fix: a picture that does not load (a signed address that ran out) is no longer a broken frame. In the archive it is a quiet stand-in with the same name; on a moment it says "This picture did not load." with Try again, which asks the page again.
+- Fix: a video tile with no poster frame has a name for a screen reader.
+- Fix: the caption box shows a focus ring.
+
+**The screens promise is retired.** Until now an app with every option off drew exactly what 0.1.3 drew, held by a recording made once from 0.1.3. This version changes every screen on purpose, so that promise ends here for screens. The recording was made once more, from 0.10.0, and holds from now on: with every option off, a later version draws the screens as 0.10.0 does, so an option that is off still never shows. **The server's half stands untouched**: with every option off it stores and answers exactly what 0.1.3 did, against the same recording.
+
 ## 0.9.36 (2026-12-19)
 
 - Fix: the Witness walk shows every picture and clip of a snap before it can be marked seen. It drew only the first, so a snap of several was marked seen with the rest never shown or mentioned. A sideways swipe or a dot goes between them, with the "2 / 4" count under the picture; the button, and the swipe up that does the same, is "Next picture" until each has been on screen, then Next. A clip plays when it is reached. Auto next gives each picture its time and each clip its length. Leaving early with only an emoji or a spoken reply keeps the reply and leaves the snap waiting; typed words still save with the witness. A snap of one picture is drawn exactly as before.
