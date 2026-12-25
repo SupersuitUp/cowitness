@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderToString } from 'react-dom/server'
 import { render, screen } from '@testing-library/react'
 import { StreakStrip } from './streak-strip.js'
 import type { SnapRow } from '../format.js'
@@ -24,6 +25,22 @@ describe('StreakStrip', () => {
     const items = screen.getAllByRole('listitem').map(said)
     expect(items).toEqual(['🔥2You', '🔥2Ben', '🔥1Together'])
     expect(screen.getByText('You shared today. Waiting on Ben.')).toBeInTheDocument()
+  })
+  // The counts need the phone's own clock. Until it is known the strip keeps their place, or the whole page under it
+  // drops by a hundred pixels the moment the page wakes up.
+  it('keeps its place in the first paint: everyone is there, the counts are blank and never a zero that jumps', () => {
+    const first = document.createElement('div')
+    first.innerHTML = renderToString(<StreakStrip rows={[row('ana', 27), row('ben', 26)]} me="ana" names={NAMES} />)
+    expect([...first.querySelectorAll('li')].map((li) => said(li).replace(/\u00a0/g, ''))).toEqual(['You', 'Ben', 'Together'])
+    expect(first.querySelector('section')!.getAttribute('aria-busy')).toBe('true')
+    expect(first.querySelector('section > p')!.textContent).toBe('\u00a0')
+    const { container } = render(<StreakStrip rows={[row('ana', 27), row('ben', 26)]} me="ana" names={NAMES} />)
+    expect(container.querySelector('section')!.hasAttribute('aria-busy')).toBe(false)
+    // The same boxes before and after, so nothing under it moves.
+    expect([...first.querySelectorAll('li, section > p, li > span')].map((e) => e.className)).toEqual([...container.querySelectorAll('li, section > p, li > span')].map((e) => e.className))
+  })
+  it('keeps nothing for a person who may not share, or an app with no streak', () => {
+    expect(renderToString(<StreakStrip rows={[]} me="ana" names={NAMES} shares={false} />)).toBe('')
   })
   it('tells you what today is worth when you have not shared yet', () => {
     render(<StreakStrip rows={[row('ben', 26), row('ben', 25)]} me="ben" names={NAMES} />)

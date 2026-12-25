@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { renderToString } from 'react-dom/server'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 
 const push = vi.fn()
@@ -39,6 +40,15 @@ describe('SnapDetail', () => {
   it('a Pluma post the member made reads "Your Pluma", never "You" (#14)', () => {
     render(<SnapDetail snap={snap({ by: 'ana', origin: 'pluma' })} me="ana" names={NAMES} />)
     expect(bylineOf()).toBe('Your Pluma')
+  })
+
+  it('keeps the line the time will stand on from the first paint, so the page does not move when it is written', () => {
+    const first = document.createElement('div')
+    first.innerHTML = renderToString(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    const lines = (el: Element) => [...el.querySelector('.ss-face')!.nextElementSibling!.querySelectorAll('p')]
+    expect(lines(first).map((p) => p.textContent)).toEqual(['Ben', '\u00a0'])
+    const { container } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    expect(lines(container)).toHaveLength(2)
   })
 
   it('a Pluma post by someone else reads "<Name>\'s Pluma" (#14)', () => {

@@ -251,7 +251,8 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
         <Face person={faceOf(names, snap.by)} tone={tones[snap.by]} size={38} {...(snap.origin === 'pluma' ? { badge: '🪶' } : {})} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[16px] leading-snug font-semibold" style={{ color: INK }}>{bylineLabel(snap, me, names)}</p>
-          {when && <p className="text-[14px] leading-snug" style={{ color: MUTED }}>{when}</p>}
+          {/* The time is the phone's own, so it is written once on the phone; its line is kept from the first paint. */}
+          <p className="text-[14px] leading-snug" style={{ color: MUTED }}>{when || '\u00a0'}</p>
         </div>
         {mine && (
           <Button look="quiet" size="small" disabled={busy} onClick={() => setHidden(!hidden)}>{hidden ? 'Bring back' : 'Hide'}</Button>
