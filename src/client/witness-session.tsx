@@ -423,7 +423,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   return (
     <div role="dialog" aria-modal="true" aria-label="Witness" className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
-        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}{counting ? ` · Next in ${autoLeft}s` : ''}</span>
+        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}{counting ? `, next in ${autoLeft}s` : ''}</span>
         {autoAdvance && !done && (
           <button type="button" aria-pressed={auto} onClick={toggleAuto} className="ml-auto mr-2 h-9 rounded-full border border-white/40 px-3 text-sm" style={auto ? { backgroundColor: '#ffffff', color: '#000000' } : undefined}>
             Auto next
@@ -503,7 +503,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                   <span className="block h-full rounded-full bg-white/70" style={{ width: `${meterWidth(clock.level)}%` }} />
                 </span>
                 <span className="text-[13px] tabular-nums text-white/70">
-                  {formatClock(clock.sec)}{nearCap(clock.sec, REACTION_MAX_SEC) ? ` · stops at ${formatClock(REACTION_MAX_SEC)}` : ''}
+                  {formatClock(clock.sec)}{nearCap(clock.sec, REACTION_MAX_SEC) ? `, stops at ${formatClock(REACTION_MAX_SEC)}` : ''}
                 </span>
               </div>
             )}
