@@ -61,7 +61,8 @@ describe('the moment screen with sharedDiscussion', () => {
     // The receipts list who reacted, and follow a reaction the moment it is given.
     const receipts = () => screen.queryByRole('region', { name: 'Reactions' })
     expect(receipts()).toBeNull()
-    await user.click(screen.getAllByRole('button', { name: /^Add / })[0])
+    await user.click(screen.getByRole('button', { name: 'React' }))
+    await user.click(screen.getByRole('button', { name: 'Add ❤️' }))
     expect(within(receipts()!).getByText('You')).toBeInTheDocument()
     expect(calls.at(-1)).toMatchObject({ url: '/api/moments/s1/discussion', body: { kind: 'react', value: true } })
   })

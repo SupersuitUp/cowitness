@@ -1,7 +1,6 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
-import { SmileIcon } from './icons.js'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
@@ -119,7 +118,6 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   const [sending, setSending] = useState(false)
   const [hint, setHint] = useState('')
   const [note, setNote] = useState('')
-  const [reactingTo, setReactingTo] = useState<string | null>(null)
   // A delete asks once, in place, before it goes: "Delete it" or "Keep it".
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [onPhone, setOnPhone] = useState(false)
@@ -209,8 +207,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     lastTry.current = null
   }
   const onItem = (emoji: string, value: boolean) => void change({ kind: 'react', emoji, value })
-  const onMessage = (key: string, at: string | number) => (emoji: string, value: boolean) => {
-    if (reactingTo === key) setReactingTo(null)
+  const onMessage = (at: string | number) => (emoji: string, value: boolean) => {
     void change({ kind: 'react', emoji, value, message: at })
   }
 
@@ -308,11 +305,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
     }
   }
 
-  const itemRow = (
-    <div role="group" aria-label={`Reactions to this ${noun}`}>
-      <EmojiReactions me={me} names={names} marks={d.reactions} busy={false} anyEmoji onToggle={onItem} />
-    </div>
-  )
+  const itemRow = <EmojiReactions me={me} names={names} marks={d.reactions} anyEmoji onToggle={onItem} label={`Reactions to this ${noun}`} />
   // Which messages are drawn, in order, each with its place in the whole conversation (a message with no id is
   // addressed by that place, so skipping or moving a row never points a reaction at another message).
   const rows = d.messages.map((x, i) => ({ x, i })).filter(({ i }) => !(startAfterFirst && i === 0))
@@ -350,19 +343,14 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                   ? <VoiceBody message={x} name={name} mine={x.by === me} src={`${apiBase}/voice/${x.id}/audio`} onRetry={() => { void retry(x) }} />
                   : x.text && <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
                 {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} viewer={imageViewer} /> : null}
-                <div className="mt-2 flex flex-wrap items-center gap-1">
-                  {reactingTo === key
-                    ? <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} anyEmoji onToggle={onMessage(key, at)} />
-                    : <>
-                        {(x.reactions ?? []).length > 0 && <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} existingOnly onToggle={onMessage(key, at)} />}
-                        <button type="button" onClick={() => setReactingTo(key)} aria-label="React to this message" className="flex items-center gap-1.5 px-2 text-[14px] font-medium" style={{ color: MUTED, minHeight: 44 }}><SmileIcon />React</button>
-                        {canDeleteMessage(x, me) && (confirmDelete === key
-                          ? <>
-                              <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>
-                              <button type="button" onClick={() => setConfirmDelete(null)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Keep it</button>
-                            </>
-                          : <button type="button" onClick={() => setConfirmDelete(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Delete voice note</button>)}
-                      </>}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <EmojiReactions me={me} names={names} marks={x.reactions ?? []} anyEmoji quiet reactLabel="React to this message" onToggle={onMessage(at)} />
+                  {canDeleteMessage(x, me) && (confirmDelete === key
+                    ? <>
+                        <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>
+                        <button type="button" onClick={() => setConfirmDelete(null)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Keep it</button>
+                      </>
+                    : <button type="button" onClick={() => setConfirmDelete(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Delete voice note</button>)}
                 </div>
               </li>
             )

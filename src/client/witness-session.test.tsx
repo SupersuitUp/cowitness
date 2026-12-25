@@ -82,7 +82,7 @@ describe('WitnessSession, typing only', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add any emoji' }))
     await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Pick any emoji' }), { target: { value: '🦄' } }) })
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'reaction', emoji: '🦄', value: true })
-    expect(screen.getByRole('button', { name: 'Remove 🦄' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '🦄 from you' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('Next with nothing typed marks it witnessed and moves on', async () => {

@@ -22,7 +22,7 @@ import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
 import { SectionLabel } from './section-label.js'
-import { MicIcon, SmileIcon } from './icons.js'
+import { MicIcon } from './icons.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { setEmojiReaction } from '../discussion.js'
 import { commentMarks } from '../snap-rules.js'
@@ -298,21 +298,9 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   )
 }
 
-// The row under one message: its marks (old hearts as ❤️), and "React to this message", which opens the six and any emoji.
+// The row under one message: its marks (old hearts as ❤️), and the smiley that opens the six and any emoji.
 function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member; names: MemberNames; onToggle(emoji: string, value: boolean): void }) {
-  const { muted: MUTED } = useCowitnessTheme()
-  const [open, setOpen] = useState(false)
-  const marks = commentMarks(c)
-  return (
-    <div role="group" aria-label={`Reactions on ${names[c.by] ?? c.by}'s message`} className="mt-1 flex flex-wrap items-center gap-1">
-      {open
-        ? <EmojiReactions me={me} names={names} marks={marks} anyEmoji onToggle={(emoji, value) => { setOpen(false); onToggle(emoji, value) }} />
-        : <>
-            {marks.length > 0 && <EmojiReactions me={me} names={names} marks={marks} existingOnly onToggle={onToggle} />}
-            <button type="button" onClick={() => setOpen(true)} aria-label="React to this message" className="flex items-center gap-1.5 px-2 text-[14px] font-medium" style={{ color: MUTED, minHeight: 44 }}><SmileIcon />React</button>
-          </>}
-    </div>
-  )
+  return <div className="mt-2"><EmojiReactions me={me} names={names} marks={commentMarks(c)} anyEmoji quiet label={`Reactions on ${names[c.by] ?? c.by}'s message`} reactLabel="React to this message" onToggle={onToggle} /></div>
 }
 
 // The receipts option: who saw it, for the person who shared it alone (the server sends nobody

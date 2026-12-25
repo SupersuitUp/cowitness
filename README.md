@@ -685,15 +685,17 @@ their authorization, send transport and attachments. `readDiscussionDraft`, `wri
 and `clearDiscussionDraft(key, sentText)` preserve existing session-storage keys and avoid
 clearing newer words after a slower send. Scope draft keys to the person and content item.
 
-`EmojiReactions({me, names, marks, onToggle, busy?, existingOnly?, anyEmoji?, accent?, hairline?})` draws
-the shared six quick picks with pressed state, counts and names, followed by any other emoji
-someone has already used on that item. On a screen under 360 px it shows the first five and a
-**More** chip that opens the rest; from 360 px every chip shows and More does not. `anyEmoji` adds a free pick: a **+** that opens the phone's
+`EmojiReactions({me, names, marks, onToggle, busy?, existingOnly?, anyEmoji?, quiet?, picksShown?, onMedia?, label?, reactLabel?, accent?})`
+is the component library's `Reactions` with the six quick picks every host shares. At rest it shows only what people gave,
+as small chips, and one smiley; a tap on the smiley opens the picks in a tray that floats over the page. Use `quiet` under a
+message (the smiley alone), `picksShown` on a screen that is there to react, and `onMedia` over a picture or a video. `anyEmoji`
+ends the tray in a **+** that opens the phone's
 own emoji keyboard and sends one emoji. It is opt-in because the host's server has to accept the
 pick: validate a reaction with `isSingleEmoji(value)` from the root entry (one emoji grapheme, a
 flag, a keycap, skin tones and ZWJ sequences included; words and two emoji refused) rather than
-membership in `DISCUSSION_EMOJIS`, which stays as the quick-pick list. Cowitness's own snap rules
-already do. Standalone screens may pass their own accent and hairline without configuring Cowitness. Pure `appendCommentOnce` and
+membership in `DISCUSSION_EMOJIS`, which stays as the quick-pick list. `readEmoji(typed)`, beside it, returns the one emoji in what
+somebody typed, for a host that draws the library's `Reactions` itself. Cowitness's own snap rules
+already do. A standalone screen may pass its own accent without configuring Cowitness. Pure `appendCommentOnce` and
 `setEmojiReaction` in the root entry provide retry-id and toggle rules; hosts supply any passage
 anchor comparison and persist inside their own transaction.
 
@@ -770,7 +772,7 @@ The look travels by React context, so it reaches only the parts drawn inside the
 A Cowitness part drawn outside any provider (a `DiscussionInput` on a page of the app's own, say)
 draws the defaults, on the server and in the browser alike, so the page hydrates cleanly and one
 request's look never reaches another. To give such a part the app's look, wrap it in the provider,
-or pass its colours as props where it takes them (`EmojiReactions`, `EmojiFreePick`, `style`). An
+or pass its colours as props where it takes them (`EmojiReactions` `accent`, `EmojiFreePick`, `style`). An
 app's own component can read the look in force with `useCowitnessTheme()`.
 
 `setTheme()` is deprecated. It used to be how the provider set the look, in module variables a

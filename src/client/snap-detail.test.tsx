@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, within } from '@testing-library/react'
 
 const push = vi.fn()
 const refresh = vi.fn()
@@ -363,14 +363,14 @@ describe('reactions on each message (commentReactions)', () => {
     configure({ ...base, features: { commentReactions: true } })
     render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
     const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
-    expect(row.textContent).toContain('❤️1')
-    expect(row.textContent).toContain('🙏1')
+    expect(within(row).getByRole('button', { name: '❤️ from you' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: '🙏 from Ben' })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
     expect(row.textContent).toContain('🙏2')
     expect(calls.at(-1)).toEqual({ url: '/api/us/snaps/s1', body: { kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'React to this message' })) })
     expect(screen.getByRole('button', { name: 'Add any emoji' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add 🔥' }).style.minHeight).toBe('44px')
+    expect(screen.getByRole('button', { name: 'Add 🔥' })).toBeInTheDocument()
   })
 
   it('takes an old heart back through the heart it is', async () => {
@@ -386,7 +386,7 @@ describe('reactions on each message (commentReactions)', () => {
     render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
     const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
-    expect(row.textContent).toContain('🙏1')
+    expect(within(row).getByRole('button', { name: '🙏 from Ben' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('Not saved. Try again.')).toBeInTheDocument()
   })
 })

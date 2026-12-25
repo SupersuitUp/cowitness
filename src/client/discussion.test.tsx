@@ -64,11 +64,11 @@ const draw = (o: Partial<Parameters<typeof Discussion>[0]> = {}) =>
 describe('the conversation under an item', () => {
   it('draws the item\'s reactions, and every message at its own address with its own row', () => {
     draw()
-    expect(screen.getByRole('group', { name: 'Reactions to this simulation' })).toHaveTextContent('🔥1')
+    expect(within(screen.getByRole('group', { name: 'Reactions to this simulation' })).getByRole('button', { name: /^🔥 from/ })).toBeInTheDocument()
     const typed = screen.getByText('How did you file it in three places?').closest('li')!
     expect(typed.id).toBe('m-m-typed00001')
     expect(typed).toHaveTextContent('Bo')
-    expect(within(typed).getByRole('button', { name: /^👀/ })).toHaveTextContent('👀1')
+    expect(within(typed).getByRole('button', { name: /^👀 from/ })).toHaveTextContent('👀')
     expect(screen.getByText('Everyone who sees it is told.')).toBeInTheDocument()
   })
 
@@ -154,6 +154,7 @@ describe('the conversation under an item', () => {
     const user = userEvent.setup()
     draw()
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
+    await user.click(within(item).getByRole('button', { name: 'React' }))
     await user.click(within(item).getByRole('button', { name: 'Add 🔥' }))
     expect(item).toHaveTextContent('🔥2')
     expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
@@ -162,7 +163,7 @@ describe('the conversation under an item', () => {
     await user.click(within(typed).getByRole('button', { name: 'React to this message' }))
     await user.click(within(typed).getByRole('button', { name: 'Add 🙏' }))
     expect(sends()[1].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-typed00001' })
-    expect(within(typed).getByRole('button', { name: /^🙏/ })).toHaveTextContent('🙏1')
+    expect(within(typed).getByRole('button', { name: '🙏 from you' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('puts a refused change back as it was, and says why; a refused reply goes back in the box', async () => {
@@ -170,9 +171,10 @@ describe('the conversation under an item', () => {
     const user = userEvent.setup()
     draw()
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
+    await user.click(within(item).getByRole('button', { name: 'React' }))
     await user.click(within(item).getByRole('button', { name: 'Add 🙏' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('a message cannot be empty')
-    expect(item).not.toHaveTextContent('🙏1')
+    expect(within(item).queryByRole('button', { name: /^🙏/ })).toBeNull()
     await user.type(screen.getByRole('textbox', { name: 'Write a reply about this simulation' }), 'x')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('x'))

@@ -9,7 +9,7 @@ A new look for every screen, drawn with the component library (`@supersuit/compo
 **What an app must do to take it**
 
 - Install `@supersuit/components` `^0.9.0`. It is a peer, and 0.7 no longer satisfies it.
-- Import no styles for Co-witness. The screens import the library styles they use themselves (button, card, face, prints and row are new; the voice field as before). An app that already imports them loses nothing.
+- Import no styles for Co-witness. The screens import the library styles they use themselves (button, card, face, prints, reactions and row are new; the voice field as before). An app that already imports them loses nothing.
 - **Pass `LIBRARY_THEME` when the app keeps its colours in the library's theme** (`appTheme`): `<CowitnessProvider theme={LIBRARY_THEME}>`, from `@supersuit/cowitness` (the plain root entry, so a server layout can import it) or from `@supersuit/cowitness/client`. Every token is a variable the library sets, so the screens follow the app between day and night with nothing drawn again. An app that passes its own fixed colours keeps them, in both looks.
 - **Hand `names` in the order people joined, the same on every screen.** A face takes its colour from that order, so a person who joins never moves a colour somebody already has.
 - Remove the app's own workarounds. CSS written over the streak strip's markup no longer matches it: each person is now their face, their count and their name, on the page with no tinted box, and the line under them is in the app's text face. A page that hid the package's list or its empty line to draw its own list passes `list={false}` to `CowitnessHome` instead.
@@ -25,7 +25,8 @@ A new look for every screen, drawn with the component library (`@supersuit/compo
 - **A moment.** Under the picture: the face of who shared it, their name, and when on its own line. "Seen by Ben and Cy" and "Also in Family" are lines of their own; they were joined to the byline with middle dots. With receipts on, who witnessed and who reacted are drawn with faces.
 - **Streaks.** Each person's count stands over their face and name.
 - **Sheets** are a centred dialog on a wide window, with the library's popover ground and scrim.
-- **Reactions.** The visible word is React; the button's name is still "React to this message". A reaction's name in the read-only row is "❤️ from Ana" (it was "❤️ · Ana").
+- **Reactions are quiet.** At rest a thing shows only what people gave it, as small chips, and one smiley. The six quick picks wait in a tray that floats over the page. Before, six or seven outlined buttons stood under every shared thing, and a row under 360 px ended in a More chip, which is gone: the tray fits 320 px. The witness walk keeps the picks on the screen, in one soft tray. The smiley under a message is still named "React to this message", and the one on the item is named "React"; a given one is named "❤️ from Ana" and its count shows from two people up. An app test that taps "Add ❤️" taps "React" first.
+- Add: `EmojiReactions` takes `quiet`, `picksShown`, `onMedia`, `label` and `reactLabel`; `hairline` and `style` have no effect now. `readEmoji(typed)` in the root entry. `EmojiFreePick` is deprecated: the tray holds that pick.
 - Page content sits at `var(--ss-gutter, 1rem)`, the app shell's own edge. Nothing a person reads is under 13 px.
 - Add: `CowitnessHome` takes `list` (default true). `LIBRARY_THEME` is exported.
 - Fix: a picture that does not load (a signed address that ran out) is no longer a broken frame. In the archive it is a dark stand-in with the same name; on a moment it says "This picture did not load." with Try again, which asks the page again.
