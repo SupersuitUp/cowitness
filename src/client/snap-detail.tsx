@@ -20,14 +20,13 @@ import { bylineLabel } from './byline.js'
 import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
-import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
+import { seenList } from '../receipts.js'
 import { SectionLabel } from './section-label.js'
-import { MicIcon } from './icons.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { setEmojiReaction } from '../discussion.js'
 import { commentMarks } from '../snap-rules.js'
-import { emptyDiscussion, type Discussion as Talk } from '../discussion-thread.js'
-import { discussionComments, snapDiscussion } from '../snap-discussion.js'
+import { emptyDiscussion } from '../discussion-thread.js'
+import { snapDiscussion } from '../snap-discussion.js'
 import { Discussion } from './discussion.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
@@ -95,8 +94,6 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   // What the server sent as this moment's comments and reactions already is that discussion.
   const shared = clientFeatures().sharedDiscussion ? clientConfig().discussion! : null
   const opening = useMemo(() => snapDiscussion(snap) ?? emptyDiscussion(snap.id, snap.createdAt), [snap])
-  const [talk, setTalk] = useState<Talk>(opening)
-  const said = shared ? discussionComments(talk) : comments
 
   const transcribing = !shared && (comments ?? []).some((c) => c.recording?.status === 'transcribing')
 
@@ -230,8 +227,11 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   }
 
   return (
-    <div className="px-[var(--ss-gutter,1rem)]">
-      <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
+    // Wide enough for two columns (measured on the page's own width, never the window's), the picture stands beside who
+    // shared it and what everyone said, and stays in view while the conversation is read. On a phone it stands above them.
+    <div className="@container px-[var(--ss-gutter,1rem)]">
+    <div data-moment="" className="@min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] @min-[56rem]:items-start @min-[56rem]:gap-8">
+      <div className={`@min-[56rem]:sticky @min-[56rem]:top-6 ${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
         {snap.more?.length
           ? <MediaCarousel snap={snap} label={snapAlt(snap, names)} />
           : snap.kind === 'voice'
@@ -246,8 +246,9 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           </div>
         )}
       </div>
+      <div className="min-w-0">
       {/* Who, first: their face, their name, and when. */}
-      <div className="mt-3 flex items-center gap-3">
+      <div className="mt-3 flex items-center gap-3 @min-[56rem]:mt-0">
         <Face person={faceOf(names, snap.by)} tone={tones[snap.by]} size={38} {...(snap.origin === 'pluma' ? { badge: '🪶' } : {})} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[16px] leading-snug font-semibold" style={{ color: INK }}>{bylineLabel(snap, me, names)}</p>
@@ -276,14 +277,12 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       )}
       {shareNote && <p aria-live="polite" className="mt-1 text-[14px]" style={{ color: MUTED }}>{shareNote}</p>}
       {receipts && mine && <WhoWitnessed snap={snap} names={names} me={me} onPhone={onPhone} />}
-      {receipts && !hidden && <WhoReacted reactions={shared ? talk.reactions : reactions} comments={said} names={names} me={me} />}
       {retryNote && <p aria-live="polite" className="mt-2 text-[14px]" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
       {!hidden && shared && (
         <Discussion apiBase={shared.apiBase(snap.id)} discussion={opening} me={me} names={names} noun="moment"
           told={shared.told ?? 'The person who shared it, and everyone who wrote here, is told.'}
-          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(shared.imageViewer ? { imageViewer: shared.imageViewer } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})}
-          onChange={setTalk} />
+          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(shared.imageViewer ? { imageViewer: shared.imageViewer } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})} />
       )}
       {!hidden && !shared && clientConfig().renderThread({
         snapId: snap.id, me, names, comments: comments?.filter((c) => !c.discardedAt), onSent: (next) => commit(() => next),
@@ -295,6 +294,8 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           commentReactions: (c: Comment) => <CommentReactionRow c={c} me={me} names={names} onToggle={(emoji, value) => { void reactToComment(c.id, emoji, value) }} />,
         } : {}),
       })}
+      </div>
+    </div>
     </div>
   )
 }
@@ -346,42 +347,6 @@ function SnapPhoto({ src, alt, onAgain }: { src: string | null | undefined; alt:
   }
   // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
   return <img src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="max-h-[70dvh] w-full object-contain" />
-}
-
-// The receipts option: every reaction and who gave it, spoken ones included, for everyone.
-function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReaction[]; comments: Comment[] | undefined; names: MemberNames; me: Member }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
-  const byEmoji = reactionsByEmoji(reactions)
-  const spoken = spokenBy(comments)
-  if (byEmoji.length === 0 && spoken.length === 0) return null
-  const tones = tonesOf(names)
-  // Each person as their face and their name, in the colour they have on every other screen.
-  const who = (ks: string[]) => (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2" style={{ color: INK }}>
-      {ks.map((k, i) => (
-        <span key={k} className="flex min-w-0 items-center gap-1.5">{i > 0 && <span className="sr-only">, </span>}<Face person={faceOf(names, k)} tone={tones[k]} size={26} short /><span className="truncate">{k === me ? 'You' : names[k] ?? k}</span></span>
-      ))}
-    </span>
-  )
-  return (
-    <section aria-label="Reactions" className="mt-6">
-      <SectionLabel as="h2">Reactions</SectionLabel>
-      <ul className="mt-1">
-        {byEmoji.map((r) => (
-          <li key={r.emoji} className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-            <span className="text-lg">{r.emoji}</span>
-            {who(r.by)}
-          </li>
-        ))}
-        {spoken.length > 0 && (
-          <li className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-            <span aria-hidden="true" style={{ color: MUTED }}><MicIcon /></span><span className="sr-only">Voice</span>
-            {who(spoken)}
-          </li>
-        )}
-      </ul>
-    </section>
-  )
 }
 
 // Each witness's own seen, first seen first.

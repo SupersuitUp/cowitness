@@ -51,21 +51,18 @@ describe('receipts on the snap page', () => {
     expect(screen.queryByRole('region', { name: 'Who witnessed it' })).toBeNull()
   })
 
-  it('shows everyone each reaction with who gave it, and who left a voice reaction', () => {
+  // One place says who gave what (0.10.0; a list of names stood over the same reactions drawn again as chips before).
+  it('who gave each reaction is on the reaction itself, and no list says it a second time', () => {
+    configure({ ...base, features: { receipts: true, sharedDiscussion: true }, discussion: { apiBase: (id: string) => `/api/moments/${id}/discussion` } })
     render(<SnapDetail me="ben" names={THREE} snap={snap({
       reactions: [{ by: 'ben', emoji: '❤️', at: '1' }, { by: 'cy', emoji: '❤️', at: '2' }, { by: 'cy', emoji: '😂', at: '3' }],
-      comments: [{ id: 'c1', by: 'cy', text: 'so good', at: '4', recording: rec }, { id: 'c2', by: 'ana', text: 'typed', at: '5' }],
     })} />)
-    const rows = within(screen.getByRole('region', { name: 'Reactions' })).getAllByRole('listitem')
-    expect(rows.map(said)).toEqual(['❤️You, Cy', '😂Cy', 'VoiceCy'])
-    // Each person beside their reaction is their face, in the colour they have on every screen.
-    const tones = faceTones(Object.keys(THREE))
-    expect([...rows[0].querySelectorAll('.ss-face')].map((f) => f.getAttribute('data-tone'))).toEqual([tones.ben, tones.cy].map(String))
-  })
-
-  it('draws no reactions list when there are none', () => {
-    render(<SnapDetail me="ben" names={THREE} snap={snap()} />)
     expect(screen.queryByRole('region', { name: 'Reactions' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Reactions' })).toBeNull()
+    const heart = screen.getByRole('button', { name: '❤️ from you and Cy' })
+    const tones = faceTones(Object.keys(THREE))
+    expect([...heart.querySelectorAll('.ss-face')].map((f) => f.getAttribute('data-tone'))).toEqual([String(tones.cy)])
+    expect(screen.getByRole('button', { name: '😂 from Cy' }).querySelector('.ss-face')).not.toBeNull()
   })
 })
 

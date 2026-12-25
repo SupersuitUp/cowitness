@@ -40,7 +40,7 @@ export interface CowitnessFeatures {
    */
   carousels: boolean
   /** Nothing since 0.10.0: the screens use a wide window in every app. Kept so an app's setting that has it is still read. */
-  wide: boolean
+  wide?: boolean
   /**
    * The witness session offers an Auto next switch. It starts off, and each person's choice is kept on their phone. On: a
    * photo moves to the next snap after AUTO_ADVANCE_SEC quiet seconds, shown as a countdown; a video moves when it ends; a

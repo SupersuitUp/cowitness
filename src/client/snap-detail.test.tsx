@@ -34,6 +34,17 @@ describe('SnapDetail', () => {
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
+  it('on a desktop the picture stands beside who shared it and the conversation, and on a phone above them', () => {
+    const { container } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    const page = container.querySelector('[data-moment]') as HTMLElement
+    expect(page.parentElement!.className).toContain('@container')
+    expect(page.className).toContain('@min-[56rem]:grid-cols-[minmax(0,1fr)_24rem]')
+    expect(page.children).toHaveLength(2)
+    expect(within(page.children[0] as HTMLElement).getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
+    expect(within(page.children[1] as HTMLElement).getByText('the view from work')).toBeInTheDocument()
+    expect(within(page.children[1] as HTMLElement).getByPlaceholderText('Say something')).toBeInTheDocument()
+  })
+
   // Who shared it stands beside their face, with when under it (0.10.0; one "<who> · <when>" line before).
   const bylineOf = () => document.querySelector('.ss-face')?.nextElementSibling?.querySelector('p')?.textContent
 

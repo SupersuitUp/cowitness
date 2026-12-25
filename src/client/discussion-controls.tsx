@@ -3,8 +3,10 @@
 import '@supersuit/components/reactions/styles.css'
 import { useState, type CSSProperties, type TextareaHTMLAttributes } from 'react'
 import { Reactions } from '@supersuit/components/reactions'
+import { Face } from '@supersuit/components/face'
 import { DISCUSSION_EMOJIS, isSingleEmoji, readEmoji } from '../discussion.js'
 import { fieldOn, useCowitnessTheme, type ThemeTokens } from './theme.js'
+import { faceOf, tonesOf } from './people.js'
 
 // Controlled components: the host retains permissions, transport, attachments and notifications.
 export function DiscussionInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -61,11 +63,14 @@ function lookOf(t: ThemeTokens, accent?: string, onMedia?: boolean): Record<stri
 
 /** What people gave a thing, and one small way to give one: the component library's `Reactions`, with the six quick picks
  *  every host shares. At rest it is only what was given and a smiley; the picks wait in a tray (0.10.0). */
-export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji, onToggle, quiet, picksShown, onMedia, label, reactLabel, accent }: {
+export function EmojiReactions({ me, names, marks, busy, existingOnly, addOnly, anyEmoji, onToggle, quiet, picksShown, onMedia, label, reactLabel, accent }: {
   me: string; names: Record<string, string>; marks: { by: string; emoji: string }[]
   busy?: boolean; onToggle(emoji: string, value: boolean): void
   /** Only what was given, with no way to add one here. */
   existingOnly?: boolean
+  /** The smiley alone, for the end of a line that is already there (a message's name). Draw what was given with
+   *  `existingOnly` under the words. */
+  addOnly?: boolean
   /** The tray ends in a + that opens the phone's own emoji keyboard and accepts one emoji (us-template#7). Opt-in, because a
    *  host whose server still checks the six would refuse the pick; turn it on once the host validates with isSingleEmoji. */
   anyEmoji?: boolean
@@ -86,9 +91,13 @@ export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji,
   style?: CSSProperties
 }) {
   const theme = useCowitnessTheme()
+  // Between two people the tint already says whose it is. With more, the chip carries the faces of the others who gave it.
+  const many = Object.keys(names).length > 2
+  const tones = many ? tonesOf(names) : {}
   return <div style={{ display: 'contents', ...lookOf(theme, accent, onMedia) } as CSSProperties}>
     <Reactions me={me} names={names} marks={marks.filter((r) => isSingleEmoji(r.emoji))} quick={DISCUSSION_EMOJIS} busy={busy} onToggle={onToggle}
-      givenOnly={existingOnly} quiet={quiet} picksShown={picksShown} readEmoji={anyEmoji ? readEmoji : undefined}
+      {...(many ? { face: (id: string) => <Face person={faceOf(names, id)} tone={tones[id]} size={20} short /> } : {})}
+      givenOnly={existingOnly} addOnly={addOnly} quiet={quiet} picksShown={picksShown} readEmoji={anyEmoji ? readEmoji : undefined}
       words={{ ...(label ? { given: label } : {}), ...(reactLabel ? { react: reactLabel } : {}) }} />
   </div>
 }

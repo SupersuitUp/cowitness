@@ -16,6 +16,12 @@ describe('portable discussion controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '❤️ from you and Writer' })); expect(toggle).toHaveBeenCalledWith('❤️', false)
     fireEvent.click(screen.getByRole('button', { name: '🦄 from Writer' })); expect(toggle).toHaveBeenCalledWith('🦄', true)
   })
+  it('with three people or more, a chip shows the faces of the others who gave it; between two people the tint says it', () => {
+    const { rerender } = render(<EmojiReactions me="ana" names={{ ana: 'Ana', ben: 'Ben', cy: 'Cy' }} marks={[{ by: 'ana', emoji: '❤️' }, { by: 'cy', emoji: '❤️' }]} onToggle={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '❤️ from you and Cy' }).querySelectorAll('.ss-face')).toHaveLength(1)
+    rerender(<EmojiReactions me="ana" names={{ ana: 'Ana', ben: 'Ben' }} marks={[{ by: 'ben', emoji: '❤️' }]} onToggle={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '❤️ from Ben' }).querySelector('.ss-face')).toBeNull()
+  })
   it('React opens the six quick picks, and a free pick only for a host that takes any emoji', () => {
     render(<EmojiReactions me="reader" names={{}} marks={[]} onToggle={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'React' }))

@@ -340,23 +340,27 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
             return (
               <li key={key} id={`m-${key}`} className="py-3" style={{ borderTop: `1px solid ${HAIRLINE}` }} {...(isPinned ? { 'data-pinned': '' } : {})}>
                 {isPinned && <p className="mb-1 text-[14px] font-semibold" style={{ color: ACCENT }}>{pinned!.label}</p>}
-                <p className="text-sm" style={{ color: MUTED }}>
-                  <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? <span className="ml-2 text-[13px]">{formatWhen(x.at)}</span> : ''}
-                </p>
+                {/* The way to react stands at the end of the name's line, so a message nobody reacted to has no row for it. */}
+                <div data-who="" className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm" style={{ color: MUTED }}>
+                    <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? <span className="ml-2 text-[13px]">{formatWhen(x.at)}</span> : ''}
+                  </p>
+                  <EmojiReactions me={me} names={names} marks={marks} anyEmoji addOnly reactLabel="React to this message" onToggle={onMessage(at)} />
+                </div>
                 {x.quote && <blockquote className="mt-1 whitespace-pre-wrap pl-3 text-sm" style={{ color: MUTED, borderLeft: `2px solid ${HAIRLINE}` }}>{x.quote}</blockquote>}
                 {x.recording && x.id
                   ? <VoiceBody message={x} name={name} mine={x.by === me} src={`${apiBase}/voice/${x.id}/audio`} onRetry={() => { void retry(x) }} />
                   : x.text && <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
                 {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} viewer={imageViewer} /> : null}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <EmojiReactions me={me} names={names} marks={marks} anyEmoji quiet reactLabel="React to this message" onToggle={onMessage(at)} />
+                {(marks.length > 0 || canDeleteMessage(x, me)) && <div {...(marks.length ? { 'data-given': '' } : {})} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <EmojiReactions me={me} names={names} marks={marks} existingOnly onToggle={onMessage(at)} />
                   {canDeleteMessage(x, me) && (confirmDelete === key
                     ? <>
                         <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>
                         <button type="button" onClick={() => setConfirmDelete(null)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Keep it</button>
                       </>
                     : <button type="button" onClick={() => setConfirmDelete(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>Delete voice note</button>)}
-                </div>
+                </div>}
               </li>
             )
           })}

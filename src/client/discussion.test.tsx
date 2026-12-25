@@ -72,6 +72,18 @@ describe('the conversation under an item', () => {
     expect(screen.getByText('Everyone who sees it is told.')).toBeInTheDocument()
   })
 
+  // Quiet under a message (0.10.0): a message nobody reacted to has no row for reactions at all.
+  it('the way to react stands at the end of the name\'s line, and only a message somebody reacted to has a row for it', () => {
+    draw()
+    const line = (id: string) => document.getElementById(`m-${id}`)!.querySelector('[data-who]') as HTMLElement
+    for (const [id, who] of [['m-typed00001', 'Bo'], ['m-voice00001', 'Ada'], ['m-voice00002', 'Cy']]) {
+      expect(line(id)).toHaveTextContent(who)
+      expect(within(line(id)).getByRole('button', { name: 'React to this message' })).toBeInTheDocument()
+    }
+    expect(document.getElementById('m-m-typed00001')!.querySelectorAll('[data-given]')).toHaveLength(1)
+    expect(document.getElementById('m-m-voice00002')!.querySelectorAll('[data-given]')).toHaveLength(0)
+  })
+
   // One bubble (the approved voice note design): play, the waveform, the time left, and the transcript under them inside the same
   // bubble, never wider than 400 px; while the words are written down, that says so inside the bubble.
   it('a voice reply is one bubble: play, waveform, time left, and its transcript inside it; one still being written down says so inside it', () => {
@@ -157,7 +169,8 @@ describe('the conversation under an item', () => {
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
     await user.click(within(item).getByRole('button', { name: 'React' }))
     await user.click(within(item).getByRole('button', { name: 'Add 🔥' }))
-    expect(item).toHaveTextContent('🔥2')
+    // Three people: the chip carries the other one's face, and the tint says it is also yours.
+    expect(within(item).getByRole('button', { name: '🔥 from you and Bo' })).toHaveAttribute('aria-pressed', 'true')
     expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
     await act(async () => { land(json(200, { discussion: { ...talk, reactions: [...talk.reactions, { by: 'ada', emoji: '🔥', at: AT }] } })) })
     const typed = document.getElementById('m-m-typed00001')!
