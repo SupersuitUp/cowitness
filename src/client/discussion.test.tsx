@@ -111,12 +111,13 @@ describe('the conversation under an item', () => {
     expect(within(bubble).getByText('0:30')).toBeInTheDocument()
   })
 
-  it('a discussion is a reading column, at most 640 px wide and centered', () => {
+  it('a discussion is a reading column, at most 640 px wide, from the page\'s own edge', () => {
     draw()
     const section = screen.getByRole('region', { name: 'Conversation about this simulation' })
     expect(section.style.maxWidth).toBe('640px')
-    expect(section.style.marginLeft).toBe('auto')
-    expect(section.style.marginRight).toBe('auto')
+    // It hung in the middle of its area, 32 px inside the title and the picture it belongs to.
+    expect(section.style.marginLeft).toBe('')
+    expect(section.style.marginRight).toBe('')
   })
 
   it('a failed one keeps its audio and its reason, and only its author is offered Try again', async () => {
@@ -493,6 +494,18 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
   })
 
+  it('pinned.mark: the one reaction that pinned it is not drawn beside the label that says the same; every other is', () => {
+    const helped: Talk = { ...talk, messages: talk.messages.map((m) => (m.id === 'm-voice00002' ? { ...m, reactions: [{ by: 'bo', emoji: '✅', at: AT }, { by: 'cy', emoji: '✅', at: AT }, { by: 'bo', emoji: '🙏', at: AT }] } : m)) }
+    draw({ discussion: helped, pinned: { id: 'm-voice00002', label: 'Helped Bo', mark: { by: 'bo', emoji: '✅' } } })
+    const row = screen.getAllByRole('listitem')[0]
+    // Cy's own ✅ stays, counted once; Bo's is the label.
+    expect(within(row).getByRole('button', { name: /✅/ }).textContent).not.toContain('2')
+    expect(within(row).getByRole('button', { name: /🙏/ })).toBeInTheDocument()
+    cleanup()
+    draw({ discussion: { ...helped, messages: helped.messages.map((m) => (m.reactions ? { ...m, reactions: m.reactions.filter((r) => r.by === 'bo') } : m)) }, pinned: { id: 'm-voice00002', label: 'Helped Bo', mark: { by: 'bo', emoji: '✅' } } })
+    expect(within(screen.getAllByRole('listitem')[0]).queryByRole('button', { name: /✅/ })).toBeNull()
+  })
+
   it('pinned: a message no longer in the conversation pins nothing, and the first message is never pinned past startAfterFirst', () => {
     draw({ pinned: { id: 'm-gone0000', label: '✓ Helped Bo' } })
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
@@ -524,6 +537,8 @@ describe('pictures in a reply', () => {
     const sendImage = vi.fn(async (f: File) => ({ id: f.name.slice(0, 3), width: 30, height: 40 }))
     draw({ sendImage, imageSrc: (im) => `/pictures/${im.id}` })
     expect(screen.getByRole('button', { name: 'Add a picture' })).toBeEnabled()
+    // Inside the box, beside the mic: it was loose under it.
+    expect(screen.getByRole('button', { name: 'Add a picture' }).closest('[data-voice-field]')).not.toBeNull()
     await user.upload(picker(), ['im1.jpg', 'im2.jpg', 'im3.jpg', 'im4.jpg', 'im5.jpg'].map(file))
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(4)
     expect(screen.getByRole('button', { name: 'Add a picture' })).toBeDisabled()

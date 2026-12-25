@@ -27,7 +27,7 @@ export { transcriberAt }
 // discussion route; names arrive as props, so this file never holds them. Moved from the Cofounders
 // template's discussion and widened to kept voice and any group.
 //
-// On any screen (the approved voice note design): the discussion is a reading column at most 640 px wide, centered; a
+// On any screen (the approved voice note design): the discussion is a reading column at most 640 px wide, from the page's edge (it was centered until 0.10.0); a
 // posted voice note is one bubble (voice-bubble.tsx) with its transcript inside; and the box asks "Send the recording
 // too", ticked by default, as the owner asked. With `transcribeUrl` the words fill in under
 // the take, and a ticked Send files the note WITH those words, so it is never transcribed twice; unticked, only the
@@ -90,7 +90,10 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   startAfterFirst?: boolean
   /** One message drawn first, under `label` (an answer marked This helped), and not again in its place. A message no
    *  longer in the conversation, or the first one past `startAfterFirst`, pins nothing. */
-  pinned?: { id: string; label: string }
+  pinned?: { id: string; label: string
+    /** The one reaction that pinned it, when the label says it in words ("Helped Bo"): that person's own mark is not
+     *  drawn again under the message. Everyone else's is. */
+    mark?: { by: string; emoji: string } }
   /** The address of a picture a message carries. Absent: the message says how many it has. */
   imageSrc?: (image: CommentImage) => string
   /** Uploads one picked picture, start to finish, and answers what the message carries; a throw's words are shown. Given
@@ -322,7 +325,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
   }
 
   return (
-    <section aria-label={`Conversation about this ${noun}`} className="mt-6" style={{ maxWidth: '640px', marginLeft: 'auto', marginRight: 'auto' }}>
+    <section aria-label={`Conversation about this ${noun}`} className="mt-6" style={{ maxWidth: '640px' }}>
       {itemRow}
 
       {rows.length > 0 && (
@@ -332,6 +335,8 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
             const at = x.id ?? i
             const name = names[x.by] ?? x.by
             const isPinned = n === 0 && pinAt >= 0
+            const said = isPinned ? pinned!.mark : undefined
+            const marks = (x.reactions ?? []).filter((m) => !(said && m.by === said.by && m.emoji === said.emoji))
             return (
               <li key={key} id={`m-${key}`} className="py-3" style={{ borderTop: `1px solid ${HAIRLINE}` }} {...(isPinned ? { 'data-pinned': '' } : {})}>
                 {isPinned && <p className="mb-1 text-[14px] font-semibold" style={{ color: ACCENT }}>{pinned!.label}</p>}
@@ -344,7 +349,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                   : x.text && <p className="mt-1 whitespace-pre-wrap text-base" style={{ color: INK }}>{x.text}</p>}
                 {x.images?.length ? <Pictures images={x.images} src={imageSrc} name={name} viewer={imageViewer} /> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <EmojiReactions me={me} names={names} marks={x.reactions ?? []} anyEmoji quiet reactLabel="React to this message" onToggle={onMessage(at)} />
+                  <EmojiReactions me={me} names={names} marks={marks} anyEmoji quiet reactLabel="React to this message" onToggle={onMessage(at)} />
                   {canDeleteMessage(x, me) && (confirmDelete === key
                     ? <>
                         <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>
@@ -381,19 +386,17 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                 {...((keepsVoice || wordsOnly) && transcribeUrl ? { transcribe: transcriberAt(transcribeUrl) } : {})}
                 {...(wordsOnly ? { onHeard: () => { spoken.current = true } } : {})}
                 onSend={(sent) => sendFromField(sent)} sendDisabled={sending || (!reply.trim() && !pics.length)}
-                toast={fieldToast(setNote)} {...(keepsVoice || (wordsOnly && transcribeUrl) ? {} : { Mic: NoMic })} />
-              </div>
-              {sendImage && (
-                <div className="mt-2">
+                tools={sendImage && <>
                   <PhotoInput ref={picker} label="Choose pictures" accept="image/*" onFiles={pick} />
                   <button type="button" onClick={() => picker.current?.click()} disabled={sending || room <= 0} aria-label="Add a picture" title="Add a picture"
-                    className="inline-flex items-center justify-center rounded-full border disabled:opacity-40" style={{ borderColor: HAIRLINE, color: MUTED, width: 48, height: 44 }}>
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                    className="inline-flex items-center justify-center rounded-full disabled:opacity-40" style={{ color: MUTED, width: 44, height: 44 }}>
+                    <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
                       <rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" />
                     </svg>
                   </button>
-                </div>
-              )}
+                </>}
+                toast={fieldToast(setNote)} {...(keepsVoice || (wordsOnly && transcribeUrl) ? {} : { Mic: NoMic })} />
+              </div>
             </>}
         {note && <p aria-live="polite" className="mt-2 text-sm" style={{ color: MUTED }}>{note}</p>}
         <p className="mt-2 text-sm" style={{ color: MUTED }}>{told}</p>

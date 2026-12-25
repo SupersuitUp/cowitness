@@ -190,7 +190,7 @@ so is an option turned on without the host part it needs.
 | `streak: { ..., graceDays: 0 }` | Turns off the grace period. By default one missed day is held open through the whole next day: sharing that day keeps the streak, the missed day is not counted, and two missed days in a row end it. | none | `1` on both kinds | none |
 | `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
 | `carousels: true` | A member picks up to ten photos and videos for one snap; the sheet shows them as a strip to reorder or trim, and the snap draws them as a carousel. The Witness walk shows every one of them before the snap can be marked seen: a sideways swipe or a dot goes between them, and its button reads "Next picture" until each has been on screen. A list tile says how many the snap holds (`SnapRow.pictures`, only on a snap of several). The library is ONE button, "Share one or more photos or videos", in place of Photo and Video. One picture sends as it always did. | none (`media.fileMore` optional; a pipeline that ignores `into.ref` needs it) | off | `more`, only on a snap of several |
-| `wide: true` | The screens use a wide window: from 640 px the archive shows 4 tiles a row and from 1024 px 5, and the share buttons sit side by side. A phone sees no change. | none | off | none |
+| `wide: true` | Between 640 and 1024 px the archive shows one more tile a row (from 1024 px every app's row holds as many as fit), and the share buttons sit side by side. A phone sees no change. | none | off | none |
 | `autoAdvance: true` | The witness session shows an Auto next switch. It starts off, and each person's choice is kept on their phone. On, a photo moves to the next snap after 8 quiet seconds (`AUTO_ADVANCE_SEC`), shown as "Next in Ns"; a video moves when it ends; a voice snap waits for Next. The countdown stops while the person types, talks, reacts or saves. | none | off | none |
 | `reviewAtEnd: true` | The end of a witness session lists the snaps just witnessed, each one tap from its own page to react or comment, and stays open until Close. Off, "You're all caught up" closes itself after two seconds. | none | off | none |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
@@ -655,11 +655,12 @@ never transcribes it again. Without it, typed words go as a typed reply and the 
 `startAfterFirst` (optional) is for an item whose own words are the conversation's first message, drawn by the app
 above (a question): the conversation starts after it, and the compact count leaves it out. `pinned` (optional,
 `{ id, label }`) draws one message first under `label` (an answer marked This helped) and not again in its place; it
-keeps its address (`#m-<id>`) and its reactions. A pinned id no longer in the conversation pins nothing. A message with
+keeps its address (`#m-<id>`) and its reactions. `mark` (`{ by, emoji }`, optional) names the reaction that pinned it,
+which is then not drawn again beside a label that says the same. A pinned id no longer in the conversation pins nothing. A message with
 no id is still addressed by its place in the whole conversation, so neither option points a reaction at another
 message. An app never hides a row with a selector over this markup or draws a message twice (family-template#33).
 
-On any screen the discussion is a reading column at most 640 px wide, centered. A posted voice reply is one bubble
+On any screen the discussion is a reading column at most 640 px wide, from the page's own edge. A posted voice reply is one bubble
 (`VoiceBubble`, at most 400 px wide): a round play button, the recording's waveform filling in the accent as it plays,
 and the time left, with its transcript, "Writing down what was said…" or the failure and Try again inside the same
 bubble. The waveform is the recording's own shape: the phone reads 32 levels from the decoded take and sends them as
