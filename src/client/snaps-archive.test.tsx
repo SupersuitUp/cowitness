@@ -136,7 +136,10 @@ describe('SnapsArchive, a snap of several pictures', () => {
 })
 
 // A day of four or fewer is two a row and a busier day three, so a photo is never smaller than it has to be (0.10.0;
-// three a row always before). With `wide` the row grows with the window.
+// three a row always before). From 1024 px a picture has a size and the row holds as many as fit, never fewer than on a
+// phone. `wide` adds one more a row between 640 and 1024 px.
+const FEW_DESKTOP = ' lg:grid-cols-[repeat(auto-fill,minmax(min(15rem,calc(50%-0.25rem)),1fr))]'
+const MANY_DESKTOP = ' lg:grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(33.33%-0.34rem)),1fr))]'
 describe('SnapsArchive, how many a row', () => {
   const day = (n: number, at = today) => Array.from({ length: n }, (_, i) => row({ id: `d${at.getTime()}-${i}`, createdAt: at.toISOString() }))
   const grids = (c: HTMLElement) => [...c.querySelectorAll('ol')].map((o) => o.className)
@@ -144,12 +147,12 @@ describe('SnapsArchive, how many a row', () => {
   it('two a row for a day of 1 to 4, three for a day of 5 or more, at every width', () => {
     for (const n of [1, 2, 4]) {
       const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
-      expect(grids(container)).toEqual(['grid grid-cols-2 gap-2'])
+      expect(grids(container)).toEqual(['grid grid-cols-2 gap-2' + FEW_DESKTOP])
       unmount()
     }
     for (const n of [5, 9]) {
       const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
-      expect(grids(container)).toEqual(['grid grid-cols-3 gap-2'])
+      expect(grids(container)).toEqual(['grid grid-cols-3 gap-2' + MANY_DESKTOP])
       unmount()
     }
   })
@@ -157,18 +160,18 @@ describe('SnapsArchive, how many a row', () => {
   it('each day is counted on its own: a quiet day stays two a row beside a busy one', () => {
     const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1)
     const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[...day(6), ...day(2, yesterday)]} />)
-    expect(grids(container)).toEqual(['grid grid-cols-3 gap-2', 'grid grid-cols-2 gap-2'])
+    expect(grids(container)).toEqual(['grid grid-cols-3 gap-2' + MANY_DESKTOP, 'grid grid-cols-2 gap-2' + FEW_DESKTOP])
   })
 
-  it('with the wide option, one more a row from 640 px and one more again from 1024 px', () => {
+  it('with the wide option, one more a row from 640 px', () => {
     const base = clientConfig()
     configure({ ...base, features: { wide: true } })
     try {
       const few = render(<SnapsArchive me="ana" names={NAMES} rows={day(3)} />)
-      expect(grids(few.container)).toEqual(['grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4'])
+      expect(grids(few.container)).toEqual(['grid grid-cols-2 gap-2 sm:grid-cols-3' + FEW_DESKTOP])
       few.unmount()
       const many = render(<SnapsArchive me="ana" names={NAMES} rows={day(7)} />)
-      expect(grids(many.container)).toEqual(['grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5'])
+      expect(grids(many.container)).toEqual(['grid grid-cols-3 gap-2 sm:grid-cols-4' + MANY_DESKTOP])
     } finally { configure(base) }
   })
 

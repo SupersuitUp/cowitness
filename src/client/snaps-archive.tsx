@@ -51,8 +51,10 @@ export function SnapsArchive({ rows, me, names, empty, tagLabels, shares = true 
       {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => {
         const few = g.rows.length <= FEW
         const cols = few ? 'grid-cols-2' : 'grid-cols-3'
-        // With the wide option, more a row as the window grows; without it, the phone's number at every width.
-        const more = wide ? (few ? ' sm:grid-cols-3 lg:grid-cols-4' : ' sm:grid-cols-4 lg:grid-cols-5') : ''
+        // From 1024 px a picture has a size and the row holds as many as fit, never fewer than a phone's row.
+        const more = (wide ? (few ? ' sm:grid-cols-3' : ' sm:grid-cols-4') : '') + (few
+          ? ' lg:grid-cols-[repeat(auto-fill,minmax(min(15rem,calc(50%-0.25rem)),1fr))]'
+          : ' lg:grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(33.33%-0.34rem)),1fr))]')
         return (
           <section key={g.day} aria-label={g.day} className="mb-7">
             <SectionLabel className="mb-2.5 px-1">{g.day}</SectionLabel>

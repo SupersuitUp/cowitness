@@ -35,7 +35,11 @@ import { CameraIcon, MicIcon, PhotosIcon, VideoIcon } from './icons.js'
 // "Just us" is offered only to a person the app says shares (`shares`), because the server refuses it
 // from anyone else. With linked apps, each app the person has linked is offered as "Also share to",
 // unticked every time the sheet opens, and never beside "just us", which stays here.
-export function AddSnap({ tagChoices = [], languages, shares = false }: { tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean } = {}) {
+export function AddSnap({ tagChoices = [], languages, shares = false, stack = false }: {
+  tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean
+  /** From 1024 px, one way under another in place of side by side: for a narrow column beside something tall. */
+  stack?: boolean
+} = {}) {
   const theme = useCowitnessTheme()
   const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, placeholder: PLACEHOLDER } = theme
   const FIELD = fieldOn(theme)
@@ -158,7 +162,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
         const EDGE = 'mx-[var(--ss-gutter,1rem)]'
         return ways.length > 3
           ? <div className={`${EDGE} flex flex-col gap-2`}><ButtonRow>{ways.slice(0, 2)}</ButtonRow><ButtonRow>{ways.slice(2)}</ButtonRow></div>
-          : <ButtonRow className={EDGE}>{ways}</ButtonRow>
+          : <ButtonRow className={`${EDGE}${stack ? ' lg:flex-col' : ''}`}>{ways}</ButtonRow>
       })()}
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />

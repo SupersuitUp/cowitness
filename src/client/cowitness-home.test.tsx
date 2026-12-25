@@ -134,7 +134,7 @@ describe('CowitnessHome, the card of what is waiting', () => {
     expect(card()).toBeNull()
     expect(document.querySelector('.ss-prints')).toBeNull()
     expect(screen.queryByRole('button', { name: /Witness/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add a snap' }).parentElement!.className).toBe('')
+    expect(screen.getByRole('button', { name: 'Add a snap' }).parentElement!.className).not.toMatch(/(^| )mt-/)
   })
 
   it('with one waiting: one print, "1 new moment", who it is from, and Witness (1)', () => {
@@ -206,6 +206,35 @@ describe('faces keep their colour', () => {
   })
   it('a person the screen was given no name for still has a face, in a colour of their own', () => {
     expect(faceOf({ ana: 'Ana' }, 'gone')).toEqual({ id: 'gone', name: 'gone' })
+  })
+})
+
+// Two columns from 1024 px, by the stylesheet alone: the document keeps the phone's order, so a page never jumps when it
+// comes alive and a keyboard meets things in the order they are read.
+describe('CowitnessHome on a desktop', () => {
+  const draw = (o: Partial<Parameters<typeof CowitnessHome>[0]> = {}) => render(<CowitnessHome rows={[row('r1', 'ben')]} streak={[]} witnessed={2} queue={[q('a')]} me="ana" names={NAMES} aside={<p>Reminders here</p>} underShare={<a href="/many">Several photos</a>} {...o} />)
+  const cell = (el: Element, grid: Element) => { let n = el; while (n.parentElement !== grid) n = n.parentElement!; return n }
+  it('what waits and the pictures are the wide column; the ways to share, the shelf and the app\'s own are the narrow one', () => {
+    const { container } = draw()
+    const grid = container.firstElementChild!
+    expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_22rem]')
+    for (const el of [document.querySelector('.ss-card')!, document.querySelector('ol')!]) expect(cell(el, grid).className).toContain('lg:col-start-1')
+    for (const el of [screen.getByRole('button', { name: 'Add a snap' }), screen.getByRole('link', { name: /^Witnessed/ }), screen.getByText('Reminders here'), screen.getByRole('link', { name: 'Several photos' })]) expect(cell(el, grid).className).toContain('lg:col-start-2')
+  })
+  it('the document keeps the phone\'s order: what waits, the ways to share, the pictures, the shelf, the app\'s own', () => {
+    const { container } = draw()
+    const at = [document.querySelector('.ss-card')!, screen.getByRole('button', { name: 'Add a snap' }), screen.getByRole('link', { name: 'Several photos' }), document.querySelector('ol')!, screen.getByRole('link', { name: /^Witnessed/ }), screen.getByText('Reminders here')]
+    for (let i = 1; i < at.length; i++) expect(at[i - 1].compareDocumentPosition(at[i]) & Node.DOCUMENT_POSITION_FOLLOWING, `${i}`).toBeTruthy()
+    expect(container.querySelectorAll('[style*="order"]').length).toBe(0)
+  })
+  it('a session opened from the card is outside the columns, so it still covers the page', () => {
+    const { container } = draw()
+    expect(container.children.length).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Witness (1)' }))
+    expect(container.children.length).toBeGreaterThan(1)
+  })
+  it('a page that draws its own list gets one column', () => {
+    expect(draw({ list: false }).container.innerHTML).not.toContain('lg:col-start')
   })
 })
 

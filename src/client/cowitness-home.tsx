@@ -11,7 +11,7 @@ import { Row, RowList } from '@supersuit/components/row'
 import { openMic } from '@supersuit/components/voice-field'
 import { clientConfig } from './config.js'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames, TagChoice } from '../types.js'
@@ -50,12 +50,16 @@ export function StreakNote() {
 
 // `timeZone` is the zone the streak is counted in, one for everyone or one per member; without it
 // the strip counts the phone's own calendar day (`StreakStrip` says what that costs).
-export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can = { share: true, witness: true }, tagChoices, languages, timeZone, list = true }: {
+export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can = { share: true, witness: true }, tagChoices, languages, timeZone, list = true, underShare, aside }: {
   rows: SnapRow[]; streak: SnapRow[]; witnessed: number; queue: SnapView[]; me: Member; names: MemberNames
   can?: { share: boolean; witness: boolean }; tagChoices?: TagChoice[]; languages?: readonly string[]
   timeZone?: StreakZones
   /** false: what waits and the ways to share, with no list of snaps under them, for a page that draws its own. */
   list?: boolean
+  /** One more way to share, the app's own, drawn under the row of ways. */
+  underShare?: ReactNode
+  /** What the app adds under it all on a phone, and beside the pictures on a desktop: its reminders, what the screen is for. */
+  aside?: ReactNode
 }) {
   const { muted: MUTED } = useCowitnessTheme()
   const router = useRouter()
@@ -119,33 +123,46 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
       })),
     }
   }, [queue, me, names])
+  const waits = queue.length > 0
   return (
     <>
-      {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
-      {queue.length > 0 && (
-        <div className="px-[var(--ss-gutter,1rem)]">
-          {/* The whole card opens it for a finger; the button is the one control a keyboard and a screen reader meet. */}
-          <div className="cursor-pointer" onClick={() => setOpen(true)}>
-            <Card
-              lead={<Prints prints={prints} />}
-              title={queue.length === 1 ? '1 new moment' : `${queue.length} new moments`}
-              line={`From ${listOf(from, 3)}`}
-              actions={<Button look="accent" aria-label={`Witness (${queue.length})`} onClick={(e) => { e.stopPropagation(); setOpen(true) }}>Witness</Button>}
-            />
+      {/* From 1024 px, two columns: what waits and then the pictures, large; beside them the ways to share, the streak, the
+          shelf and what the app adds. Every piece is in the document in the phone's order, and is only placed. */}
+      <div className={list ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] lg:items-start' : ''}>
+        {clientFeatures().streak !== false && <div className={`mb-4${list ? ` ${SIDE} lg:row-start-2 lg:mt-6 lg:mb-0` : ''}`}><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
+        {waits && (
+          <div className={`px-[var(--ss-gutter,1rem)]${list ? ` ${MAIN} lg:row-start-1` : ''}`}>
+            {/* The whole card opens it for a finger; the button is the one control a keyboard and a screen reader meet. */}
+            <div className="cursor-pointer" onClick={() => setOpen(true)}>
+              <Card
+                lead={<Prints prints={prints} />}
+                title={queue.length === 1 ? '1 new moment' : `${queue.length} new moments`}
+                line={`From ${listOf(from, 3)}`}
+                actions={<Button look="accent" aria-label={`Witness (${queue.length})`} onClick={(e) => { e.stopPropagation(); setOpen(true) }}>Witness</Button>}
+              />
+            </div>
           </div>
+        )}
+        {(can.share || dropped) && (
+          <div className={`${waits ? 'mt-4' : ''}${list ? ` ${SIDE} lg:row-start-1 lg:mt-0` : ''}`.trim()}>
+            {dropped && <p role="status" className="mb-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
+            {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list && waits} />}
+            {can.share && underShare != null && <div className="mt-2 px-[var(--ss-gutter,1rem)]">{underShare}</div>}
+          </div>
+        )}
+        {/* Said once: an empty list under it says the same thing in its own words. */}
+        {!waits && can.witness && (rows.length > 0 || !list) && <p className={`px-[var(--ss-gutter,1rem)] pt-3 text-center text-[15px]${list ? ` ${MAIN} lg:row-start-1 lg:min-h-11 lg:text-left` : ''}`} style={{ color: MUTED }}>Nothing waiting for you.</p>}
+        {list && <div className={`mt-6 ${MAIN} lg:row-start-2 lg:row-span-2`}><SnapsArchive rows={rows} me={me} names={names} empty={empty} shares={can.share} /></div>}
+        <div className={list ? `flex flex-col gap-6 ${SIDE} lg:row-start-3 lg:mt-6` : 'flex flex-col gap-6'}>
+          {witnessed > 0 && (
+            // A quiet row: the number is how many are kept there, not how many wait, so it is in the words and never a badge.
+            <div className={`px-[var(--ss-gutter,1rem)]${list ? '' : ' mt-4'}`}>
+              <RowList look="card"><Row title={shelfName} second={`${witnessed === 1 ? '1 moment' : `${witnessed} moments`} ${today ? 'older than a day' : 'you have seen'}`} href={`${clientConfig().pageBase}/witnessed`} linkAs={Link} end={{ chevron: true }} /></RowList>
+            </div>
+          )}
+          {aside}
         </div>
-      )}
-      {dropped && <p role="status" className="mt-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
-      {can.share && <div className={queue.length > 0 ? 'mt-4' : ''}><AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} /></div>}
-      {/* Said once: an empty list under it says the same thing in its own words. */}
-      {queue.length === 0 && can.witness && (rows.length > 0 || !list) && <p className="px-[var(--ss-gutter,1rem)] pt-3 text-center text-[15px]" style={{ color: MUTED }}>Nothing waiting for you.</p>}
-      {list && <div className="mt-6"><SnapsArchive rows={rows} me={me} names={names} empty={empty} shares={can.share} /></div>}
-      {witnessed > 0 && (
-        // A quiet row: the number is how many are kept there, not how many wait, so it is in the words and never a badge.
-        <div className={`px-[var(--ss-gutter,1rem)]${list ? '' : ' mt-4'}`}>
-          <RowList look="card"><Row title={shelfName} second={`${witnessed === 1 ? '1 moment' : `${witnessed} moments`} ${today ? 'older than a day' : 'you have seen'}`} href={`${clientConfig().pageBase}/witnessed`} linkAs={Link} end={{ chevron: true }} /></RowList>
-        </div>
-      )}
+      </div>
       {open && (
         <WitnessSession
           queue={queue} me={me} names={names}
@@ -158,3 +175,6 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
     </>
   )
 }
+// Each piece carries the page's gutter on both sides, so the second column is pulled back over one of the two between them.
+const MAIN = 'lg:col-start-1'
+const SIDE = 'lg:col-start-2 lg:-ml-[var(--ss-gutter,1rem)]'
