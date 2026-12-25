@@ -43,7 +43,7 @@ export function SnapsArchive({ rows, me, names, empty, tagLabels, shares = true 
   const [now] = useState(() => new Date())
   const tones = tonesOf(names)
   if (rows.length === 0) {
-    return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty ?? (shares ? 'Nothing shared yet. Add a snap from your day.' : 'Nothing shared yet. Moments people share show here.')}</p>
+    return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty ?? (shares ? 'Nothing shared yet. Share a moment from your day.' : 'Nothing shared yet. Moments people share show here.')}</p>
   }
   let drawn = 0
   return (
@@ -93,7 +93,7 @@ function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; na
   const voice = r.kind === 'voice'
   // Only the person who hid a snap is shown it, so its foot says that, where their own name would say nothing.
   const who = r.hidden ? 'Hidden' : !pluma && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)
-  const alt = pluma ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`
+  const alt = pluma ? snapAlt(r, names) : r.caption || `Moment from ${names[r.by]}`
   const badge = clientFeatures().tileReactions && r.reactions
   return (
     <Link href={`${clientConfig().pageBase}/${r.id}`} prefetch={false}

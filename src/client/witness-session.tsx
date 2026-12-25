@@ -507,7 +507,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 </span>
               </div>
             )}
-            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one snap. Tap {nextLabel} when you are ready.</p>}
+            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one moment. Tap {nextLabel} when you are ready.</p>}
             {micState === 'off' && <p className="mt-3 text-sm text-white/70">The microphone is off. You can type.</p>}
             {micState === 'on' && mode === 'typing' && <p className="mt-3 text-sm text-white/70">The mic is paused while you type.</p>}
 

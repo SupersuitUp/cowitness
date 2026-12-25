@@ -29,7 +29,7 @@ describe('SnapDetail', () => {
 
   it('shows the photo, its caption and who shared it, with the conversation under it', () => {
     render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
-    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toHaveAttribute('src', 'https://img/d')
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toHaveAttribute('src', 'https://img/d')
     expect(screen.getByText('the view from work')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
@@ -40,7 +40,7 @@ describe('SnapDetail', () => {
     expect(page.parentElement!.className).toContain('@container')
     expect(page.className).toContain('@min-[56rem]:grid-cols-[minmax(0,1fr)_24rem]')
     expect(page.children).toHaveLength(2)
-    expect(within(page.children[0] as HTMLElement).getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
+    expect(within(page.children[0] as HTMLElement).getByRole('img', { name: 'Moment from Ben' })).toBeInTheDocument()
     expect(within(page.children[1] as HTMLElement).getByText('the view from work')).toBeInTheDocument()
     expect(within(page.children[1] as HTMLElement).getByPlaceholderText('Say something')).toBeInTheDocument()
   })
@@ -81,7 +81,7 @@ describe('SnapDetail', () => {
     const face = document.querySelector('.ss-face')!
     expect(face).toHaveAttribute('data-tone', String(faceTones(Object.keys(names)).cy))
     expect(face).toHaveAttribute('aria-hidden', 'true')
-    expect(face.compareDocumentPosition(screen.getByRole('img', { name: 'Snap from Cy' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(face.compareDocumentPosition(screen.getByRole('img', { name: 'Moment from Cy' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
     expect(bylineOf()).toBe('Cy')
     const when = await screen.findByText(/Sep 27/)
     expect(when.previousElementSibling?.textContent).toBe('Cy')
@@ -90,20 +90,20 @@ describe('SnapDetail', () => {
 
   it('a picture whose address ran out says so, keeps its name, and asks the page again on Try again', () => {
     render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
-    fireEvent.error(screen.getByRole('img', { name: 'Snap from Ben' }))
+    fireEvent.error(screen.getByRole('img', { name: 'Moment from Ben' }))
     const failed = screen.getByTestId('picture-failed')
-    expect(failed).toHaveTextContent('Snap from Ben. This picture did not load.')
+    expect(failed).toHaveTextContent('Moment from Ben. This picture did not load.')
     expect(document.querySelector('img')).toBeNull()
     refresh.mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toBeInTheDocument()
   })
 
   it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
     render(<SnapDetail snap={snap({ origin: 'pluma', caption: 'Shipped the gate' })} me="ana" names={NAMES} />)
     expect(screen.getByRole('img', { name: 'Shipped the gate' })).toHaveAttribute('src', 'https://img/d')
-    expect(screen.queryByRole('img', { name: 'Snap from Ben' })).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Moment from Ben' })).toBeNull()
   })
 
   it('a Pluma post with no caption names the Pluma', () => {

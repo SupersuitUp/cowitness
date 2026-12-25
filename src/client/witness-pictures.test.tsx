@@ -234,7 +234,7 @@ describe('WitnessSession, a moment of one picture', () => {
 
   it('is drawn exactly as before: one picture, no strip, no count, and Next', () => {
     walk([snap('a'), snap('b')])
-    expect(screen.getByTestId('witness-stage').innerHTML).toBe('<img alt="Snap from Ben" class="max-h-full max-w-full object-contain" src="https://img/da">')
+    expect(screen.getByTestId('witness-stage').innerHTML).toBe('<img alt="Moment from Ben" class="max-h-full max-w-full object-contain" src="https://img/da">')
     expect(screen.getByTestId('witness-stage').className).toBe('flex min-h-0 flex-1 items-center justify-center')
     expect(screen.queryByText(/ \/ /)).toBeNull()
     expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()

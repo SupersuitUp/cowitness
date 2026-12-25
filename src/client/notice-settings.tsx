@@ -9,10 +9,10 @@ import type { NoticeKind, NoticePrefs } from '../notices.js'
 import { clientConfig } from './config.js'
 import { SectionLabel } from './section-label.js'
 
-// What each switch is called, unless the app words it its own way (a "moment" rather than a "snap").
+// What each switch is called, unless the app words it its own way.
 export const NOTICE_LABELS: Readonly<Record<NoticeKind, string>> = Object.freeze({
-  shared: 'A new snap',
-  witnessed: 'Someone witnessed my snap',
+  shared: 'A new moment',
+  witnessed: 'Someone witnessed my moment',
   reaction: 'A reaction',
   comment: 'A comment',
   tagged: 'I was tagged',

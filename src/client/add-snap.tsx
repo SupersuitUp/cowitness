@@ -23,7 +23,7 @@ import { sharesToAny, useLinkedApps } from './linked-apps.js'
 import { fieldOn, useCowitnessTheme } from './theme.js'
 import { CameraIcon, MicIcon, PhotosIcon, VideoIcon } from './icons.js'
 
-// Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
+// Two ways to a snap and one way to send it. Take a photo opens the camera and Choose a photo
 // opens the library; both happen inside the tap, or iOS refuses them. Either one ends as files,
 // and the sheet rises on them, for an optional caption and Send. With the carousels option there is ONE library
 // picker, "Share one or more photos or videos", which takes several at once (up to SNAP_ITEMS_MAX, photos and videos
@@ -182,7 +182,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false, stack = fa
         </BottomSheet>
       )}
       {(items.length > 0 || voice) && (
-        <BottomSheet title="New snap" onClose={close} locked={state === 'sending'}>
+        <BottomSheet title="New moment" onClose={close} locked={state === 'sending'}>
           {items.length > 1 ? (
             <>
               <ul aria-label="Picked" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1" style={{ scrollbarWidth: 'none' }}>

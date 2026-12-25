@@ -95,8 +95,8 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
         {!mine ? BLANK : mine.postedToday
           ? `You shared today. ${shared}`
           : mine.count > 0
-            ? `Share a snap today to keep your ${streakWord(mine.count)}.`
-            : 'Share a snap today to start a streak.'}
+            ? `Share a moment today to keep your ${streakWord(mine.count)}.`
+            : 'Share a moment today to start a streak.'}
       </p>
     </section>
   )

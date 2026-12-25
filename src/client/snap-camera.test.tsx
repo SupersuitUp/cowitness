@@ -69,14 +69,14 @@ describe('SnapCamera', () => {
     vi.mocked(turnFrame).mockClear()
     await open()
     await press('Take the selfie')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the snap' })).not.toBeDisabled())
-    await press('Take the snap')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the photo' })).not.toBeDisabled())
+    await press('Take the photo')
     expect(vi.mocked(turnFrame).mock.calls.map((c) => c[1])).toEqual([1, 3])
     const shot = vi.mocked(drawCameras).mock.calls.at(-1)![0] as unknown as { back: { turned: number }; front: { turned: number } }
     expect(shot.back.turned).toBe(3)
     expect(shot.front.turned).toBe(1)
     // The preview is shown whole, so a landscape snap is not cropped back to portrait.
-    expect(screen.getByAltText('The snap you just took').className).toContain('object-contain')
+    expect(screen.getByAltText('The photo you just took').className).toContain('object-contain')
     vi.mocked(readTilt).mockReturnValue(null)
   })
 
@@ -93,8 +93,8 @@ describe('SnapCamera', () => {
     vi.mocked(turnFrame).mockClear()
     await open()
     await press('Take the selfie')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the snap' })).not.toBeDisabled())
-    await press('Take the snap')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the photo' })).not.toBeDisabled())
+    await press('Take the photo')
     expect(vi.mocked(turnFrame).mock.calls.map((c) => c[1])).toEqual([0, 0])
     vi.mocked(readTilt).mockReturnValue(null)
     vi.mocked(screenAngle).mockReturnValue(0)
@@ -103,7 +103,7 @@ describe('SnapCamera', () => {
   it('opens on the selfie, mirrored, because the front camera is the only one running', async () => {
     await open()
     expect(screen.getByRole('button', { name: 'Take the selfie' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Take the snap' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Take the photo' })).toBeNull()
     expect(document.querySelector('video')?.className).toContain('-scale-x-100')
   })
 
@@ -111,7 +111,7 @@ describe('SnapCamera', () => {
     await open()
     await press('Take the selfie')
     expect(openStream).toHaveBeenCalledWith('environment')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the snap' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the photo' })).toBeInTheDocument())
     expect(screen.getByAltText('The selfie you just took')).toHaveAttribute('src', 'data:image/jpeg;base64,thumb')
     expect(document.querySelector('video')?.className).not.toContain('-scale-x-100')
   })
@@ -119,8 +119,8 @@ describe('SnapCamera', () => {
   it('composes both frames on the second press and offers the result before it is sent', async () => {
     const p = await open()
     await press('Take the selfie')
-    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
-    await press('Take the snap')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the photo' }))
+    await press('Take the photo')
     expect(grabAndClose).toHaveBeenCalledTimes(2)
     expect(vi.mocked(drawCameras).mock.calls[0][0]).toEqual(
       expect.objectContaining({ back: expect.anything(), front: expect.anything() }),
@@ -139,8 +139,8 @@ describe('SnapCamera', () => {
       render(<CowitnessProvider config={clientConfig()} theme={{ bg: '#fdf6ec' }}><SnapCamera stream={Promise.resolve(aStream())} {...props()} /></CowitnessProvider>)
     })
     await press('Take the selfie')
-    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
-    await press('Take the snap')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the photo' }))
+    await press('Take the photo')
     expect(vi.mocked(drawCameras).mock.calls.at(-1)![1]).toBe('#fdf6ec')
   })
 
@@ -158,8 +158,8 @@ describe('SnapCamera', () => {
   it('Retake starts over from the selfie', async () => {
     await open()
     await press('Take the selfie')
-    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
-    await press('Take the snap')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the photo' }))
+    await press('Take the photo')
     await press('Retake')
     expect(freeCanvas).toHaveBeenCalledWith(cameraCanvas)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Take the selfie' })).toBeInTheDocument())
@@ -215,8 +215,8 @@ describe('SnapCamera', () => {
   it('offers a screenshot after the two shots, and lays it in beside them when one is chosen', async () => {
     await open()
     await press('Take the selfie')
-    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
-    await press('Take the snap')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the photo' }))
+    await press('Take the photo')
     expect(screen.getByRole('button', { name: 'Add a screenshot' })).toBeInTheDocument()
 
     await act(async () => {
@@ -230,7 +230,7 @@ describe('SnapCamera', () => {
     expect(freeCanvas).toHaveBeenCalledWith(cameraCanvas)
     expect(encodeSnap).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add a screenshot' })).toBeNull())
-    expect(screen.getByAltText('The snap you just took')).toHaveAttribute('src', 'data:panels')
+    expect(screen.getByAltText('The photo you just took')).toHaveAttribute('src', 'data:panels')
     await press('Use it')
     expect(encodeSnap).toHaveBeenCalledTimes(1)
     expect(encodeSnap).toHaveBeenCalledWith(panelCanvas)
@@ -239,8 +239,8 @@ describe('SnapCamera', () => {
   it('sends the two-camera snap when no screenshot is added', async () => {
     const p = await open()
     await press('Take the selfie')
-    await waitFor(() => screen.getByRole('button', { name: 'Take the snap' }))
-    await press('Take the snap')
+    await waitFor(() => screen.getByRole('button', { name: 'Take the photo' }))
+    await press('Take the photo')
     await press('Use it')
     expect(drawWithScreen).not.toHaveBeenCalled()
     expect(encodeSnap).toHaveBeenCalledTimes(1)
@@ -256,7 +256,7 @@ describe('SnapCamera', () => {
 
     await press('Take the selfie')
     await waitFor(() => expect(screen.getByText('Photo')).toHaveAttribute('aria-current', 'step'))
-    await press('Take the snap')
+    await press('Take the photo')
     expect(screen.getByText('Screenshot')).toHaveAttribute('aria-current', 'step')
     expect(screen.getByText('Selfie')).not.toHaveAttribute('aria-current')
   })
@@ -273,7 +273,7 @@ describe('SnapCamera zoom', () => {
   const toBack = async () => {
     await open()
     await press('Take the selfie')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the snap' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Take the photo' })).not.toBeDisabled())
   }
   const twoFingers = (gap: number) => ({ touches: [{ clientX: 0, clientY: 0 }, { clientX: gap, clientY: 0 }] })
 
@@ -283,7 +283,7 @@ describe('SnapCamera zoom', () => {
     await press('Take the selfie')
     await waitFor(() => expect(screen.getByRole('group', { name: 'Zoom' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Zoom 1×' })).toHaveAttribute('aria-pressed', 'true')
-    await press('Take the snap')
+    await press('Take the photo')
     expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
   })
 
@@ -293,7 +293,7 @@ describe('SnapCamera zoom', () => {
     await press('Zoom 2×')
     expect(document.querySelector('video')?.style.transform).toBe('scale(2)')
     expect(screen.getByRole('button', { name: 'Zoom 2×' })).toHaveAttribute('aria-pressed', 'true')
-    await press('Take the snap')
+    await press('Take the photo')
     expect(cropFrame).toHaveBeenCalledWith(expect.anything(), 2)
     const shot = vi.mocked(drawCameras).mock.calls.at(-1)![0] as unknown as { back: { cropped?: number }; front: { cropped?: number } }
     expect(shot.back.cropped).toBe(2)
@@ -310,7 +310,7 @@ describe('SnapCamera zoom', () => {
     await press('Zoom 2×')
     expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 4 }] })
     expect(document.querySelector('video')?.style.transform).toBe('')
-    await press('Take the snap')
+    await press('Take the photo')
     expect(cropFrame).not.toHaveBeenCalled()
   })
 
@@ -357,7 +357,7 @@ describe('SnapCamera zoom', () => {
   it('starts the next snap at 1× after Retake', async () => {
     await toBack()
     await press('Zoom 3×')
-    await press('Take the snap')
+    await press('Take the photo')
     await press('Retake')
     await waitFor(() => screen.getByRole('button', { name: 'Take the selfie' }))
     await press('Take the selfie')

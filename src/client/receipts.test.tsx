@@ -87,7 +87,7 @@ describe('NoticeSettings', () => {
       [NOTICE_LABELS.shared, 'true'], [NOTICE_LABELS.witnessed, 'false'], [NOTICE_LABELS.reaction, 'true'], [NOTICE_LABELS.comment, 'true'],
     ])
     for (const k of kinds) expect(screen.getByRole('switch', { name: NOTICE_LABELS[k] })).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Someone witnessed my snap' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: 'Someone witnessed my moment' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('group', { name: 'Notify me about' })).toBeInTheDocument()
   })
 
@@ -104,9 +104,9 @@ describe('NoticeSettings', () => {
   it('saves a tap at once, and puts it back if the save fails', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ settings: { ...DEFAULT_NOTICES, witnessed: true } })))
     setup()
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Someone witnessed my snap' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Someone witnessed my moment' })) })
     expect(fetchMock).toHaveBeenCalledWith('/api/us/snaps/notices', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ witnessed: true }) }))
-    expect(screen.getByRole('switch', { name: 'Someone witnessed my snap' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch', { name: 'Someone witnessed my moment' })).toHaveAttribute('aria-checked', 'true')
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }))
     await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'A comment' })) })
     expect(screen.getByRole('switch', { name: 'A comment' })).toHaveAttribute('aria-checked', 'true')

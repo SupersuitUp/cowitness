@@ -4,8 +4,8 @@ import { snapAlt, ALT_MAX } from './snap-alt.js'
 const NAMES = { ana: 'Ana', ben: 'Ben' }
 
 describe('snapAlt', () => {
-  it('a person\'s own snap keeps "Snap from <Name>"', () => {
-    expect(snapAlt({ by: 'ben', caption: 'the view from work' }, NAMES)).toBe('Snap from Ben')
+  it('a person\'s own snap keeps "Moment from <Name>"', () => {
+    expect(snapAlt({ by: 'ben', caption: 'the view from work' }, NAMES)).toBe('Moment from Ben')
   })
 
   it('a Pluma post reads its caption', () => {

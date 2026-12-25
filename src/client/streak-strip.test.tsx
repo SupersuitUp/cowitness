@@ -44,7 +44,7 @@ describe('StreakStrip', () => {
   })
   it('tells you what today is worth when you have not shared yet', () => {
     render(<StreakStrip rows={[row('ben', 26), row('ben', 25)]} me="ben" names={NAMES} />)
-    expect(screen.getByText('Share a snap today to keep your 2-day streak.')).toBeInTheDocument()
+    expect(screen.getByText('Share a moment today to keep your 2-day streak.')).toBeInTheDocument()
   })
   it('shows everyone else too when more than two people share', () => {
     const three = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
@@ -62,26 +62,26 @@ describe('StreakStrip', () => {
   it('holds a streak through the day after a missed day, until something is shared', () => {
     const { unmount } = render(<StreakStrip rows={[row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
     expect(screen.getAllByRole('listitem').map(said)).toEqual(['🔥2You', '🔥3Ben', '🔥2Together'])
-    expect(screen.getByText('Share a snap today to keep your 2-day streak.')).toBeInTheDocument()
+    expect(screen.getByText('Share a moment today to keep your 2-day streak.')).toBeInTheDocument()
     unmount()
     render(<StreakStrip rows={[row('ana', 27), row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
     expect(screen.getAllByRole('listitem').map(said)).toEqual(['🔥3You', '🔥3Ben', '🔥2Together'])
   })
   it('ends a streak after two missed days', () => {
     render(<StreakStrip rows={[row('ana', 24), row('ana', 23)]} me="ana" names={NAMES} />)
-    expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
+    expect(screen.getByText('Share a moment today to start a streak.')).toBeInTheDocument()
   })
   it('an app can turn the grace period off', () => {
     const before = clientConfig()
     configure({ ...before, features: { streak: { kind: 'each-and-together', graceDays: 0 } } })
     try {
       render(<StreakStrip rows={[row('ana', 25), row('ana', 24)]} me="ana" names={NAMES} />)
-      expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
+      expect(screen.getByText('Share a moment today to start a streak.')).toBeInTheDocument()
     } finally { configure(before) }
   })
   it('invites a first streak when there is none', () => {
     render(<StreakStrip rows={[]} me="ben" names={NAMES} />)
-    expect(screen.getByText('Share a snap today to start a streak.')).toBeInTheDocument()
+    expect(screen.getByText('Share a moment today to start a streak.')).toBeInTheDocument()
   })
 })
 

@@ -33,7 +33,7 @@ describe('SnapsArchive', () => {
   it('a Pluma post\'s tile with no caption names the Pluma, a person\'s keeps "Snap from"', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row({ caption: '', origin: 'pluma' }), row({ id: 's2', caption: '' })]} />)
     expect(screen.getByRole('img', { name: "Picture from Ben's Pluma" })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toBeInTheDocument()
   })
 
   it('a Pluma post\'s byline reads "Your Pluma" for the member and "<Name>\'s Pluma" for anyone else (#14)', () => {
@@ -61,7 +61,7 @@ describe('SnapsArchive', () => {
 
   it('says so when there is nothing yet', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[]} />)
-    expect(screen.getByText('Nothing shared yet. Add a snap from your day.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing shared yet. Share a moment from your day.')).toBeInTheDocument()
   })
 
   // Whether this person may share is the app's to say (`shares`, which CowitnessHome passes from `can.share`).
@@ -266,7 +266,7 @@ describe('SnapsArchive, pictures that are slow, missing or broken', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row({ kind: 'video', thumbUrl: null, caption: '', durationSec: 7 })]} />)
     expect(screen.getByTestId('video-no-poster').getAttribute('style')).toContain(MEDIA_GROUND)
     expect(screen.getByTestId('play-glyph')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Snap from Ben/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Moment from Ben/ })).toBeInTheDocument()
   })
 
   it('a voice tile has a ground of its own even in an app with none of the library\'s colours', () => {

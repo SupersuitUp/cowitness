@@ -51,7 +51,7 @@ describe('CowitnessHome', () => {
   it('with nothing waiting it says so once, and still offers to add a snap', () => {
     const { unmount } = render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
     expect(screen.queryByRole('button', { name: /Witness/ })).toBeNull()
-    expect(screen.getByText('Nothing shared yet. Add a snap from your day.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing shared yet. Share a moment from your day.')).toBeInTheDocument()
     expect(screen.queryByText('Nothing waiting for you.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Add a snap' })).toBeInTheDocument()
     unmount()
@@ -253,7 +253,7 @@ describe('CowitnessHome with list={false}', () => {
   it('with nothing waiting it says so itself, since no empty list is there to say it', () => {
     render(<CowitnessHome list={false} rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
     expect(screen.getByText('Nothing waiting for you.')).toBeInTheDocument()
-    expect(screen.queryByText('Nothing shared yet. Add a snap from your day.')).toBeNull()
+    expect(screen.queryByText('Nothing shared yet. Share a moment from your day.')).toBeNull()
   })
   it('and says nothing about waiting to someone who only shares', () => {
     render(<CowitnessHome list={false} rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} can={{ share: true, witness: false }} />)
@@ -274,7 +274,7 @@ describe('CowitnessHome for someone who only witnesses', () => {
   it('with nothing shared yet, is told where moments will show, never to add one', () => {
     render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="cy" names={{ ...NAMES, cy: 'Cy' }} can={{ share: false, witness: true }} />)
     expect(screen.getByText('Nothing shared yet. Moments people share show here.')).toBeInTheDocument()
-    expect(screen.queryByText(/Add a snap from your day/)).toBeNull()
+    expect(screen.queryByText(/Share a moment from your day/)).toBeNull()
     // Said once: the list's own empty line stands in for "Nothing waiting for you."
     expect(screen.queryByText('Nothing waiting for you.')).toBeNull()
   })
