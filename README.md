@@ -818,6 +818,9 @@ it is.
 
 ### The screens with options
 
+- `CowitnessHome` draws two columns from 1024 px: what waits and the pictures, and beside them the ways to share, the
+  streak, the shelf and `aside`, the app's own part (its reminders, what the screen is for), which a phone draws under it
+  all. `underShare` is one more way to share, under the row of ways. Give the page the shell's `wide`.
 - `CowitnessHome` takes `list` (default true). `list={false}` draws what waits, the ways to share and the shelf row, with
   no list of snaps under them, for a page that draws its own list. With nothing waiting it then says so itself.
 - `CowitnessHome` takes `can` (`{ share, witness }`, from `store.whoAmI(me)`; default both), so a
