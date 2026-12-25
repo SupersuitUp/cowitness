@@ -232,7 +232,8 @@ const told = await createNoticeSettings(host).hears(noticeKindOf('reacted'), may
 
 `NoticeSettings({ initial, labels?, onSignOut?, children? })`: `initial` is
 `{ kinds: store.noticeKinds(), settings: await store.noticeSettings(me) }`; each tap saves at once and
-is put back if the save fails. `labels` words a kind the app's own way (`{ shared: 'A new moment' }`);
+is put back if the save fails, which is said on the row it happened to. The switches are the component
+library's rows: the whole row is the switch, named by its words. `labels` words a kind the app's own way (`{ shared: 'A new moment' }`);
 `children` holds the app's own extras (its notification permission); `onSignOut` draws Sign out.
 
 A notice can show the snap it is about: `store.noticeImage(snap)` answers a signed URL for a photo's
@@ -780,7 +781,7 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 |---|---|
 | `serif` | The font stack for headings and captions. |
 | `bg` | The page background, and the background a double-camera snap is drawn on. |
-| `ink` | Text, and at 90% the stand-in for a video with no poster. `#rrggbb` or a CSS variable. |
+| `ink` | Text. `#rrggbb` or a CSS variable. |
 | `muted` | Secondary text. |
 | `hairline` | Dividers and borders. |
 | `onInk` | Text drawn on top of ink. |
@@ -790,6 +791,10 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 | `danger` | Destructive actions and errors. |
 | `placeholder` | The hint text inside an empty field. |
 | `field` | Optional. The fill of a box a person writes in. An app whose page is a CSS variable names it (`LIBRARY_THEME` does). |
+
+One colour is not in the theme, because it is the same in both looks: the ground behind white marks where there is no
+picture (a video with no poster frame, a picture that did not load). It is `var(--media-ground, #26211e)`. An app that
+sets `--media-ground` in its CSS must keep it dark: the play mark, the length and the name on it are white.
 
 `rows`, `streak`, `witnessed` and `queue` come from `store.listCowitness(me)` in a server
 component. `names` maps each member key to a display name and is passed from the server, so names
@@ -856,7 +861,7 @@ it is.
 - `NoticeSettings` is a person's Settings: the notice switches, the app's extras and Sign out. See
   [Notice settings](#notice-settings-and-the-picture-on-a-notice).
 - `PlumaSettings({ api, pairApi, macsApi, initial, pair?, kindLabels? })` is the member's Pluma posts screen: the
-  "Pluma posts" switch, one switch for each kind, "Connected Macs" with Remove, and the yes sheet. `initial` is the answer
+  "Pluma posts" switch, one switch for each kind (named by `kindLabels`, else by its key), "Connected Macs" with Remove, and the yes sheet. `initial` is the answer
   of `GET <api>` (`handlers.pluma.settings.GET`), drawn on the server; `pairApi` and `macsApi` are the pair read and the
   Macs door. Pass `pair` from `?pair=` and the sheet opens on load with the code to check and the Mac's name; the yes
   sends `{ posting: true, consent, pair }`. It draws nothing when `initial.allowed` is false.
