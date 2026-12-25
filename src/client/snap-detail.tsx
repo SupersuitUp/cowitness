@@ -5,7 +5,7 @@ import { Button } from '@supersuit/components/button'
 import { Face } from '@supersuit/components/face'
 import { clientConfig, clientFeatures } from './config.js'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames } from '../types.js'
 import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
@@ -44,7 +44,11 @@ function startTranscribing(rec: Recording, now: string): Recording {
 // witness has their own seen, the person who shared it is told who has seen it, in that order.
 // With linked apps, the person who shared it can share it into each app they linked, once, and
 // everyone sees "Also in <app>" once it is there.
-export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string> }) {
+export function SnapDetail({ snap, me, names, tagLabels, foot }: {
+  snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string>
+  /** The app's own control under the reply box (a Paste button, say). A hidden moment has no reply box and draws none. */
+  foot?: ReactNode
+}) {
   const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const tones = useMemo(() => tonesOf(names), [names])
   const router = useRouter()
@@ -295,6 +299,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           commentReactions: (c: Comment) => <CommentReactionRow c={c} me={me} names={names} onToggle={(emoji, value) => { void reactToComment(c.id, emoji, value) }} />,
         } : {}),
       })}
+      {!hidden && foot != null && <div className="mt-2">{foot}</div>}
       </div>
     </div>
     </div>

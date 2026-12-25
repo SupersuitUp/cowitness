@@ -88,6 +88,15 @@ describe('SnapDetail', () => {
     expect(when.className).toContain('text-[14px]')
   })
 
+  it('an app\'s own control stands under the reply box, at the end of the words\' column, and a hidden moment has none', () => {
+    const { container, unmount } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} foot={<button type="button">Paste</button>} />)
+    const column = container.querySelector('[data-moment] > div:last-child')!
+    expect(column.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Paste' }))
+    unmount()
+    render(<SnapDetail snap={snap({ by: 'ana', hiddenAt: 5 })} me="ana" names={NAMES} foot={<button type="button">Paste</button>} />)
+    expect(screen.queryByRole('button', { name: 'Paste' })).toBeNull()
+  })
+
   it('a picture whose address ran out says so, keeps its name, and asks the page again on Try again', () => {
     render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
     fireEvent.error(screen.getByRole('img', { name: 'Moment from Ben' }))
