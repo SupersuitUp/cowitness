@@ -129,7 +129,7 @@ describe('AddSnap', () => {
       for (const b of [picker, voice]) expect(b.className).toBe('ss-btn')
     })
 
-    // The narrow column of a desktop has room for two short words, not three (2026-12-25).
+    // The narrow column of a desktop has room for two short words, not three.
     it('in a narrow column three ways stand one under another, and two share a line', () => {
       const row = () => screen.getByRole('button', { name: 'Voice note' }).parentElement!.className
       configure({ ...base, features: { doubleCamera: true, carousels: true, voiceSnaps: true } })
