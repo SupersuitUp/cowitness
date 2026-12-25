@@ -23,7 +23,7 @@ export function CaptureReminders({ initial, children }: { initial: PromptSetting
     return false
   }
   return (
-    <section aria-label="Reminders" className="mx-4 rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
+    <section aria-label="Reminders" className="mx-[var(--ss-gutter,1rem)] rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
       <p className="text-sm" style={{ color: MUTED }}>Reminders</p>
       <ul className="mt-2 flex flex-wrap gap-2">
         {s.times.map((t) => <li key={t} className="rounded-full px-3 py-1 text-sm" style={{ color: INK, border: `1px solid ${HAIRLINE}`, fontFamily: SERIF }}>{t}</li>)}

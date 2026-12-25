@@ -6,6 +6,7 @@ import { clientConfig, configure } from './config.js'
 import {
   CHICAGO_TODAY, COUPLE_ZONE, EASTERN, EASTERN_TODAY, NOW as LATE_NOW, lateEveningTimes,
 } from '../../test/support/late-evening-couple.js'
+import { said } from '../../test/support/said.js'
 import { zoned } from '../zoned.js'
 
 const NAMES = { ana: 'Ana', ben: 'Ben' }
@@ -20,7 +21,7 @@ describe('StreakStrip', () => {
 
   it('shows your streak, theirs, and the together streak', () => {
     render(<StreakStrip rows={[row('ana', 27), row('ana', 26), row('ben', 26), row('ben', 25)]} me="ana" names={NAMES} />)
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
+    const items = screen.getAllByRole('listitem').map(said)
     expect(items).toEqual(['🔥2You', '🔥2Ben', '🔥1Together'])
     expect(screen.getByText('You shared today. Waiting on Ben.')).toBeInTheDocument()
   })
@@ -32,7 +33,7 @@ describe('StreakStrip', () => {
     const three = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
     const r3 = (by: string, d: number): SnapRow => ({ ...row('ana', d), id: `${by}${d}`, by })
     render(<StreakStrip rows={[r3('ana', 27), r3('cy', 27), r3('cy', 26), r3('ben', 26)]} me="ana" names={three} />)
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['🔥1You', '🔥1Ben', '🔥2Cy', '0Together'])
+    expect(screen.getAllByRole('listitem').map(said)).toEqual(['🔥1You', '🔥1Ben', '🔥2Cy', '0Together'])
     expect(screen.getByText('You shared today. Waiting on Ben.')).toBeInTheDocument()
   })
   it('says when everyone else shared today too', () => {
@@ -43,11 +44,11 @@ describe('StreakStrip', () => {
   })
   it('holds a streak through the day after a missed day, until something is shared', () => {
     const { unmount } = render(<StreakStrip rows={[row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['🔥2You', '🔥3Ben', '🔥2Together'])
+    expect(screen.getAllByRole('listitem').map(said)).toEqual(['🔥2You', '🔥3Ben', '🔥2Together'])
     expect(screen.getByText('Share a snap today to keep your 2-day streak.')).toBeInTheDocument()
     unmount()
     render(<StreakStrip rows={[row('ana', 27), row('ana', 25), row('ana', 24), row('ben', 26), row('ben', 25), row('ben', 24)]} me="ana" names={NAMES} />)
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['🔥3You', '🔥3Ben', '🔥2Together'])
+    expect(screen.getAllByRole('listitem').map(said)).toEqual(['🔥3You', '🔥3Ben', '🔥2Together'])
   })
   it('ends a streak after two missed days', () => {
     render(<StreakStrip rows={[row('ana', 24), row('ana', 23)]} me="ana" names={NAMES} />)
@@ -111,7 +112,7 @@ describe('StreakStrip, counted in the zone the couple keeps', () => {
     id: createdAt + by, by, caption: '', kind: 'photo', thumbUrl: null, durationSec: null,
     createdAt, witnessedAt: null, hidden: false,
   }))
-  const pills = () => screen.getAllByRole('listitem').map((li) => li.textContent)
+  const pills = () => screen.getAllByRole('listitem').map(said)
 
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(LATE_NOW) })
   afterEach(() => vi.useRealTimers())

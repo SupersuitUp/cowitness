@@ -11,7 +11,7 @@ import { Row, RowList } from '@supersuit/components/row'
 import { openMic } from '@supersuit/components/voice-field'
 import { clientConfig } from './config.js'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames, TagChoice } from '../types.js'
@@ -107,12 +107,18 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   const today = clientFeatures().home === 'today'
   const shelfName = today ? 'Earlier' : 'Witnessed'
   const empty = today ? 'Nothing shared in the last day.' : witnessed > 0 ? 'All caught up.' : undefined
-  const tones = tonesOf(names)
-  const from = [...new Set(queue.map((q) => bylineLabel(q, me, names)))]
-  // What the first tap opens lies on top.
-  const prints = queue.slice(0, 3).map((q) => ({
-    id: q.id, src: q.thumbUrl, by: faceOf(names, q.by), tone: tones[q.by], words: q.voice?.text || (q.kind === 'voice' ? 'A voice note' : q.caption || 'A video'),
-  }))
+  // Worked out once for a queue: the card is not drawn again while the session over it changes.
+  const { from, prints } = useMemo(() => {
+    const tones = tonesOf(names)
+    return {
+      from: [...new Set(queue.map((q) => bylineLabel(q, me, names)))],
+      // What the first tap opens lies on top. A print with no picture is a slip with its words on it.
+      prints: queue.slice(0, 3).map((q) => ({
+        id: q.id, src: q.thumbUrl, by: faceOf(names, q.by), tone: tones[q.by],
+        words: q.voice?.text || (q.kind === 'voice' ? 'A voice note' : q.caption || (q.kind === 'video' ? 'A video' : 'A photo')),
+      })),
+    }
+  }, [queue, me, names])
   return (
     <>
       {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
@@ -129,14 +135,15 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
           </div>
         </div>
       )}
-      {dropped && <p role="status" className="mt-2 px-4 text-center text-sm" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
+      {dropped && <p role="status" className="mt-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
       {can.share && <div className={queue.length > 0 ? 'mt-4' : ''}><AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} /></div>}
       {/* Said once: an empty list under it says the same thing in its own words. */}
-      {queue.length === 0 && can.witness && (rows.length > 0 || !list) && <p className="px-4 pt-3 text-center text-[15px]" style={{ color: MUTED }}>Nothing waiting for you.</p>}
+      {queue.length === 0 && can.witness && (rows.length > 0 || !list) && <p className="px-[var(--ss-gutter,1rem)] pt-3 text-center text-[15px]" style={{ color: MUTED }}>Nothing waiting for you.</p>}
       {list && <div className="mt-6"><SnapsArchive rows={rows} me={me} names={names} empty={empty} /></div>}
       {witnessed > 0 && (
-        <div className="px-[var(--ss-gutter,1rem)]">
-          <RowList look="card"><Row title={shelfName} second={today ? 'Everything older than a day' : 'What you have seen'} href={`${clientConfig().pageBase}/witnessed`} linkAs={Link} end={{ count: witnessed }} /></RowList>
+        // A quiet row: the number is how many are kept there, not how many wait, so it is in the words and never a badge.
+        <div className={`px-[var(--ss-gutter,1rem)]${list ? '' : ' mt-4'}`}>
+          <RowList look="card"><Row title={shelfName} second={`${witnessed === 1 ? '1 moment' : `${witnessed} moments`} ${today ? 'older than a day' : 'you have seen'}`} href={`${clientConfig().pageBase}/witnessed`} linkAs={Link} end={{ chevron: true }} /></RowList>
         </div>
       )}
       {open && (

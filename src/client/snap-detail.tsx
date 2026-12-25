@@ -239,7 +239,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           : snap.kind === 'video'
           ? <SnapVideo snap={snap} label={snapAlt(snap, names)} />
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-          : <img src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-[70dvh] w-full object-contain" />}
+          : <SnapPhoto src={snap.displayUrl} alt={snapAlt(snap, names)} onAgain={() => router.refresh()} />}
         {snap.origin === 'pluma' && snap.extra && (
           <div className="pointer-events-none absolute left-3 top-3">
             {clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'over' })}
@@ -341,13 +341,39 @@ function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: Mem
   )
 }
 
+// The picture. Its address is signed and runs out, so one that will not load says so, with one way on: the page is asked
+// again, which signs a new address.
+function SnapPhoto({ src, alt, onAgain }: { src: string | null | undefined; alt: string; onAgain: () => void }) {
+  const { muted: MUTED } = useCowitnessTheme()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [src])
+  if (failed || !src) {
+    return (
+      <div data-testid="picture-failed" className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 px-6 text-center">
+        <p className="text-[15px]" style={{ color: MUTED }}><span className="sr-only">{alt}. </span>This picture did not load.</p>
+        <Button look="second" size="small" onClick={() => { setFailed(false); onAgain() }}>Try again</Button>
+      </div>
+    )
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
+  return <img src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="max-h-[70dvh] w-full object-contain" />
+}
+
 // The receipts option: every reaction and who gave it, spoken ones included, for everyone.
 function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReaction[]; comments: Comment[] | undefined; names: MemberNames; me: Member }) {
   const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const byEmoji = reactionsByEmoji(reactions)
   const spoken = spokenBy(comments)
   if (byEmoji.length === 0 && spoken.length === 0) return null
-  const who = (ks: string[]) => ks.map((k) => (k === me ? 'You' : names[k] ?? k)).join(', ')
+  const tones = tonesOf(names)
+  // Each person as their face and their name, in the colour they have on every other screen.
+  const who = (ks: string[]) => (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2" style={{ color: INK }}>
+      {ks.map((k, i) => (
+        <span key={k} className="flex min-w-0 items-center gap-1.5">{i > 0 && <span className="sr-only">, </span>}<Face person={faceOf(names, k)} tone={tones[k]} size={26} short /><span className="truncate">{k === me ? 'You' : names[k] ?? k}</span></span>
+      ))}
+    </span>
+  )
   return (
     <section aria-label="Reactions" className="mt-6">
       <SectionLabel as="h2">Reactions</SectionLabel>
@@ -355,13 +381,13 @@ function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReacti
         {byEmoji.map((r) => (
           <li key={r.emoji} className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
             <span className="text-lg">{r.emoji}</span>
-            <span style={{ color: INK }}>{who(r.by)}</span>
+            {who(r.by)}
           </li>
         ))}
         {spoken.length > 0 && (
           <li className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
             <span aria-hidden="true" style={{ color: MUTED }}><MicIcon /></span><span className="sr-only">Voice</span>
-            <span style={{ color: INK }}>{who(spoken)}</span>
+            {who(spoken)}
           </li>
         )}
       </ul>

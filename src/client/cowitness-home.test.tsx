@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/react'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
@@ -18,6 +18,9 @@ import { memoryVault, type VaultStore } from './recording-vault.js'
 import { clientConfig, configure } from './config.js'
 import type { CowitnessFeatures } from '../features.js'
 import type { SnapRow } from '../format.js'
+import { said } from '../../test/support/said.js'
+import { faceTones } from '@supersuit/components/face'
+import { faceOf, tonesOf } from './people.js'
 import { COUPLE_ZONE, NOW as LATE_NOW, lateEveningTimes } from '../../test/support/late-evening-couple.js'
 
 const NAMES = { ana: 'Ana', ben: 'Ben' }
@@ -25,6 +28,10 @@ const q = (id: string): SnapView => ({
   id, by: 'ben', caption: '', kind: 'photo', takenAt: 'x', width: 1, height: 1,
   paths: { original: 'o', display: 'd', thumb: 't' }, witnessedAt: null, hiddenAt: null, createdAt: '2026-09-27T19:00:00.000Z',
   thumbUrl: 'https://img/t', displayUrl: 'https://img/d',
+})
+
+const row = (id: string, by: string, o: Partial<SnapRow> = {}): SnapRow => ({
+  id, by, caption: '', kind: 'photo', thumbUrl: 'https://img/t', durationSec: null, createdAt: '2026-09-27T19:00:00.000Z', witnessedAt: null, hidden: false, ...o,
 })
 
 describe('CowitnessHome', () => {
@@ -39,17 +46,31 @@ describe('CowitnessHome', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(1)
     expect(getUserMedia).toHaveBeenCalledWith({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
   })
-  it('with nothing waiting it says so, and still offers to add a snap', () => {
-    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
+  // Said once (0.10.0): the empty list under the buttons already says there is nothing, in its own words, so the line
+  // is drawn only where no empty list says it.
+  it('with nothing waiting it says so once, and still offers to add a snap', () => {
+    const { unmount } = render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
     expect(screen.queryByRole('button', { name: /Witness/ })).toBeNull()
+    expect(screen.getByText('Nothing shared yet. Add a snap from your day.')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing waiting for you.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add a snap' })).toBeInTheDocument()
+    unmount()
+    render(<CowitnessHome rows={[row('mine', 'ana')]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
     expect(screen.getByText('Nothing waiting for you.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a snap' })).toBeInTheDocument()
   })
-  it('offers the witnessed shelf, with its count, only when there is something on it', () => {
+  it('offers the witnessed shelf, with how many it holds, only when there is something on it', () => {
     const { unmount } = render(<CowitnessHome rows={[]} streak={[]} witnessed={4} queue={[]} me="ana" names={NAMES} />)
-    expect(screen.getByRole('link', { name: 'Witnessed (4) ›' })).toHaveAttribute('href', '/cowitness/witnessed')
+    const shelf = screen.getByRole('link', { name: 'Witnessed, 4 moments you have seen' })
+    expect(shelf).toHaveAttribute('href', '/cowitness/witnessed')
+    // What is kept there is not waiting: no count badge, and the word is never read out.
+    expect(shelf.querySelector('.ss-row-count')).toBeNull()
+    expect(shelf.getAttribute('aria-label')).not.toMatch(/waiting/)
     expect(screen.getByText('All caught up.')).toBeInTheDocument()
     unmount()
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={1} queue={[]} me="ana" names={NAMES} />)
+    expect(screen.getByRole('link', { name: 'Witnessed, 1 moment you have seen' })).toBeInTheDocument()
+    cleanup()
     render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
     expect(screen.queryByRole('link', { name: /Witnessed/ })).toBeNull()
   })
@@ -101,6 +122,120 @@ describe('CowitnessHome', () => {
   })
 })
 
+// People first (0.10.0): what somebody just shared lies at the top as photo prints with their face on it, with one
+// button. The button's name is still "Witness (N)".
+describe('CowitnessHome, the card of what is waiting', () => {
+  const THREE = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
+  const card = () => document.querySelector('.ss-card')
+  const from = (id: string, by: string, o: Partial<SnapView> = {}): SnapView => ({ ...q(id), by, thumbUrl: `https://img/${id}`, ...o })
+
+  it('with nothing waiting there is no card, no prints and no Witness button: the ways to share lead', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={THREE} />)
+    expect(card()).toBeNull()
+    expect(document.querySelector('.ss-prints')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Witness/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add a snap' }).parentElement!.className).toBe('')
+  })
+
+  it('with one waiting: one print, "1 new moment", who it is from, and Witness (1)', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[from('a', 'ben')]} me="ana" names={THREE} />)
+    expect(within(card() as HTMLElement).getByRole('heading', { level: 2, name: '1 new moment' })).toBeInTheDocument()
+    expect(within(card() as HTMLElement).getByText('From Ben')).toBeInTheDocument()
+    expect([...document.querySelectorAll('.ss-print img')].map((i) => i.getAttribute('src'))).toEqual(['https://img/a'])
+    const button = screen.getByRole('button', { name: 'Witness (1)' })
+    expect(button).toHaveTextContent('Witness')
+    expect(button).toHaveAttribute('data-look', 'accent')
+    // One main button on a screen: nothing else on the home is filled.
+    expect(document.querySelectorAll('.ss-btn[data-look="accent"], .ss-btn[data-look="main"]')).toHaveLength(1)
+  })
+
+  it('with three waiting: three prints, the first on top with its sharer\'s face, and everyone named once', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[from('a', 'cy'), from('b', 'ben'), from('c', 'cy')]} me="ana" names={THREE} />)
+    expect(within(card() as HTMLElement).getByRole('heading', { name: '3 new moments' })).toBeInTheDocument()
+    expect(within(card() as HTMLElement).getByText('From Cy and Ben')).toBeInTheDocument()
+    expect([...document.querySelectorAll('.ss-print img')].map((i) => i.getAttribute('src'))).toEqual(['https://img/a', 'https://img/b', 'https://img/c'])
+    const faces = document.querySelectorAll('.ss-print .ss-face')
+    expect(faces).toHaveLength(1)
+    expect(faces[0]).toHaveAttribute('data-tone', String(faceTones(Object.keys(THREE)).cy))
+    expect(screen.getByRole('button', { name: 'Witness (3)' })).toBeInTheDocument()
+    // The prints are a picture of what the card already says in words.
+    expect(document.querySelector('.ss-prints')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('with more than three waiting: still three prints, and the count is all of them', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={['a', 'b', 'c', 'd', 'e'].map((id) => from(id, 'ben'))} me="ana" names={THREE} />)
+    expect(document.querySelectorAll('.ss-print')).toHaveLength(3)
+    expect(screen.getByRole('heading', { name: '5 new moments' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Witness (5)' })).toBeInTheDocument()
+  })
+
+  it('a waiting voice note or a video with no poster is a slip with words, never an empty frame', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} me="ana" names={THREE} queue={[
+      from('v', 'ben', { kind: 'voice', thumbUrl: null }), from('w', 'ben', { kind: 'video', thumbUrl: null, caption: '' }), from('x', 'ben', { kind: 'video', thumbUrl: null, caption: 'the recital' }),
+    ]} />)
+    expect([...document.querySelectorAll('.ss-print-words')].map((w) => w.textContent)).toEqual(['A voice note', 'A video', 'the recital'])
+    expect(document.querySelector('.ss-print img')).toBeNull()
+  })
+
+  it('a tap anywhere on the card opens the session, once', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[from('a', 'ben')]} me="ana" names={THREE} />)
+    fireEvent.click(screen.getByRole('heading', { name: '1 new moment' }))
+    expect(screen.getAllByRole('dialog', { name: 'Witness' })).toHaveLength(1)
+  })
+
+  it('a person keeps one colour on the card, in the streak and in the list', () => {
+    const tones = faceTones(Object.keys(THREE))
+    render(<CowitnessHome rows={[row('r1', 'ben')]} streak={[]} witnessed={0} queue={[from('a', 'ben')]} me="ana" names={THREE} />)
+    const bens = [...document.querySelectorAll('.ss-face')].filter((f) => f.textContent === 'B')
+    expect(bens.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(bens.map((f) => f.getAttribute('data-tone')))).toEqual(new Set([String(tones.ben)]))
+  })
+})
+
+// A colour is given in the order of `names`, which an app hands in the order people joined.
+describe('faces keep their colour', () => {
+  it('someone who joins takes a free colour and nobody already there changes theirs', () => {
+    const before = tonesOf({ ana: 'Ana', ben: 'Ben', cy: 'Cy' })
+    const after = tonesOf({ ana: 'Ana', ben: 'Ben', cy: 'Cy', aaron: 'Aaron', zed: 'Zed' })
+    expect({ ana: after.ana, ben: after.ben, cy: after.cy }).toEqual(before)
+    expect(new Set(Object.values(after)).size).toBe(5)
+  })
+  it('no two of up to eight people share a colour', () => {
+    const eight = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`m${i}`, `Member ${i}`]))
+    expect(new Set(Object.values(tonesOf(eight))).size).toBe(8)
+  })
+  it('a person the screen was given no name for still has a face, in a colour of their own', () => {
+    expect(faceOf({ ana: 'Ana' }, 'gone')).toEqual({ id: 'gone', name: 'gone' })
+  })
+})
+
+// `list={false}`: a page that draws its own list takes the card and the ways to share, and nothing under them.
+describe('CowitnessHome with list={false}', () => {
+  it('draws no list and no empty line of the list\'s, and still the card, the ways to share and the shelf', () => {
+    render(<CowitnessHome list={false} rows={[row('r1', 'ben')]} streak={[]} witnessed={2} queue={[q('a')]} me="ana" names={NAMES} />)
+    expect(screen.queryByRole('region', { name: /Today|Yesterday|September/ })).toBeNull()
+    expect(document.querySelector('ol')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Witness (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a snap' })).toBeInTheDocument()
+    const shelf = screen.getByRole('link', { name: 'Witnessed, 2 moments you have seen' })
+    // With no list above it, the shelf keeps its own distance from the buttons.
+    expect(shelf.closest('ul')!.parentElement!.className).toContain('mt-4')
+  })
+  it('with nothing waiting it says so itself, since no empty list is there to say it', () => {
+    render(<CowitnessHome list={false} rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
+    expect(screen.getByText('Nothing waiting for you.')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing shared yet. Add a snap from your day.')).toBeNull()
+  })
+  it('and says nothing about waiting to someone who only shares', () => {
+    render(<CowitnessHome list={false} rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} can={{ share: true, witness: false }} />)
+    expect(screen.queryByText('Nothing waiting for you.')).toBeNull()
+  })
+  it('by default the list is drawn, as before', () => {
+    render(<CowitnessHome rows={[row('r1', 'ben')]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} />)
+    expect(document.querySelectorAll('ol li')).toHaveLength(1)
+  })
+})
+
 describe('CowitnessHome for someone who only witnesses', () => {
   it('has no share buttons and still walks the queue', () => {
     render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[q('a')]} me="cy" names={{ ...NAMES, cy: 'Cy' }} can={{ share: false, witness: true }} />)
@@ -121,7 +256,7 @@ describe('CowitnessHome with options', () => {
   }
   it('with the home as the last day, the shelf is Earlier and an empty day says so', () => withFeatures({ home: 'today' }, () => {
     const { unmount } = render(<CowitnessHome rows={[]} streak={[]} witnessed={3} queue={[]} me="ana" names={NAMES} />)
-    expect(screen.getByRole('link', { name: 'Earlier (3) ›' })).toHaveAttribute('href', '/cowitness/witnessed')
+    expect(screen.getByRole('link', { name: 'Earlier, 3 moments older than a day' })).toHaveAttribute('href', '/cowitness/witnessed')
     expect(screen.getByText('Nothing shared in the last day.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Witnessed/ })).toBeNull()
     unmount()
@@ -167,7 +302,7 @@ describe('CowitnessHome, the zone the streak is counted in', () => {
     id: createdAt + by, by, caption: '', kind: 'photo', thumbUrl: null, durationSec: null,
     createdAt, witnessedAt: null, hidden: false,
   }))
-  const pills = () => screen.getAllByRole('listitem').map((li) => li.textContent)
+  const pills = () => within(screen.getByRole('region', { name: 'Streaks' })).getAllByRole('listitem').map(said)
   const atLateEvening = (fn: () => void) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(LATE_NOW)

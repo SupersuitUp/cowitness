@@ -69,7 +69,7 @@ export function CompactAudio({ src, label, durationSec = 0, tone = 'light', abov
         value={Math.min(position, total || 1)} disabled={!total}
         onChange={(e) => { const p = Number(e.target.value); if (ref.current) ref.current.currentTime = p; setPosition(p); setStarted(true) }}
         className="min-w-0 flex-1 text-base" style={{ minHeight: 44, accentColor: dark ? '#ffffff' : ACCENT }} />
-      <span className="shrink-0 text-xs tabular-nums" style={{ color: dark ? '#ffffffb3' : MUTED }}>{formatClock(position)} / {formatClock(total)}</span>
+      <span className="shrink-0 text-[13px] tabular-nums" style={{ color: dark ? '#ffffffb3' : MUTED }}>{formatClock(position)} / {formatClock(total)}</span>
     </div>
     {error && <p role="alert" className="mt-1 text-sm">Could not play this recording. Try again.</p>}
   </div>

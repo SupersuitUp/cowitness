@@ -448,7 +448,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                     <li key={s.id}>
                       <Link href={`${clientConfig().pageBase}/${s.id}`} prefetch={false} onClick={leaveForSnap}
                         aria-label={`React or comment: ${s.caption?.trim() || snapAlt(s, names)}${pictureCountWords(carouselItems(s).length)}`}
-                        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-xs text-white/80">
+                        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-[13px] text-white/80">
                         {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
                         {s.kind !== 'voice' && pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">Voice</span>}
                         <PictureCount n={carouselItems(s).length} />
@@ -502,7 +502,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
                   <span className="block h-full rounded-full bg-white/70" style={{ width: `${meterWidth(clock.level)}%` }} />
                 </span>
-                <span className="text-xs tabular-nums text-white/70">
+                <span className="text-[13px] tabular-nums text-white/70">
                   {formatClock(clock.sec)}{nearCap(clock.sec, REACTION_MAX_SEC) ? ` · stops at ${formatClock(REACTION_MAX_SEC)}` : ''}
                 </span>
               </div>
@@ -579,5 +579,5 @@ function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl
 function SnapTime({ at }: { at: string }) {
   const [label, setLabel] = useState('')
   useEffect(() => { setLabel(formatWhen(at)) }, [at])
-  return <time dateTime={at} className="text-xs text-white/60">{label}</time>
+  return <time dateTime={at} className="text-[13px] text-white/60">{label}</time>
 }

@@ -7,7 +7,9 @@ export const otherIn = (names: MemberNames, me: string): string => Object.keys(n
 /** One person as the library's face draws them. */
 export const faceOf = (names: MemberNames, id: string) => ({ id, name: names[id] ?? id })
 
-/** Everyone's colour, worked out from everyone, so no two people in the app share one. */
+/** Everyone's colour, worked out from everyone, so no two people in the app share one. Colours are given in the order of
+ *  `names`, so an app hands `names` in the order people joined, on every screen: then a person who joins takes the next
+ *  free colour, and nobody already there changes theirs. */
 export const tonesOf = (names: MemberNames): Record<string, number> => faceTones(Object.keys(names))
 
 /** "Ana", "Ana and Ben", "Ana, Ben and Cy". Past `most`, the rest are a number: "Ana, Ben and 3 others". */

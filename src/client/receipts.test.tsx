@@ -7,6 +7,8 @@ import { SnapDetail } from './snap-detail.js'
 import { NoticeSettings } from './notice-settings.js'
 import { clientConfig, configure } from './config.js'
 import { DEFAULT_NOTICES, type NoticeKind } from '../notices.js'
+import { said } from '../../test/support/said.js'
+import { faceTones } from '@supersuit/components/face'
 import type { SnapView } from '../types.js'
 
 const base = clientConfig()
@@ -28,9 +30,10 @@ describe('receipts on the snap page', () => {
   it('tells the person who shared it who witnessed it, each with when, first seen first', () => {
     render(<SnapDetail me="ana" names={THREE} snap={snap({ witnessedAt: '2026-12-01T10:00:00.000Z', witnessedBy: { cy: '2026-12-01T11:00:00.000Z', ben: '2026-12-01T10:00:00.000Z' } })} />)
     const list = within(screen.getByRole('region', { name: 'Who witnessed it' }))
-    expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    expect(list.getAllByRole('listitem').map(said)).toEqual([
       expect.stringMatching(/^Ben.*Dec 1/), expect.stringMatching(/^Cy.*Dec 1/),
     ])
+    expect(list.getAllByRole('listitem').map((li) => li.querySelector('.ss-face')?.textContent)).toEqual(['B', 'C'])
     // The old one-line seen is not drawn beside it.
     expect(screen.queryByText(/Seen by/)).toBeNull()
   })
@@ -53,8 +56,11 @@ describe('receipts on the snap page', () => {
       reactions: [{ by: 'ben', emoji: '❤️', at: '1' }, { by: 'cy', emoji: '❤️', at: '2' }, { by: 'cy', emoji: '😂', at: '3' }],
       comments: [{ id: 'c1', by: 'cy', text: 'so good', at: '4', recording: rec }, { id: 'c2', by: 'ana', text: 'typed', at: '5' }],
     })} />)
-    const rows = within(screen.getByRole('region', { name: 'Reactions' })).getAllByRole('listitem').map((li) => li.textContent)
-    expect(rows).toEqual(['❤️You, Cy', '😂Cy', 'VoiceCy'])
+    const rows = within(screen.getByRole('region', { name: 'Reactions' })).getAllByRole('listitem')
+    expect(rows.map(said)).toEqual(['❤️You, Cy', '😂Cy', 'VoiceCy'])
+    // Each person beside their reaction is their face, in the colour they have on every screen.
+    const tones = faceTones(Object.keys(THREE))
+    expect([...rows[0].querySelectorAll('.ss-face')].map((f) => f.getAttribute('data-tone'))).toEqual([tones.ben, tones.cy].map(String))
   })
 
   it('draws no reactions list when there are none', () => {

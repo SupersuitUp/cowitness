@@ -33,7 +33,7 @@ export function VideoMark({ durationSec, small = false }: { durationSec?: number
       </span>
       {durationSec !== undefined && durationSec > 0 && (
         <span
-          className="absolute left-1.5 top-1.5 flex h-6 items-center rounded-full px-2 text-[12px] font-medium tabular-nums text-white"
+          className="absolute left-1.5 top-1.5 flex h-6 items-center rounded-full px-2 text-[13px] font-medium tabular-nums text-white"
           style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
         >
           {formatDuration(durationSec)}

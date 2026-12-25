@@ -6,7 +6,8 @@ vi.mock('next/link', () => ({
   default: ({ href, prefetch, children, ...rest }: { href: string; prefetch?: boolean | null; children: ReactNode }) =>
     <a href={href} data-prefetch={String(prefetch)} {...rest}>{children}</a>,
 }))
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { faceTones } from '@supersuit/components/face'
 import { SnapsArchive } from './snaps-archive.js'
 import { clientConfig, configure } from './config.js'
 import type { SnapRow } from '../format.js'
@@ -90,7 +91,8 @@ describe('SnapsArchive with options', () => {
     const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[row({ tags: ['t-first'] })]} />)
     expect(screen.queryByText('t-first')).toBeNull()
     expect(screen.queryByLabelText('Just us')).toBeNull()
-    expect(container.querySelectorAll('p')).toHaveLength(1)
+    // Who shared it is on the picture now (0.10.0), so nothing at all is written under the tile.
+    expect(container.querySelectorAll('p')).toHaveLength(0)
   })
 })
 
@@ -120,22 +122,147 @@ describe('SnapsArchive, a snap of several pictures', () => {
   })
 })
 
-// A desktop drew three tiles a row, each a third of the page. With `wide` the row grows with the window.
-describe('SnapsArchive on a wide window', () => {
-  it('with the wide option, 4 a row from 640 px and 5 from 1024 px, still 3 on a phone', () => {
+// A day of four or fewer is two a row and a busier day three, so a photo is never smaller than it has to be (0.10.0;
+// three a row always before). With `wide` the row grows with the window.
+describe('SnapsArchive, how many a row', () => {
+  const day = (n: number, at = today) => Array.from({ length: n }, (_, i) => row({ id: `d${at.getTime()}-${i}`, createdAt: at.toISOString() }))
+  const grids = (c: HTMLElement) => [...c.querySelectorAll('ol')].map((o) => o.className)
+
+  it('two a row for a day of 1 to 4, three for a day of 5 or more, at every width', () => {
+    for (const n of [1, 2, 4]) {
+      const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
+      expect(grids(container)).toEqual(['grid grid-cols-2 gap-2'])
+      unmount()
+    }
+    for (const n of [5, 9]) {
+      const { container, unmount } = render(<SnapsArchive me="ana" names={NAMES} rows={day(n)} />)
+      expect(grids(container)).toEqual(['grid grid-cols-3 gap-2'])
+      unmount()
+    }
+  })
+
+  it('each day is counted on its own: a quiet day stays two a row beside a busy one', () => {
+    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1)
+    const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[...day(6), ...day(2, yesterday)]} />)
+    expect(grids(container)).toEqual(['grid grid-cols-3 gap-2', 'grid grid-cols-2 gap-2'])
+  })
+
+  it('with the wide option, one more a row from 640 px and one more again from 1024 px', () => {
     const base = clientConfig()
     configure({ ...base, features: { wide: true } })
     try {
-      const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[row()]} />)
-      const grid = container.querySelector('ol')!
-      expect(grid.className).toContain('grid-cols-3')
-      expect(grid.className).toContain('sm:grid-cols-4')
-      expect(grid.className).toContain('lg:grid-cols-5')
+      const few = render(<SnapsArchive me="ana" names={NAMES} rows={day(3)} />)
+      expect(grids(few.container)).toEqual(['grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4'])
+      few.unmount()
+      const many = render(<SnapsArchive me="ana" names={NAMES} rows={day(7)} />)
+      expect(grids(many.container)).toEqual(['grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5'])
     } finally { configure(base) }
   })
 
-  it('without it, 3 a row at every width, exactly as before', () => {
-    const { container } = render(<SnapsArchive me="ana" names={NAMES} rows={[row()]} />)
-    expect(container.querySelector('ol')!.className).toBe('grid grid-cols-3 gap-1.5')
+  it('names stay readable on the smaller tiles: 13 px three a row, 15 px two a row', () => {
+    const few = render(<SnapsArchive me="ana" names={NAMES} rows={day(2)} />)
+    expect(few.getAllByText('Ben')[0].className).toContain('text-[15px]')
+    few.unmount()
+    const many = render(<SnapsArchive me="ana" names={NAMES} rows={day(5)} />)
+    expect(many.getAllByText('Ben')[0].className).toContain('text-[13px]')
+  })
+})
+
+// Who shared it is on the picture itself: their face in their own colour, and their name.
+describe('SnapsArchive, a face and a name on every tile', () => {
+  it('each tile carries the face of the person who shared it, in the colour they have everywhere', () => {
+    const names = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
+    const tones = faceTones(Object.keys(names))
+    render(<SnapsArchive me="ana" names={names} rows={[row({ id: 'a', by: 'ana' }), row({ id: 'b', by: 'ben' }), row({ id: 'c', by: 'cy' }), row({ id: 'b2', by: 'ben' })]} />)
+    const faces = screen.getAllByRole('link').map((l) => l.querySelector('.ss-face')!)
+    expect(faces.map((f) => f.getAttribute('data-tone'))).toEqual([tones.ana, tones.ben, tones.cy, tones.ben].map(String))
+    expect(new Set([tones.ana, tones.ben, tones.cy]).size).toBe(3)
+    // The face is a picture of the name beside it, so a screen reader hears the name once.
+    for (const f of faces) expect(f).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['AYou', 'BBen', 'CCy', 'BBen'])
+  })
+
+  it('a hidden snap says Hidden in its foot, where the marks at the top can never cover it', () => {
+    render(<SnapsArchive me="ben" names={NAMES} rows={[row({ hidden: true, kind: 'video', durationSec: 12, pictures: 3 })]} />)
+    const hidden = screen.getByText('Hidden')
+    expect(hidden.parentElement!.className).toContain('bottom-0')
+    expect(screen.queryByText('You')).toBeNull()
+  })
+})
+
+// A mark is 24 px tall and sits 6 px from the top (top-1.5); the second in the same corner starts at 36 px (top-9).
+describe('SnapsArchive, two marks in one corner never overlap', () => {
+  const top = (el: Element) => (/(?:^| )top-(\S+)/.exec(el.className) ?? [])[1]
+  const side = (el: Element) => (/(?:^| )(left|right)-1\.5(?: |$)/.exec(el.className) ?? [])[1]
+  const PX: Record<string, number> = { '1.5': 6, '9': 36 }
+  const MARK = 24
+
+  it('top left: a video\'s length, then a Pluma post\'s mark under it', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ kind: 'video', durationSec: 12, origin: 'pluma' })]} />)
+    const length = screen.getByText('0:12')
+    const pluma = screen.getByLabelText('Pluma post')
+    expect([side(length), side(pluma)]).toEqual(['left', 'left'])
+    expect(length.className).toContain('h-6')
+    expect(pluma.className).toContain('h-6')
+    expect(PX[top(pluma)!] - PX[top(length)!]).toBeGreaterThanOrEqual(MARK)
+  })
+
+  it('top right: the picture count, then "just us" under it', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ pictures: 4, justUs: true })]} />)
+    const count = screen.getByLabelText('4 pictures')
+    const lock = screen.getByLabelText('Just us')
+    expect([side(count), side(lock)]).toEqual(['right', 'right'])
+    expect(count.className).toContain('h-6')
+    expect(lock.className).toContain('h-6')
+    expect(PX[top(lock)!] - PX[top(count)!]).toBeGreaterThanOrEqual(MARK)
+  })
+
+  it('a mark alone in its corner sits at the top: no gap is left for a mark that is not there', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[
+      row({ id: 'p', origin: 'pluma', justUs: true }),
+      row({ id: 'v', kind: 'video', durationSec: 0, origin: 'pluma' }),
+    ]} />)
+    for (const mark of [...screen.getAllByLabelText('Pluma post'), screen.getByLabelText('Just us')]) expect(top(mark)).toBe('1.5')
+  })
+
+  it('every combination: no two marks of one tile share a corner and a height', () => {
+    const tiles = [false, true].flatMap((video) => [false, true].flatMap((pluma) => [1, 3].flatMap((pictures) => [false, true].map((justUs) =>
+      row({ id: `${video}-${pluma}-${pictures}-${justUs}`, kind: video ? 'video' : 'photo', durationSec: video ? 9 : null, ...(pluma ? { origin: 'pluma' as const } : {}), pictures, justUs })))))
+    render(<SnapsArchive me="ana" names={NAMES} rows={tiles} />)
+    for (const link of screen.getAllByRole('link')) {
+      const marks = [...link.querySelectorAll('[class*="top-"]')].filter((m) => side(m)).map((m) => `${side(m)}@${top(m)}`)
+      expect(new Set(marks).size).toBe(marks.length)
+    }
+  })
+})
+
+describe('SnapsArchive, pictures that are slow, missing or broken', () => {
+  it('loads the first six at once and the rest only as they come near', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={Array.from({ length: 9 }, (_, i) => row({ id: `s${i}`, caption: `c${i}` }))} />)
+    const loading = screen.getAllByRole('img').filter((i) => i.tagName === 'IMG').map((i) => i.getAttribute('loading'))
+    expect(loading).toEqual([...Array(6).fill('eager'), ...Array(3).fill('lazy')])
+  })
+
+  it('a picture that will not load becomes a quiet stand-in with the same name, and the tile still opens', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ caption: 'lunch' })]} />)
+    fireEvent.error(screen.getByRole('img', { name: 'lunch' }))
+    const standIn = screen.getByTestId('picture-failed')
+    expect(standIn.tagName).toBe('SPAN')
+    expect(standIn).toHaveAttribute('aria-label', 'lunch')
+    expect(document.querySelector('img')).toBeNull()
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/cowitness/s1')
+    expect(screen.getByText('Ben')).toBeInTheDocument()
+  })
+
+  it('a video with no poster frame is the dark stand-in with its play mark, and is still named', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ kind: 'video', thumbUrl: null, caption: '', durationSec: 7 })]} />)
+    expect(screen.getByTestId('video-no-poster')).toBeInTheDocument()
+    expect(screen.getByTestId('play-glyph')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Snap from Ben/ })).toBeInTheDocument()
+  })
+
+  it('a voice tile has a ground of its own even in an app with none of the library\'s colours', () => {
+    render(<SnapsArchive me="ana" names={NAMES} rows={[row({ kind: 'voice', thumbUrl: null, words: 'tavo merin' })]} />)
+    expect(screen.getByRole('link').getAttribute('style')).toContain('var(--card, #ececec)')
   })
 })

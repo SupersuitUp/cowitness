@@ -6,6 +6,7 @@ const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }))
 
 import { SnapDetail } from './snap-detail.js'
+import { faceTones } from '@supersuit/components/face'
 import { clientConfig, configure } from './config.js'
 import type { SnapView } from '../types.js'
 
@@ -32,8 +33,8 @@ describe('SnapDetail', () => {
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
-  // The byline line is "<who> · <when>"; read who from the start of that line.
-  const bylineOf = () => [...document.querySelectorAll('p')].map((p) => p.textContent ?? '').find((t) => / · /.test(t))?.split(' · ')[0]
+  // Who shared it stands beside their face, with when under it (0.10.0; one "<who> · <when>" line before).
+  const bylineOf = () => document.querySelector('.ss-face')?.nextElementSibling?.querySelector('p')?.textContent
 
   it('a Pluma post the member made reads "Your Pluma", never "You" (#14)', () => {
     render(<SnapDetail snap={snap({ by: 'ana', origin: 'pluma' })} me="ana" names={NAMES} />)
@@ -51,6 +52,31 @@ describe('SnapDetail', () => {
     unmount()
     render(<SnapDetail snap={snap({ by: 'ben' })} me="ana" names={NAMES} />)
     expect(bylineOf()).toBe('Ben')
+  })
+
+  it('under the picture: the face of who shared it in their own colour, their name, and when', async () => {
+    const names = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
+    render(<SnapDetail snap={snap({ by: 'cy' })} me="ana" names={names} />)
+    const face = document.querySelector('.ss-face')!
+    expect(face).toHaveAttribute('data-tone', String(faceTones(Object.keys(names)).cy))
+    expect(face).toHaveAttribute('aria-hidden', 'true')
+    expect(face.compareDocumentPosition(screen.getByRole('img', { name: 'Snap from Cy' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(bylineOf()).toBe('Cy')
+    const when = await screen.findByText(/Sep 27/)
+    expect(when.previousElementSibling?.textContent).toBe('Cy')
+    expect(when.className).toContain('text-[14px]')
+  })
+
+  it('a picture whose address ran out says so, keeps its name, and asks the page again on Try again', () => {
+    render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    fireEvent.error(screen.getByRole('img', { name: 'Snap from Ben' }))
+    const failed = screen.getByTestId('picture-failed')
+    expect(failed).toHaveTextContent('Snap from Ben. This picture did not load.')
+    expect(document.querySelector('img')).toBeNull()
+    refresh.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toBeInTheDocument()
   })
 
   it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
@@ -300,7 +326,7 @@ describe('SnapDetail with options', () => {
   })
   it('names each witness in the order they saw it, and never the people who only read the first seen', () => {
     render(<SnapDetail me="ana" names={THREE} snap={snap({ by: 'ana', witnessedAt: '2026-09-30T10:00:00.000Z', witnessedBy: { cy: '2026-09-30T11:00:00.000Z', ben: '2026-09-30T10:00:00.000Z' } })} />)
-    expect(screen.getByText(/· Seen by Ben, Cy$/)).toBeInTheDocument()
+    expect(screen.getByText('Seen by Ben and Cy')).toBeInTheDocument()
     expect(screen.queryByText(/Witnessed by/)).toBeNull()
   })
   it('a person who did not share it is shown no seen at all', () => {

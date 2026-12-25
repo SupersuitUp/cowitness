@@ -30,7 +30,11 @@ const rows = snaps.map((s) => snapRow(s, s.thumbUrl))
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-09-30T20:00:00.000Z')) })
 afterAll(() => { vi.useRealTimers() })
 
-describe('options off: every screen is 0.1.3', () => {
+// Until 0.10.0 this file proved that an app with every option off drew exactly what 0.1.3 drew. 0.10.0 changed the look
+// of every screen on purpose, so that promise is retired for screens (CHANGELOG, 0.10.0). The recording was made once
+// more, from 0.10.0, and holds from here on: with every option off, a later version draws these screens exactly as
+// 0.10.0 does, so an option that is off never shows. The server's golden (server.test.ts) is still 0.1.3's own, untouched.
+describe('options off: every screen is as 0.10.0 draws it', () => {
   it('reproduces the recorded screens', () => {
     const html = (el: ReactElement) => render(el).container.innerHTML
     golden('screens', {

@@ -15,7 +15,7 @@ describe('portable discussion controls', () => {
   })
   it('existing-only mode shows the people on each mark and hides unused emojis', () => {
     render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🥹' }]} existingOnly onToggle={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '🥹 · Writer' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: '🥹 from Writer' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getAllByRole('button')).toHaveLength(1)
   })
   it('shows an emoji someone picked outside the six, so everyone can see and tap it', () => {
@@ -25,7 +25,7 @@ describe('portable discussion controls', () => {
     expect(screen.queryByRole('button', { name: 'Add any emoji' })).toBeNull()
     cleanup()
     render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🦄' }]} existingOnly onToggle={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '🦄 · Writer' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '🦄 from Writer' })).toBeInTheDocument()
   })
   it('anyEmoji opens a free pick that sends one emoji and ignores words', () => {
     const toggle = vi.fn()

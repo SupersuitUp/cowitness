@@ -145,18 +145,21 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
 
   return (
     <>
-      {/* One row, whatever the app offers: the ways to share one thing. The word on each is short, and its full name is
-          what a screen reader hears. */}
-      <ButtonRow className="mx-4">
-        {f.doubleCamera && <Button look="main" icon={<CameraIcon />} aria-label="Double camera photo" onClick={openCamera}>Camera</Button>}
-        {f.carousels
-          ? <Button icon={<PhotosIcon />} aria-label="Share one or more photos or videos" onClick={() => photos.current?.click()}>Photos</Button>
-          : <>
-              <Button icon={<PhotosIcon />} onClick={() => photos.current?.click()}>Photo</Button>
-              <Button icon={<VideoIcon />} onClick={() => videos.current?.click()}>Video</Button>
-            </>}
-        {f.voiceSnaps && <Button icon={<MicIcon />} aria-label="Voice note" onClick={() => setRecording(true)}>Voice</Button>}
-      </ButtonRow>
+      {/* The ways to share one thing, on one line. The word on each is short, and its full name is what a screen reader
+          hears. Four do not fit a phone's width with their words whole, so they are two lines of two. */}
+      {(() => {
+        const ways = [
+          f.doubleCamera && <Button key="camera" look="main" icon={<CameraIcon />} aria-label="Double camera photo" onClick={openCamera}>Camera</Button>,
+          f.carousels && <Button key="photos" icon={<PhotosIcon />} aria-label="Share one or more photos or videos" onClick={() => photos.current?.click()}>Photos</Button>,
+          !f.carousels && <Button key="photo" icon={<PhotosIcon />} onClick={() => photos.current?.click()}>Photo</Button>,
+          !f.carousels && <Button key="video" icon={<VideoIcon />} onClick={() => videos.current?.click()}>Video</Button>,
+          f.voiceSnaps && <Button key="voice" icon={<MicIcon />} aria-label="Voice note" onClick={() => setRecording(true)}>Voice</Button>,
+        ].filter(Boolean)
+        const EDGE = 'mx-[var(--ss-gutter,1rem)]'
+        return ways.length > 3
+          ? <div className={`${EDGE} flex flex-col gap-2`}><ButtonRow>{ways.slice(0, 2)}</ButtonRow><ButtonRow>{ways.slice(2)}</ButtonRow></div>
+          : <ButtonRow className={EDGE}>{ways}</ButtonRow>
+      })()}
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />
       )}
@@ -234,7 +237,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
             onChange={(e) => { setCaption(e.target.value); if (state === 'failed') setState('idle') }}
             placeholder="Add a caption, if you want"
             rows={2}
-            className="mt-4 w-full resize-none rounded-2xl px-4 py-3 text-[17px] leading-relaxed outline-none placeholder:text-[color:var(--cowitness-placeholder)]"
+            className="mt-4 w-full resize-none rounded-2xl px-4 py-3 text-[17px] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[color:var(--ring,currentColor)] placeholder:text-[color:var(--cowitness-placeholder)]"
             style={{ backgroundColor: FIELD, color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ['--cowitness-placeholder' as string]: PLACEHOLDER }}
           />
           {f.justUs && shares && (

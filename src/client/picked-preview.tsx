@@ -36,7 +36,7 @@ export function PickedPreview({ photo, fit = 'cover' }: { photo: PickedPhoto; fi
     return (
       <>
         <NoPoster />
-        <p className="absolute inset-x-1 top-1/2 -translate-y-1/2 text-center text-[11px] leading-tight text-white">{photo.problem}</p>
+        <p className="absolute inset-x-1 top-1/2 -translate-y-1/2 text-center text-[13px] leading-tight text-white">{photo.problem}</p>
       </>
     )
   }

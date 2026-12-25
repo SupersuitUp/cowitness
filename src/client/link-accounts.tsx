@@ -65,7 +65,7 @@ export function LinkAccounts() {
       ) : (
         <div>
           <p className="text-[15px]" style={{ color: INK }}>Share your moments to {a.name}</p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>In {a.name}, tap Link my account, then paste its key here.</p>
+          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>In {a.name}, tap Link my account, then paste its key here.</p>
           <div className="mt-2 flex gap-2">
             <label htmlFor={`key-${a.id}`} className="sr-only">Key from {a.name}</label>
             <input
@@ -79,7 +79,7 @@ export function LinkAccounts() {
       {a.shareFrom && (issued[a.id] ? (
         <div className={a.shareTo ? 'mt-3' : ''}>
           <p className="text-[15px]" style={{ color: INK }}>Your key for {a.name}</p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>It lets {a.name} post your moments here, as you, and nothing else. It is shown only now.</p>
+          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>It lets {a.name} post your moments here, as you, and nothing else. It is shown only now.</p>
           <label htmlFor={`issued-${a.id}`} className="sr-only">Link key for {a.name}</label>
           <input id={`issued-${a.id}`} readOnly value={issued[a.id]} onFocus={(e) => e.target.select()} className="mt-2 h-11 w-full rounded-2xl px-3 text-base" style={{ color: INK, border: `1px solid ${HAIRLINE}` }} />
           <div className="mt-2 flex gap-3">

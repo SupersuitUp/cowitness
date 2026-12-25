@@ -14,7 +14,7 @@ import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
 import { bylineLabel } from './byline.js'
-import { LockIcon, MicIcon } from './icons.js'
+import { LockIcon, MicIcon, PhotosIcon } from './icons.js'
 import { faceOf, tonesOf } from './people.js'
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -29,7 +29,8 @@ const reactionLabel = (x: { emoji: number; comments: number }) =>
 // With options on, a voice snap's tile is its first words, a "just us" snap is marked, and a tagged
 // snap names its tags; a row without those fields draws exactly what it always drew.
 //
-// A second mark in a corner sits under the first, never over it.
+// A second mark in a corner sits under the first, never over it: top left is a video's length and then a Pluma post's
+// mark, top right the picture count and then "just us". The foot is who shared it, or Hidden, and the reaction counts.
 //
 // A day of four or fewer is drawn two a row, and a busier day three, so a photo is never smaller than it has to be. Who
 // shared it is on the picture itself: their face and their name.
@@ -67,36 +68,44 @@ const FEW = 4
 // On a picture, words are white over the picture's own darkened foot, by day and by night.
 const FOOT = 'linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.34) 55%, transparent)'
 const CHIP = 'rgb(0 0 0 / 0.55)'
+// Where the second mark in a corner sits: a mark is 24 px tall from 6 px down, so the next starts at 36 px.
+const SECOND = 'top-9'
 
 function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; names: MemberNames; tone?: number; small: boolean; first: boolean }) {
-  const { serif: SERIF, ink: INK, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
+  // A signed address runs out; a picture that will not load is a quiet stand-in with the same name, never a broken frame.
+  const [failed, setFailed] = useState(false)
   const pluma = r.origin === 'pluma'
   const voice = r.kind === 'voice'
-  const who = !pluma && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)
+  // Only the person who hid a snap is shown it, so its foot says that, where their own name would say nothing.
+  const who = r.hidden ? 'Hidden' : !pluma && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)
+  const alt = pluma ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`
   const badge = clientFeatures().tileReactions && r.reactions
   return (
     <Link href={`${clientConfig().pageBase}/${r.id}`} prefetch={false}
-      className="group relative block aspect-square overflow-hidden rounded-2xl transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-      style={{ backgroundColor: HAIRLINE, ...(voice ? { boxShadow: 'var(--elev-1, none)', background: 'var(--card, transparent)' } : {}), ...(pluma ? { outline: `2px solid ${PLUMA}`, outlineOffset: '-2px' } : {}) }}>
+      className="relative block aspect-square overflow-hidden rounded-2xl transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+      style={{ backgroundColor: HAIRLINE, ...(voice ? { boxShadow: 'var(--elev-1, none)', backgroundColor: `var(--card, ${HAIRLINE})` } : {}), ...(pluma ? { outline: `2px solid ${PLUMA}`, outlineOffset: '-2px' } : {}) }}>
       {voice
         ? <span className={`flex h-full w-full flex-col gap-1.5 text-left ${small ? 'p-2.5 pb-8 text-[13px]' : 'p-3.5 pb-10 text-[16px]'} leading-snug`} style={{ color: INK, fontFamily: SERIF }}>
             <span aria-hidden="true" style={{ opacity: 0.6 }}><MicIcon size={small ? 14 : 18} /></span>
             <span className={small ? 'line-clamp-3' : 'line-clamp-4'}>{r.words || 'Voice note'}</span>
           </span>
-        : r.thumbUrl
+        : r.thumbUrl && !failed
         // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-        ? <img src={r.thumbUrl} alt={pluma ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`} loading={first ? 'eager' : 'lazy'} decoding="async" className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
-        : <NoPoster />}
+        ? <img src={r.thumbUrl} alt={alt} loading={first ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
+        : r.thumbUrl
+        ? <span role="img" aria-label={alt} data-testid="picture-failed" className="flex h-full w-full items-center justify-center pb-6" style={{ color: MUTED }}><PhotosIcon /></span>
+        // A video with no poster frame: the dark stand-in, still named for a screen reader.
+        : <><NoPoster /><span className="sr-only">{alt}</span></>}
       {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small={small} />}
       <span className={`absolute inset-x-0 bottom-0 flex items-center gap-1.5 ${small ? 'px-1.5 pb-1.5 pt-6' : 'px-2.5 pb-2.5 pt-9'}`} style={voice ? {} : { backgroundImage: FOOT }}>
         <Face person={faceOf(names, r.by)} tone={tone} size={small ? 20 : 26} short />
         <span className={`min-w-0 flex-1 truncate font-medium ${small ? 'text-[13px]' : 'text-[15px]'}`} style={{ color: voice ? INK : '#fff' }}>{who}</span>
-        {badge && <span aria-label={reactionLabel(badge)} className="shrink-0 rounded-full px-1.5 py-0.5 text-[12px] leading-none text-white" style={{ backgroundColor: CHIP }}>{badge.emoji ? `♥ ${badge.emoji}` : ''}{badge.emoji && badge.comments ? ' ' : ''}{badge.comments ? `💬 ${badge.comments}` : ''}</span>}
+        {badge && <span aria-label={reactionLabel(badge)} className="shrink-0 rounded-full px-1.5 py-0.5 text-[13px] leading-none text-white" style={{ backgroundColor: CHIP }}>{badge.emoji ? `♥ ${badge.emoji}` : ''}{badge.emoji && badge.comments ? ' ' : ''}{badge.comments ? `💬 ${badge.comments}` : ''}</span>}
       </span>
       <PictureCount n={r.pictures} />
-      {r.hidden && <span className="absolute inset-x-0 top-2 mx-auto w-fit rounded-full px-2 py-0.5 text-[13px] font-medium text-white" style={{ backgroundColor: CHIP }}>Hidden</span>}
-      {r.justUs && <span role="img" aria-label="Just us" className={`absolute right-1.5 ${(r.pictures ?? 1) > 1 ? 'top-9' : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-white`} style={{ backgroundColor: CHIP }}><LockIcon size={14} /></span>}
-      {pluma && <span role="img" aria-label="Pluma post" className={`absolute left-1.5 ${r.kind === 'video' && r.durationSec ? 'top-9' : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-[13px]`} style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
+      {r.justUs && <span role="img" aria-label="Just us" className={`absolute right-1.5 ${(r.pictures ?? 1) > 1 ? SECOND : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-white`} style={{ backgroundColor: CHIP }}><LockIcon size={14} /></span>}
+      {pluma && <span role="img" aria-label="Pluma post" className={`absolute left-1.5 ${r.kind === 'video' && (r.durationSec ?? 0) > 0 ? SECOND : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-[13px]`} style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
     </Link>
   )
 }

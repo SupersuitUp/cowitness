@@ -306,7 +306,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
           <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
             <p className="text-[19px] font-medium">{failure?.title ?? cameraFailure(undefined).title}</p>
             <p className="text-[15px] opacity-80">{failure?.help ?? cameraFailure(undefined).help}</p>
-            {failure?.detail && <p className="text-[12px] opacity-50">{failure.detail}</p>}
+            {failure?.detail && <p className="text-[13px] opacity-50">{failure.detail}</p>}
           </div>
         )}
       </div>

@@ -130,7 +130,7 @@ export function MediaCarousel({ snap, label, walk }: { snap: SnapView; label: st
             </button>
           ))}
         </div>
-        <span className="text-xs tabular-nums" style={{ color: INK, opacity: 0.75 }}>{`${at + 1} / ${items.length}`}</span>
+        <span className="text-[13px] tabular-nums" style={{ color: INK, opacity: 0.75 }}>{`${at + 1} / ${items.length}`}</span>
       </div>
     </div>
   )
