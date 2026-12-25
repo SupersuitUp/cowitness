@@ -1,27 +1,47 @@
-import { noPosterBg } from './video-mark'
-import { DEFAULT_THEME } from './theme'
+import { expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { MEDIA_GROUND, NoPoster, VideoMark } from './video-mark'
+import { CowitnessProvider } from './provider'
+import { clientConfig } from './config'
+import { LIBRARY_THEME } from '../library-theme'
 
-// The no-poster tile is ink at 90%. It must hold for an app whose ink is a CSS
-// variable (a theme that follows the phone's light and dark), where appending hex alpha digits to
-// "var(--ink)" made an invalid colour and the tile drew no background at all.
-it('is the ink at 90% for a hex ink, in the hex-alpha form 0.1.3 drew', () => {
-  expect(noPosterBg('#1a1a1a')).toBe('#1a1a1ae6')
+// What sits behind white marks when there is no picture: a video with no poster frame, a picture that did not load.
+// Until 0.10.0 it was the look's ink at 90% (`noPosterBg`, pinned here in its hex-alpha and color-mix forms). That is
+// dark only while the ink is dark: an app that follows the phone into night has a light ink, and the white play mark,
+// length and name then sat on a light tile. A photo is the same by day and by night, and so is its stand-in: one
+// colour, dark in both looks, which an app may set with --media-ground.
+const FALLBACK = /^var\(--media-ground, (#[0-9a-f]{6})\)$/
+
+const lum = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+/** White at `alpha` over a ground, as one opaque colour. */
+const whiteOver = (ground: string, alpha: number) => `#${[1, 3, 5].map((i) => Math.round(255 * alpha + parseInt(ground.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`
+
+it('is one variable with a dark fallback, never worked out from the look', () => {
+  expect(MEDIA_GROUND).toMatch(FALLBACK)
+  expect(MEDIA_GROUND).toBe('var(--media-ground, #26211e)')
 })
 
-it('is the default ink at 90% when no ink is given', () => {
-  expect(noPosterBg()).toBe(`${DEFAULT_THEME.ink}e6`)
+it('white marks read on it at 4.5 to 1 or more, at full strength and at the faintest a mark is drawn', () => {
+  const ground = FALLBACK.exec(MEDIA_GROUND)![1]
+  expect(contrast('#ffffff', ground)).toBeGreaterThanOrEqual(4.5)
+  // The quietest white mark on it is the stand-in's picture sign, at 70%.
+  expect(contrast(whiteOver(ground, 0.7), ground)).toBeGreaterThanOrEqual(4.5)
 })
 
-it('is still a valid colour when the ink is a CSS variable', () => {
-  expect(noPosterBg('var(--ink)')).toBe('color-mix(in srgb, var(--ink) 90%, transparent)')
-  expect(noPosterBg('var(--ink)')).not.toMatch(/\)e6$/)
+it('the stand-in is that ground under every look: a hex ink, the library\'s variables, a light ink at night', () => {
+  for (const theme of [{ ink: '#102030' }, LIBRARY_THEME, { ink: '#f4efe6', bg: '#14110f' }]) {
+    const { unmount } = render(<CowitnessProvider config={clientConfig()} theme={theme}><NoPoster /></CowitnessProvider>)
+    expect(screen.getByTestId('video-no-poster').getAttribute('style')).toContain(MEDIA_GROUND)
+    unmount()
+  }
 })
 
-it('the no-poster tile is drawn in the ink of the look it renders under', async () => {
-  const { render, screen } = await import('@testing-library/react')
-  const { NoPoster } = await import('./video-mark')
-  const { CowitnessProvider } = await import('./provider')
-  const { clientConfig } = await import('./config')
-  render(<CowitnessProvider config={clientConfig()} theme={{ ink: '#102030' }}><NoPoster /></CowitnessProvider>)
-  expect(screen.getByTestId('video-no-poster').style.backgroundColor).toBe('rgba(16, 32, 48, 0.9)')
+it('the play mark and the length on it are white', () => {
+  const { container } = render(<VideoMark durationSec={12} />)
+  expect(container.querySelector('path')).toHaveAttribute('fill', '#fff')
+  expect(screen.getByText('0:12').className).toContain('text-white')
 })

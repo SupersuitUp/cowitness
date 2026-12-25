@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SnapView } from '../types.js'
 import { useCowitnessTheme } from './theme.js'
-import { NoPoster, noPosterBg } from './video-mark.js'
+import { MEDIA_GROUND, NoPoster } from './video-mark.js'
 
 export type CarouselItem = { kind: string; displayUrl: string | null; posterUrl?: string | null; videoUrl?: string }
 
@@ -10,7 +10,7 @@ export type CarouselItem = { kind: string; displayUrl: string | null; posterUrl?
 // plays it in place, with its own controls from then on.
 function Clip({ item, label }: { item: CarouselItem; label: string }) {
   const [playing, setPlaying] = useState(false)
-  const { ink, pluma } = useCowitnessTheme()
+  const { pluma } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   // Played once, when the tap turns controls on; a later re-render never restarts a paused clip.
   useEffect(() => { if (playing) void ref.current?.play?.()?.catch?.(() => undefined) }, [playing])
@@ -19,7 +19,7 @@ function Clip({ item, label }: { item: CarouselItem; label: string }) {
       <video
         ref={ref} src={item.videoUrl} poster={item.posterUrl ?? undefined} controls={playing} playsInline preload="none"
         className="max-h-[70dvh] w-full object-contain" aria-label={label}
-        style={{ backgroundColor: item.posterUrl ? undefined : noPosterBg(ink) }}
+        style={{ backgroundColor: item.posterUrl ? undefined : MEDIA_GROUND }}
       />
       {!playing && (
         <button type="button" aria-label="Play" onClick={() => setPlaying(true)} className="absolute inset-0 flex items-center justify-center">

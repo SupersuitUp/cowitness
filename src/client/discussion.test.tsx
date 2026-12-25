@@ -27,6 +27,10 @@ import { beginRecording, endRecording, keepChunk, memoryVault } from './recordin
 const API = '/api/fy/sessions/s1/discussion'
 type Call = { url: string; method: string; body: unknown }
 let calls: Call[] = []
+// What was sent, without the conversation reading itself: it asks again every 4 s while a reply's words are being
+// written down (one in this fixture is), and on a slow machine that read lands inside a test. A test that counts sends
+// counts these, never every call.
+const sends = () => calls.filter((c) => c.method !== 'GET')
 let answer: (url: string, method: string, body: unknown) => Response
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 beforeEach(() => {
@@ -136,8 +140,8 @@ describe('the conversation under an item', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.getByText('Thank you')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('')
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Thank you', id: expect.stringMatching(/^m-[A-Za-z0-9_-]{8,}$/) } })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    expect(sends()[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Thank you', id: expect.stringMatching(/^m-[A-Za-z0-9_-]{8,}$/) } })
   })
 
   it('reacts to the item and to one message, drawing the count before the server answers', async () => {
@@ -152,12 +156,12 @@ describe('the conversation under an item', () => {
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
     await user.click(within(item).getByRole('button', { name: 'Add 🔥' }))
     expect(item).toHaveTextContent('🔥2')
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
     await act(async () => { land(json(200, { discussion: { ...talk, reactions: [...talk.reactions, { by: 'ada', emoji: '🔥', at: AT }] } })) })
     const typed = document.getElementById('m-m-typed00001')!
     await user.click(within(typed).getByRole('button', { name: 'React to this message' }))
     await user.click(within(typed).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[1].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-typed00001' })
+    expect(sends()[1].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-typed00001' })
     expect(within(typed).getByRole('button', { name: /^🙏/ })).toHaveTextContent('🙏1')
   })
 
@@ -202,8 +206,8 @@ describe('the conversation under an item', () => {
     expect(calls).toEqual([])
     await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(calls.map((c) => c.url)).toEqual([`${API}/voice/upload-url`, `${API}/voice`]))
-    expect(calls[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
-    expect(calls[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(sends()[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(sends()[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
     expect(within(box).queryByRole('checkbox', { name: 'Send the recording too' })).toBeNull()
     const posted = await waitFor(() => document.getElementById('m-m-new0000001')!)
     expect(within(posted).getByText('Writing down what was said…')).toBeInTheDocument()
@@ -224,10 +228,37 @@ describe('the conversation under an item', () => {
     await user.type(within(box).getByRole('textbox'), 'Just the words')
     await user.click(within(box).getByRole('checkbox', { name: 'Send the recording too' }))
     await user.click(within(box).getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Just the words' } })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    // A pause longer than a second tap would take: still one, so nothing was sent twice.
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(sends()).toHaveLength(1)
+    expect(sends()[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Just the words' } })
     await waitFor(() => expect(within(box).queryByRole('button', { name: 'Play recording' })).toBeNull())
     expect(await mic.store!.get('blobs', 'm-new0000003')).toBeUndefined()
+  })
+
+  // Two taps on Send, one straight after the other, while the first is still on its way: one message. The box empties
+  // and Send goes dark in the same turn as the first tap, before a second can land, with or without a take in the box.
+  it('Send tapped twice before the first answer posts the message once', async () => {
+    let land!: () => void
+    const held = new Promise<void>((r) => { land = r })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
+      await held
+      return json(200, { discussion: {} })
+    }))
+    const user = userEvent.setup()
+    draw()
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await user.type(within(box).getByRole('textbox'), 'Said once')
+    const send = within(box).getByRole('button', { name: 'Send' })
+    await user.dblClick(send)
+    await user.click(send)
+    expect(sends()).toHaveLength(1)
+    expect(send).toBeDisabled()
+    await act(async () => { land() })
+    expect(sends()).toHaveLength(1)
+    expect(sends()[0]).toMatchObject({ method: 'PATCH', body: { kind: 'reply', text: 'Said once' } })
   })
 
   it('with a transcriber, the words fill in under the take, and Send files the note with those words and its waveform', async () => {
@@ -278,7 +309,7 @@ describe('the conversation under an item', () => {
     draw({ composer: (send) => <button type="button" onClick={() => { void send('said aloud', true) }}>Say it</button> })
     expect(screen.queryByRole('textbox')).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Say it' }))
-    await waitFor(() => expect(calls[0]?.body).toMatchObject({ kind: 'reply', text: 'said aloud', spoken: true }))
+    await waitFor(() => expect(sends()[0]?.body).toMatchObject({ kind: 'reply', text: 'said aloud', spoken: true }))
     expect(screen.getByText('said aloud')).toBeInTheDocument()
   })
 
@@ -442,7 +473,7 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(row.id).toBe('m-1')
     await user.click(within(row).getByRole('button', { name: 'React to this message' }))
     await user.click(within(row).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 1 })
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 1 })
   })
 
   it('pinned: the message is drawn first under its label, once, at its own address, and reacts as itself', async () => {
@@ -457,7 +488,7 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(document.querySelectorAll('#m-m-voice00002')).toHaveLength(1)
     await user.click(within(rows[0]).getByRole('button', { name: 'React to this message' }))
     await user.click(within(rows[0]).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
   })
 
   it('pinned: a message no longer in the conversation pins nothing, and the first message is never pinned past startAfterFirst', () => {
@@ -498,8 +529,8 @@ describe('pictures in a reply', () => {
     await user.click(screen.getAllByRole('button', { name: 'Remove this picture' })[3])
     expect(sendImage).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0].body).toMatchObject({ kind: 'reply', text: '', images: [1, 2, 3].map((n) => ({ id: `im${n}`, width: 30, height: 40 })) })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    expect(sends()[0].body).toMatchObject({ kind: 'reply', text: '', images: [1, 2, 3].map((n) => ({ id: `im${n}`, width: 30, height: 40 })) })
     expect(await screen.findByRole('img', { name: 'Picture 1 of 3 from Ada' })).toHaveAttribute('src', '/pictures/im1')
     expect(screen.queryByRole('list', { name: 'Pictures to send' })).toBeNull()
   })
@@ -514,12 +545,12 @@ describe('pictures in a reply', () => {
     await user.upload(picker(), [file('im1.jpg'), file('im2.jpg')])
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not sent: the picture did not upload')
-    expect(calls).toHaveLength(0)
+    expect(sends()).toHaveLength(0)
     expect(screen.getByRole('textbox')).toHaveValue('Look')
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(2)
     down = false
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
+    await waitFor(() => expect(sends()).toHaveLength(1))
     expect(sendImage.mock.calls.map(([f]) => f.name)).toEqual(['im1.jpg', 'im2.jpg', 'im2.jpg'])
   })
 
@@ -533,8 +564,8 @@ describe('pictures in a reply', () => {
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(1)
     server()
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(2))
-    expect((calls[0].body as { id: string }).id).toBe((calls[1].body as { id: string }).id)
+    await waitFor(() => expect(sends()).toHaveLength(2))
+    expect((sends()[0].body as { id: string }).id).toBe((sends()[1].body as { id: string }).id)
   })
 
   it('a take and a picture: the voice reply with its words, then the pictures as a message of their own', async () => {

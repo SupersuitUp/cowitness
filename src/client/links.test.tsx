@@ -92,6 +92,11 @@ describe('sharing a moment from the moment itself', () => {
       : json({ id: 's1', sharedTo: { family: { at: '2026-11-30T09:00:00.000Z', id: 'f1' } } })))
     render(<SnapDetail snap={snap()} me="ana" names={{ ana: 'Ana', ben: 'Ben' }} />)
     const share = await screen.findByRole('button', { name: 'Share to Family' })
+    // A library button, 44 px, never an underlined line of text.
+    expect(share.className).toContain('ss-btn')
+    expect(share).toHaveAttribute('data-look', 'second')
+    expect(share).toHaveAttribute('data-size', 'small')
+    expect(share.className).not.toContain('underline')
     await act(async () => { fireEvent.click(share) })
     expect(fetchMock).toHaveBeenCalledWith('/api/us/snaps/s1/share', expect.objectContaining({ method: 'POST', body: JSON.stringify({ to: 'family' }) }))
     expect(await screen.findByText('Also in Family')).toBeInTheDocument()
@@ -143,6 +148,9 @@ describe('linking accounts', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link Family' })) })
     expect(fetchMock).toHaveBeenCalledWith('/api/us/snaps/links/hold/family', expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: 'cwl1_PASTED' }) }))
     expect(await screen.findByText('Linked to Family')).toBeInTheDocument()
+    // To unlink is the danger look; to link is a second button. Both keep their names.
+    expect(screen.getByRole('button', { name: 'Unlink Family' })).toHaveAttribute('data-look', 'danger')
+    expect(screen.getByRole('button', { name: 'Unlink Family' }).className).not.toContain('underline')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Unlink Family' })) })
     expect(await screen.findByLabelText('Key from Family')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/us/snaps/links/hold/family', expect.objectContaining({ method: 'DELETE' }))

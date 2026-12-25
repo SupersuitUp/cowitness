@@ -242,6 +242,13 @@ describe('CowitnessHome for someone who only witnesses', () => {
     expect(screen.queryByRole('button', { name: 'Add a snap' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Witness (1)' })).toBeInTheDocument()
   })
+  it('with nothing shared yet, is told where moments will show, never to add one', () => {
+    render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="cy" names={{ ...NAMES, cy: 'Cy' }} can={{ share: false, witness: true }} />)
+    expect(screen.getByText('Nothing shared yet. Moments people share show here.')).toBeInTheDocument()
+    expect(screen.queryByText(/Add a snap from your day/)).toBeNull()
+    // Said once: the list's own empty line stands in for "Nothing waiting for you."
+    expect(screen.queryByText('Nothing waiting for you.')).toBeNull()
+  })
   it('says nothing about waiting to someone who only shares', () => {
     render(<CowitnessHome rows={[]} streak={[]} witnessed={0} queue={[]} me="ana" names={NAMES} can={{ share: true, witness: false }} />)
     expect(screen.queryByText('Nothing waiting for you.')).toBeNull()

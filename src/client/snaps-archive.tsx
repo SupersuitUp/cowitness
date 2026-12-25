@@ -9,7 +9,7 @@ import type { Member, MemberNames } from '../types.js'
 import type { SnapRow } from '../format.js'
 import { groupByDayOf } from './group-by-day.js'
 import { PictureCount } from './picture-count.js'
-import { NoPoster, VideoMark } from './video-mark.js'
+import { MEDIA_GROUND, NoPoster, VideoMark } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
@@ -34,13 +34,16 @@ const reactionLabel = (x: { emoji: number; comments: number }) =>
 //
 // A day of four or fewer is drawn two a row, and a busier day three, so a photo is never smaller than it has to be. Who
 // shared it is on the picture itself: their face and their name.
-export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add a snap from your day.', tagLabels }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string> }) {
+//
+// `shares` is whether this person may share (default true; CowitnessHome passes `can.share`). It only words the empty
+// list: a person who may only witness is told where moments will show, never to add one. `empty` given wins.
+export function SnapsArchive({ rows, me, names, empty, tagLabels, shares = true }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string>; shares?: boolean }) {
   const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
   const [now] = useState(() => new Date())
   const wide = clientFeatures().wide
   const tones = tonesOf(names)
   if (rows.length === 0) {
-    return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty}</p>
+    return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty ?? (shares ? 'Nothing shared yet. Add a snap from your day.' : 'Nothing shared yet. Moments people share show here.')}</p>
   }
   let drawn = 0
   return (
@@ -72,8 +75,8 @@ const CHIP = 'rgb(0 0 0 / 0.55)'
 const SECOND = 'top-9'
 
 function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; names: MemberNames; tone?: number; small: boolean; first: boolean }) {
-  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
-  // A signed address runs out; a picture that will not load is a quiet stand-in with the same name, never a broken frame.
+  const { serif: SERIF, ink: INK, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
+  // A signed address runs out; a picture that will not load is a dark stand-in with the same name, never a broken frame.
   const [failed, setFailed] = useState(false)
   const pluma = r.origin === 'pluma'
   const voice = r.kind === 'voice'
@@ -94,7 +97,7 @@ function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; na
         // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
         ? <img src={r.thumbUrl} alt={alt} loading={first ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
         : r.thumbUrl
-        ? <span role="img" aria-label={alt} data-testid="picture-failed" className="flex h-full w-full items-center justify-center pb-6" style={{ color: MUTED }}><PhotosIcon /></span>
+        ? <span role="img" aria-label={alt} data-testid="picture-failed" className="flex h-full w-full items-center justify-center pb-6" style={{ backgroundColor: MEDIA_GROUND, color: 'rgb(255 255 255 / 0.7)' }}><PhotosIcon /></span>
         // A video with no poster frame: the dark stand-in, still named for a screen reader.
         : <><NoPoster /><span className="sr-only">{alt}</span></>}
       {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small={small} />}

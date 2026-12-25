@@ -11,7 +11,7 @@ import { REACTION_MAX_SEC } from '../snap-rules.js'
 import { layersIn, useHistoryLayer } from './history-layer.js'
 import { formatWhen } from './format-when.js'
 import { advance, begin, isDone, isMoreUpThanAcross, isSwipeUp, lookAt, nextUnshown, progressLabel, sendsRecording, witnessPatch, type Look } from './witness-flow.js'
-import { noPosterBg } from './video-mark.js'
+import { MEDIA_GROUND } from './video-mark.js'
 import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap } from './recorder.js'
 import { voiceFormat } from './voice-format.js'
 import { meterWidth } from './hearing.js'
@@ -547,7 +547,6 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
 // Its box has the height of the stage or slide it is in, so the clip's max height holds and the whole frame shows.
 function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl' | 'posterUrl'>; label: string; onEnded?(): void }) {
-  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
   useEffect(() => {
@@ -564,7 +563,7 @@ function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl
       <video
         ref={ref} src={clip.videoUrl} poster={clip.posterUrl ?? undefined} aria-label={label}
         playsInline controls preload="auto" onEnded={onEnded} className="max-h-full max-w-full"
-        style={{ backgroundColor: clip.posterUrl ? undefined : noPosterBg(ink) }}
+        style={{ backgroundColor: clip.posterUrl ? undefined : MEDIA_GROUND }}
       />
       {blocked && (
         <button type="button" onClick={() => { setBlocked(false); void ref.current?.play() }} className="absolute inset-0 flex items-center justify-center text-lg">

@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 
 import { SnapDetail } from './snap-detail.js'
-import { NoticeSettings } from './notice-settings.js'
+import { NOTICE_LABELS, NoticeSettings } from './notice-settings.js'
 import { clientConfig, configure } from './config.js'
 import { DEFAULT_NOTICES, type NoticeKind } from '../notices.js'
 import { said } from '../../test/support/said.js'
@@ -84,10 +84,24 @@ describe('NoticeSettings', () => {
 
   it('draws a switch for each kind the app tells people about, "someone witnessed my snap" off', () => {
     setup()
-    expect(screen.getAllByRole('switch').map((s) => [s.getAttribute('aria-labelledby'), s.getAttribute('aria-checked')])).toEqual([
-      ['notice-shared', 'true'], ['notice-witnessed', 'false'], ['notice-reaction', 'true'], ['notice-comment', 'true'],
+    // The switches are the component library's rows now: each is named by its own visible words (it was an id made
+    // from the kind, `notice-shared`), so what is pinned is the name a screen reader says, in order, and its state.
+    expect(screen.getAllByRole('switch').map((sw) => [sw.textContent, sw.getAttribute('aria-checked')])).toEqual([
+      [NOTICE_LABELS.shared, 'true'], [NOTICE_LABELS.witnessed, 'false'], [NOTICE_LABELS.reaction, 'true'], [NOTICE_LABELS.comment, 'true'],
     ])
+    for (const k of kinds) expect(screen.getByRole('switch', { name: NOTICE_LABELS[k] })).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Someone witnessed my snap' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('group', { name: 'Notify me about' })).toBeInTheDocument()
+  })
+
+  it('the whole row is the switch: no bordered section, no switch smaller than its row', () => {
+    setup()
+    for (const sw of screen.getAllByRole('switch')) {
+      expect(sw.className).toContain('ss-switch-target')
+      expect(sw.closest('.ss-switch-row')).not.toBeNull()
+      expect(sw).toHaveTextContent(/\S/)
+    }
+    expect(screen.getByRole('region', { name: 'Notifications' }).getAttribute('style') ?? '').not.toContain('border')
   })
 
   it('saves a tap at once, and puts it back if the save fails', async () => {
@@ -99,7 +113,29 @@ describe('NoticeSettings', () => {
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }))
     await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'A comment' })) })
     expect(screen.getByRole('switch', { name: 'A comment' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('alert')).toHaveTextContent('did not save')
+    // Said in place: on the row that failed (the library's polite status line), and on no other row. It was one
+    // alert under the whole list, which did not say which switch went back.
+    const failed = screen.getByRole('switch', { name: 'A comment' }).closest('.ss-switch-row')!.querySelector('[role="status"]')!
+    expect(failed).toHaveTextContent('That did not save. Try again.')
+    expect(failed).toHaveAttribute('data-state', 'failed')
+    expect(screen.getAllByText('That did not save. Try again.')).toHaveLength(1)
+    // The next tap that saves clears it.
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ settings: { ...DEFAULT_NOTICES, comment: false } })))
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'A comment' })) })
+    expect(screen.getByRole('switch', { name: 'A comment' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByText('That did not save. Try again.')).toBeNull()
+  })
+
+  it('a second tap while one is saving is dropped, so two saves never cross', async () => {
+    let answer!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => { answer = r }))
+    setup()
+    fireEvent.click(screen.getByRole('switch', { name: 'A comment' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'A reaction' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('switch', { name: 'A reaction' })).toHaveAttribute('aria-checked', 'true')
+    await act(async () => { answer(new Response(JSON.stringify({ settings: { ...DEFAULT_NOTICES, comment: false } }))) })
+    expect(screen.getByRole('switch', { name: 'A comment' })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('takes the app\'s own words, its own extras, and Sign out', async () => {
@@ -107,7 +143,12 @@ describe('NoticeSettings', () => {
     setup({ labels: { shared: 'A new moment' }, onSignOut, children: <p>Allow notifications</p> })
     expect(screen.getByRole('switch', { name: 'A new moment' })).toBeInTheDocument()
     expect(screen.getByText('Allow notifications')).toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })) })
+    const out = screen.getByRole('button', { name: 'Sign out' })
+    // Sign out is the library's quiet second button, last on the page, after the switches and the app's extras.
+    expect(out.className).toContain('ss-btn')
+    expect(out).toHaveAttribute('data-look', 'second')
+    expect(screen.getByText('Allow notifications').compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await act(async () => { fireEvent.click(out) })
     expect(onSignOut).toHaveBeenCalled()
   })
 })

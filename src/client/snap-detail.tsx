@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation'
 import type { Member, MemberNames } from '../types.js'
 import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
 import { formatWhen } from './format-when.js'
-import { noPosterBg } from './video-mark.js'
+import { MEDIA_GROUND } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
 import { faceOf, listOf, otherIn, tonesOf } from './people.js'
 import { VoiceMedia } from './voice-media.js'
@@ -265,11 +265,11 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
       {!receipts && mine && !snap.witnessedBy && snap.witnessedAt && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Witnessed by {names[otherIn(names, me)]}</p>}
       {Object.keys(sharedTo).length > 0 && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Also in {listOf(Object.keys(sharedTo).map(linkedAppName))}</p>}
       {linkedTo.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {linkedTo.map((a) => (
-            <button key={a.id} type="button" disabled={sharing !== null} onClick={() => { void shareTo(a.id) }} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
+            <Button key={a.id} look="second" size="small" disabled={sharing !== null} onClick={() => { void shareTo(a.id) }}>
               {sharing === a.id ? `Sharing to ${a.name}` : `Share to ${a.name}`}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -400,7 +400,6 @@ const seenOrder = (by: Partial<Record<string, string>>) =>
   Object.entries(by).filter((e): e is [string, string] => typeof e[1] === 'string').sort((a, b) => a[1].localeCompare(b[1])).map(([k]) => k)
 
 function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
-  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   // Leaving the page must not leave the sound playing.
   useEffect(() => { const el = ref.current; return () => { el?.pause() } }, [])
@@ -408,7 +407,7 @@ function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
     <video
       ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
       playsInline controls preload="metadata" className="max-h-[70dvh] w-full"
-      style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
+      style={{ backgroundColor: snap.posterUrl ? undefined : MEDIA_GROUND }}
     />
   )
 }

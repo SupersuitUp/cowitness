@@ -9,6 +9,7 @@ vi.mock('next/link', () => ({
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { faceTones } from '@supersuit/components/face'
 import { SnapsArchive } from './snaps-archive.js'
+import { MEDIA_GROUND } from './video-mark.js'
 import { clientConfig, configure } from './config.js'
 import type { SnapRow } from '../format.js'
 
@@ -61,6 +62,18 @@ describe('SnapsArchive', () => {
   it('says so when there is nothing yet', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[]} />)
     expect(screen.getByText('Nothing shared yet. Add a snap from your day.')).toBeInTheDocument()
+  })
+
+  // Whether this person may share is the app's to say (`shares`, which CowitnessHome passes from `can.share`).
+  it('to a person who may only witness, the empty list never invites them to add a snap', () => {
+    render(<SnapsArchive me="cy" names={NAMES} rows={[]} shares={false} />)
+    expect(screen.getByText('Nothing shared yet. Moments people share show here.')).toBeInTheDocument()
+    expect(screen.queryByText(/Add a snap/)).toBeNull()
+  })
+
+  it('words the app gives for an empty list win, whoever is looking', () => {
+    render(<SnapsArchive me="cy" names={NAMES} rows={[]} shares={false} empty="All caught up." />)
+    expect(screen.getByText('All caught up.')).toBeInTheDocument()
   })
 
   it('marks a hidden snap for the member who hid it', () => {
@@ -243,12 +256,14 @@ describe('SnapsArchive, pictures that are slow, missing or broken', () => {
     expect(loading).toEqual([...Array(6).fill('eager'), ...Array(3).fill('lazy')])
   })
 
-  it('a picture that will not load becomes a quiet stand-in with the same name, and the tile still opens', () => {
+  it('a picture that will not load becomes a dark stand-in with the same name, and the tile still opens', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row({ caption: 'lunch' })]} />)
     fireEvent.error(screen.getByRole('img', { name: 'lunch' }))
     const standIn = screen.getByTestId('picture-failed')
     expect(standIn.tagName).toBe('SPAN')
     expect(standIn).toHaveAttribute('aria-label', 'lunch')
+    // The name in the foot is white, as on a photo, so the ground under it is the dark one in both looks.
+    expect(standIn.getAttribute('style')).toContain(MEDIA_GROUND)
     expect(document.querySelector('img')).toBeNull()
     expect(screen.getByRole('link')).toHaveAttribute('href', '/cowitness/s1')
     expect(screen.getByText('Ben')).toBeInTheDocument()
@@ -256,7 +271,7 @@ describe('SnapsArchive, pictures that are slow, missing or broken', () => {
 
   it('a video with no poster frame is the dark stand-in with its play mark, and is still named', () => {
     render(<SnapsArchive me="ana" names={NAMES} rows={[row({ kind: 'video', thumbUrl: null, caption: '', durationSec: 7 })]} />)
-    expect(screen.getByTestId('video-no-poster')).toBeInTheDocument()
+    expect(screen.getByTestId('video-no-poster').getAttribute('style')).toContain(MEDIA_GROUND)
     expect(screen.getByTestId('play-glyph')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Snap from Ben/ })).toBeInTheDocument()
   })

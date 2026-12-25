@@ -139,7 +139,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
       {can.share && <div className={queue.length > 0 ? 'mt-4' : ''}><AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} /></div>}
       {/* Said once: an empty list under it says the same thing in its own words. */}
       {queue.length === 0 && can.witness && (rows.length > 0 || !list) && <p className="px-[var(--ss-gutter,1rem)] pt-3 text-center text-[15px]" style={{ color: MUTED }}>Nothing waiting for you.</p>}
-      {list && <div className="mt-6"><SnapsArchive rows={rows} me={me} names={names} empty={empty} /></div>}
+      {list && <div className="mt-6"><SnapsArchive rows={rows} me={me} names={names} empty={empty} shares={can.share} /></div>}
       {witnessed > 0 && (
         // A quiet row: the number is how many are kept there, not how many wait, so it is in the words and never a badge.
         <div className={`px-[var(--ss-gutter,1rem)]${list ? '' : ' mt-4'}`}>
