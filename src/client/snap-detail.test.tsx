@@ -88,6 +88,15 @@ describe('SnapDetail', () => {
     expect(when.className).toContain('text-[14px]')
   })
 
+  it('a photo narrower than its frame stands on its own colours, not on flat bars, and no second picture is announced', () => {
+    const { container } = render(<SnapDetail snap={snap({ displayUrl: 'https://x.test/a.jpg?sig=1' })} me="ana" names={NAMES} />)
+    const ground = container.querySelector<HTMLElement>('[data-photo-ground]')!
+    expect(ground.style.backgroundImage).toContain('https://x.test/a.jpg?sig=1')
+    expect(ground).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.error(container.querySelector('[data-moment] img')!)
+    expect(container.querySelector('[data-photo-ground]')).toBeNull()
+  })
+
   it('an app\'s own control stands under the reply box, at the end of the words\' column, and a hidden moment has none', () => {
     const { container, unmount } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} foot={<button type="button">Paste</button>} />)
     const column = container.querySelector('[data-moment] > div:last-child')!

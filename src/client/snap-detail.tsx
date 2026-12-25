@@ -351,8 +351,15 @@ function SnapPhoto({ src, alt, onAgain }: { src: string | null | undefined; alt:
       </div>
     )
   }
-  // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-  return <img ref={askAgainIfMissed} src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="max-h-[70dvh] w-full object-contain" />
+  return (
+    <div className="relative">
+      {/* On a desktop a photo can be narrower than its frame. The room beside it is the photo's own colours, blurred, so the
+          words' column never moves when the photo lands. The same address, so nothing more is fetched; a phone never draws it. */}
+      <span data-photo-ground="" aria-hidden="true" className="absolute inset-0 hidden scale-125 bg-cover bg-center opacity-70 blur-3xl @min-[56rem]:block" style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
+      <img ref={askAgainIfMissed} src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="relative max-h-[70dvh] w-full object-contain" />
+    </div>
+  )
 }
 
 // Each witness's own seen, first seen first.
