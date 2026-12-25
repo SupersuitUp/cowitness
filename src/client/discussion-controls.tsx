@@ -1,15 +1,20 @@
 'use client'
 
-import { useInsertionEffect, useState, type CSSProperties, type TextareaHTMLAttributes } from 'react'
-import { DISCUSSION_EMOJIS, isSingleEmoji } from '../discussion.js'
-import { useCowitnessTheme } from './theme.js'
+import '@supersuit/components/reactions/styles.css'
+import { useState, type CSSProperties, type TextareaHTMLAttributes } from 'react'
+import { Reactions } from '@supersuit/components/reactions'
+import { Face } from '@supersuit/components/face'
+import { DISCUSSION_EMOJIS, isSingleEmoji, readEmoji } from '../discussion.js'
+import { fieldOn, useCowitnessTheme, type ThemeTokens } from './theme.js'
+import { faceOf, tonesOf } from './people.js'
 
 // Controlled components: the host retains permissions, transport, attachments and notifications.
 export function DiscussionInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const { ink: INK, serif: SERIF, hairline: HAIRLINE } = useCowitnessTheme()
+  const theme = useCowitnessTheme()
+  const { ink: INK, serif: SERIF, hairline: HAIRLINE } = theme
   return <textarea rows={2} {...props}
-    className={props.className ?? 'w-full resize-none rounded-2xl bg-white/70 px-4 py-3 text-[17px] leading-relaxed'}
-    style={{ color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ...props.style, fontSize: '17px', minHeight: '44px' }} />
+    className={props.className ?? 'w-full resize-none rounded-2xl px-4 py-3 text-[17px] leading-relaxed'}
+    style={{ backgroundColor: fieldOn(theme), color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ...props.style, fontSize: '17px', minHeight: '44px' }} />
 }
 
 export function DiscussionSend({ busy, canSend, onSend, style }: {
@@ -21,21 +26,10 @@ export function DiscussionSend({ busy, canSend, onSend, style }: {
     style={{ backgroundColor: INK, color: ON_INK, ...style, minHeight: 44 }}>{busy ? 'Sending' : 'Send'}</button>
 }
 
-/** The last grapheme typed into the free pick, so a keyboard that inserts beside earlier text still works. */
-function lastGrapheme(text: string): string {
-  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
-  if (!Seg) return text.trim()
-  const parts = [...new Seg(undefined, { granularity: 'grapheme' }).segment(text.trim())]
-  return parts.length ? parts[parts.length - 1].segment : ''
-}
-
-// A + that becomes a field for the phone's own emoji keyboard and hands back exactly one emoji.
-// Exported so a host with its own reaction row (a game, a card) gets the same pick without
-// rebuilding it; anything typed that is not one emoji is ignored.
-export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairline: hairlineProp, label = 'Add any emoji', overflow }: {
+/** A + that becomes a field for the phone's own emoji keyboard and hands back exactly one emoji; anything else typed is
+ *  ignored. @deprecated `EmojiReactions` with `anyEmoji` holds this pick in its tray. Kept for a host with a row of its own. */
+export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairline: hairlineProp, label = 'Add any emoji' }: {
   onPick(emoji: string): void; busy?: boolean; style?: CSSProperties; accent?: string; hairline?: string; label?: string
-  /** In a reaction row, past the fifth chip: hidden behind More on a screen under 360 px. */
-  overflow?: boolean
 }) {
   const theme = useCowitnessTheme()
   const accent = accentProp ?? theme.accent
@@ -43,14 +37,14 @@ export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairlin
   const [picking, setPicking] = useState(false)
   const [draft, setDraft] = useState('')
   const close = () => { setPicking(false); setDraft('') }
-  if (!picking) return <button type="button" data-overflow={overflow ? '' : undefined} disabled={busy} aria-label={label} title="Any emoji" onClick={() => setPicking(true)}
-    className="rounded-full border px-3 text-xl disabled:opacity-40"
+  if (!picking) return <button type="button" disabled={busy} aria-label={label} title="Any emoji" onClick={() => setPicking(true)}
+    className="rounded-full border px-0 text-xl disabled:opacity-40"
     style={{ borderColor: hairline, ...style, minHeight: 44, minWidth: 44 }}>+</button>
-  return <input autoFocus type="text" data-overflow={overflow ? '' : undefined} value={draft} disabled={busy} aria-label="Pick any emoji" placeholder="Any emoji"
+  return <input autoFocus type="text" value={draft} disabled={busy} aria-label="Pick any emoji" placeholder="Any emoji"
     enterKeyHint="done" autoComplete="off" autoCorrect="off" spellCheck={false}
     onChange={(e) => {
-      const emoji = lastGrapheme(e.target.value)
-      if (!isSingleEmoji(emoji)) { setDraft(e.target.value); return }
+      const emoji = readEmoji(e.target.value)
+      if (!emoji) { setDraft(e.target.value); return }
       close(); onPick(emoji)
     }}
     onBlur={close} onKeyDown={(e) => { if (e.key === 'Escape') close() }}
@@ -58,63 +52,54 @@ export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairlin
     style={{ borderColor: accent, ...style, minHeight: 44, width: 120, fontSize: 20 }} />
 }
 
-// The six quick picks come first, then any other emoji someone has already used here, in the
-// order it first appeared, so a free pick is visible and tappable by everyone. `anyEmoji` adds a
-// free pick: a + that opens the phone's own emoji keyboard and accepts one emoji (us-template#7).
-// It is opt-in because a host whose server still checks the six would refuse the pick; turn it on
-// once the host validates with isSingleEmoji.
-export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji, onToggle, style, accent: accentProp, hairline: hairlineProp }: {
-  me: string; names: Record<string, string>; marks: { by: string; emoji: string }[];
-  busy?: boolean; existingOnly?: boolean; anyEmoji?: boolean; onToggle(emoji: string, value: boolean): void; style?: CSSProperties
-  accent?: string; hairline?: string
-}) {
-  const theme = useCowitnessTheme()
-  const accent = accentProp ?? theme.accent
-  const hairline = hairlineProp ?? theme.hairline
-  const quick = DISCUSSION_EMOJIS as readonly string[]
-  const extras = [...new Set(marks.map((r) => r.emoji))].filter((e) => !quick.includes(e) && isSingleEmoji(e))
-  const [open, setOpen] = useState(false)
-  useReactionRowSheet()
-  const chips = [...quick, ...extras].flatMap((emoji) => {
-    const people = [...new Set(marks.filter((r) => r.emoji === emoji).map((r) => r.by))]
-    if (existingOnly && !people.length) return []
-    const mine = people.includes(me)
-    return [(overflow: boolean) => <button key={emoji} type="button" disabled={busy} aria-pressed={mine} data-overflow={overflow ? '' : undefined}
-      aria-label={existingOnly ? `${emoji} · ${people.map((m) => names[m] ?? m).join(', ')}` : `${mine ? 'Remove' : 'Add'} ${emoji}`}
-      title={people.map((m) => names[m] ?? m).join(', ')} onClick={() => onToggle(emoji, !mine)}
-      className="rounded-full border px-3 text-xl disabled:opacity-40"
-      style={{ borderColor: mine ? accent : hairline, ...style, minHeight: 44, minWidth: 44 }}>
-      {emoji}{people.length > 0 && <span className="ml-1 text-sm">{people.length}</span>}
-    </button>]
-  })
-  if (anyEmoji && !existingOnly) chips.push((overflow) => <EmojiFreePick key="any" overflow={overflow} busy={busy} accent={accent} hairline={hairline} style={style}
-    onPick={(emoji) => { if (!marks.some((r) => r.by === me && r.emoji === emoji)) onToggle(emoji, true) }} />)
-  const more = chips.length > NARROW_SHOWN && !open
-  return <div className="flex flex-wrap gap-1" role="group" aria-label={existingOnly ? 'Reactions' : 'Choose a reaction'}
-    data-reaction-row="" data-open={open ? '' : undefined}>
-    {chips.map((chip, i) => chip(i >= NARROW_SHOWN))}
-    {more && <button type="button" data-reaction-more="" aria-label="More reactions" aria-expanded={false} onClick={() => setOpen(true)}
-      className="rounded-full border px-3 text-sm disabled:opacity-40"
-      style={{ borderColor: hairline, ...style, minHeight: 44, minWidth: 44 }}>More</button>}
-  </div>
+// The colours the library's part reads, for a look that is not the library's own theme. A look made of the library's
+// variables (LIBRARY_THEME) needs none: the page already holds them, by day and by night.
+function lookOf(t: ThemeTokens, accent?: string, onMedia?: boolean): Record<string, string> {
+  if (onMedia) return { '--foreground': '#ffffff', '--muted-foreground': '#ffffffcc', '--accent-ink': '#ffffff', '--ring': '#ffffff' }
+  const own: Record<string, string> = accent && !accent.includes('--accent-ink') ? { '--accent-ink': accent } : {}
+  if (t.ink.includes('--foreground')) return own
+  return { '--foreground': t.ink, '--muted-foreground': t.muted, '--accent-ink': t.accent, '--border': t.hairline, '--popover': fieldOn(t), '--ring': t.ink, ...own }
 }
 
-// UNDER 360 PX THE ROW IS FIVE AND A MORE CHIP (cowitness#13, the owner's decision: "On screens under 360 px the reaction row
-// now shows five reactions and a More chip that opens the rest. Wider screens are unchanged."). Six quick picks and the +
-// wrapped their last chip onto a line of their own on a 320 px phone. The width is a media query in one sheet in the page's
-// head (as the karaoke word states are), never a measurement of the row, so it holds at every width with no reflow loop.
-const NARROW_SHOWN = 5
-const ROW_SHEET_ID = 'cowitness-reaction-row'
-export const REACTION_ROW_CSS = '@media (max-width: 359.98px) { [data-reaction-row]:not([data-open]) > [data-overflow] { display: none !important; } }\n'
-  + '@media (min-width: 360px) { [data-reaction-row] > [data-reaction-more] { display: none !important; } }'
-function useReactionRowSheet() {
-  useInsertionEffect(() => {
-    if (typeof document === 'undefined' || document.getElementById(ROW_SHEET_ID)) return
-    const el = document.createElement('style')
-    el.id = ROW_SHEET_ID
-    el.textContent = REACTION_ROW_CSS
-    document.head.appendChild(el)
-  }, [])
+/** What people gave a thing, and one small way to give one: the component library's `Reactions`, with the six quick picks
+ *  every host shares. At rest it is only what was given and a smiley; the picks wait in a tray (0.10.0). */
+export function EmojiReactions({ me, names, marks, busy, existingOnly, addOnly, anyEmoji, onToggle, quiet, picksShown, onMedia, label, reactLabel, accent }: {
+  me: string; names: Record<string, string>; marks: { by: string; emoji: string }[]
+  busy?: boolean; onToggle(emoji: string, value: boolean): void
+  /** Only what was given, with no way to add one here. */
+  existingOnly?: boolean
+  /** The smiley alone, for the end of a line that is already there (a message's name). Draw what was given with
+   *  `existingOnly` under the words. */
+  addOnly?: boolean
+  /** The tray ends in a + that opens the phone's own emoji keyboard and accepts one emoji (us-template#7). Opt-in, because a
+   *  host whose server still checks the six would refuse the pick; turn it on once the host validates with isSingleEmoji. */
+  anyEmoji?: boolean
+  /** Under a message, where the row repeats: the smiley alone, never the word React. */
+  quiet?: boolean
+  /** The picks stay on the page. For a screen that is there to react, never under something being read. */
+  picksShown?: boolean
+  /** Over a picture or a video, which is dark in every look: white. */
+  onMedia?: boolean
+  /** The row's name for a screen reader. Default "Reactions". */
+  label?: string
+  /** The smiley's name for a screen reader. Default "React". */
+  reactLabel?: string
+  accent?: string
+  /** @deprecated No effect since 0.10.0: nothing here has an outline. */
+  hairline?: string
+  /** @deprecated No effect since 0.10.0. */
+  style?: CSSProperties
+}) {
+  const theme = useCowitnessTheme()
+  // Between two people the tint already says whose it is. With more, the chip carries the faces of the others who gave it.
+  const many = Object.keys(names).length > 2
+  const tones = many ? tonesOf(names) : {}
+  return <div style={{ display: 'contents', ...lookOf(theme, accent, onMedia) } as CSSProperties}>
+    <Reactions me={me} names={names} marks={marks.filter((r) => isSingleEmoji(r.emoji))} quick={DISCUSSION_EMOJIS} busy={busy} onToggle={onToggle}
+      {...(many ? { face: (id: string) => <Face person={faceOf(names, id)} tone={tones[id]} size={20} short /> } : {})}
+      givenOnly={existingOnly} addOnly={addOnly} quiet={quiet} picksShown={picksShown} readEmoji={anyEmoji ? readEmoji : undefined}
+      words={{ ...(label ? { given: label } : {}), ...(reactLabel ? { react: reactLabel } : {}) }} />
+  </div>
 }
 
 // Raw strings preserve hosts' existing keys and formats. Storage is optional; a stale successful

@@ -1,8 +1,17 @@
 'use client'
+import '@supersuit/components/button/styles.css'
+import '@supersuit/components/card/styles.css'
+import '@supersuit/components/face/styles.css'
+import '@supersuit/components/prints/styles.css'
+import '@supersuit/components/row/styles.css'
+import { Button } from '@supersuit/components/button'
+import { Card } from '@supersuit/components/card'
+import { Prints } from '@supersuit/components/prints'
+import { Row, RowList } from '@supersuit/components/row'
 import { openMic } from '@supersuit/components/voice-field'
 import { clientConfig } from './config.js'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames, TagChoice } from '../types.js'
@@ -20,11 +29,14 @@ import { sendHeldVoiceSnaps } from './voice-snap.js'
 import { clientFeatures } from './config.js'
 import { indexedDbVault, memoryVault } from './recording-vault.js'
 import { useCowitnessTheme } from './theme.js'
+import { bylineLabel } from './byline.js'
+import { faceOf, listOf, tonesOf } from './people.js'
 
-// Inside Cowitness: Witness (N) at the top when anything is waiting, then Add a snap, then what
-// is still open. Witnessed snaps live on their own shelf, one link away (with the `home: 'today'`
-// option: the last 24 hours, and everything older on the shelf, named Earlier). The session opens over this page as a history layer, and the tap on Witness is the
-// user gesture it starts from: the microphone is asked for inside `witness`, in that same tap,
+// Inside Cowitness, people first: what someone just shared lies at the top as photo prints with their face on it, and one
+// button opens them. Then one row of ways to share, then what is still open. With nothing waiting, the row leads.
+// Witnessed snaps live on their own shelf, one row away (with the `home: 'today'` option: the last 24 hours, and
+// everything older on the shelf, named Earlier). The session opens over this page as a history layer, and the tap on
+// Witness is the user gesture it starts from: the microphone is asked for inside `witness`, in that same tap,
 // because a phone only grants it there.
 // `can` is what the app says this person may do: someone who only witnesses is offered no share
 // sheet and is never asked to share, and someone who only shares is not told what is waiting.
@@ -38,12 +50,18 @@ export function StreakNote() {
 
 // `timeZone` is the zone the streak is counted in, one for everyone or one per member; without it
 // the strip counts the phone's own calendar day (`StreakStrip` says what that costs).
-export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can = { share: true, witness: true }, tagChoices, languages, timeZone }: {
+export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can = { share: true, witness: true }, tagChoices, languages, timeZone, list = true, underShare, aside }: {
   rows: SnapRow[]; streak: SnapRow[]; witnessed: number; queue: SnapView[]; me: Member; names: MemberNames
   can?: { share: boolean; witness: boolean }; tagChoices?: TagChoice[]; languages?: readonly string[]
   timeZone?: StreakZones
+  /** false: what waits and the ways to share, with no list of snaps under them, for a page that draws its own. */
+  list?: boolean
+  /** One more way to share, the app's own, drawn under the row of ways. */
+  underShare?: ReactNode
+  /** What the app adds under it all on a phone, and beside the pictures on a desktop: its reminders, what the screen is for. */
+  aside?: ReactNode
 }) {
-  const { serif: SERIF, muted: MUTED, onInk: ON_INK, accent: ACCENT } = useCowitnessTheme()
+  const { muted: MUTED } = useCowitnessTheme()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   // A held voice note the server refused for good is let go; the person is told once, in one line.
@@ -93,33 +111,58 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   const today = clientFeatures().home === 'today'
   const shelfName = today ? 'Earlier' : 'Witnessed'
   const empty = today ? 'Nothing shared in the last day.' : witnessed > 0 ? 'All caught up.' : undefined
+  // Worked out once for a queue: the card is not drawn again while the session over it changes.
+  const { from, prints } = useMemo(() => {
+    const tones = tonesOf(names)
+    return {
+      from: [...new Set(queue.map((q) => bylineLabel(q, me, names)))],
+      // What the first tap opens lies on top. A print with no picture is a slip with its words on it.
+      prints: queue.slice(0, 3).map((q) => ({
+        id: q.id, src: q.thumbUrl, by: faceOf(names, q.by), tone: tones[q.by],
+        words: q.voice?.text || (q.kind === 'voice' ? 'A voice note' : q.caption || (q.kind === 'video' ? 'A video' : 'A photo')),
+      })),
+    }
+  }, [queue, me, names])
+  const waits = queue.length > 0
   return (
     <>
-      {clientFeatures().streak !== false && <div className="mb-4"><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
-      <div className="px-4">
-        {queue.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="flex h-16 w-full items-center justify-center rounded-2xl text-xl transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-            style={{ backgroundColor: ACCENT, color: ON_INK, fontFamily: SERIF, fontWeight: 500 }}
-          >
-            Witness ({queue.length})
-          </button>
-        ) : can.witness ? (
-          <p className="py-2 text-center text-[15px]" style={{ color: MUTED, fontFamily: SERIF }}>Nothing waiting for you.</p>
-        ) : null}
+      {/* From 1024 px, two columns: what waits and then the pictures, large; beside them the ways to share, the streak, the
+          shelf and what the app adds. Every piece is in the document in the phone's order, and is only placed. */}
+      <div className={list ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] lg:items-start' : ''}>
+        {clientFeatures().streak !== false && <div className={`mb-4${list ? ` ${SIDE} lg:row-start-2 lg:mt-6 lg:mb-0` : ''}`}><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
+        {waits && (
+          <div className={`px-[var(--ss-gutter,1rem)]${list ? ` ${MAIN} lg:row-start-1` : ''}`}>
+            {/* The whole card opens it for a finger; the button is the one control a keyboard and a screen reader meet. */}
+            <div className="cursor-pointer" onClick={() => setOpen(true)}>
+              <Card
+                lead={<Prints prints={prints} />}
+                title={queue.length === 1 ? '1 new moment' : `${queue.length} new moments`}
+                line={`From ${listOf(from, 3)}`}
+                actions={<Button look="accent" aria-label={`Witness (${queue.length})`} onClick={(e) => { e.stopPropagation(); setOpen(true) }}>Witness</Button>}
+              />
+            </div>
+          </div>
+        )}
+        {(can.share || dropped) && (
+          <div className={`${waits ? 'mt-4' : ''}${list ? ` ${SIDE} lg:row-start-1 lg:mt-0` : ''}`.trim()}>
+            {dropped && <p role="status" className="mb-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
+            {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list} />}
+            {can.share && underShare != null && <div className="mt-2 px-[var(--ss-gutter,1rem)]">{underShare}</div>}
+          </div>
+        )}
+        {/* Said once: an empty list under it says the same thing in its own words. */}
+        {!waits && can.witness && (rows.length > 0 || !list) && <p className={`px-[var(--ss-gutter,1rem)] pt-3 text-center text-[15px]${list ? ` ${MAIN} lg:row-start-1 lg:min-h-11 lg:text-left` : ''}`} style={{ color: MUTED }}>Nothing waiting for you.</p>}
+        {list && <div className={`mt-6 ${MAIN} lg:row-start-2 lg:row-span-2`}><SnapsArchive rows={rows} me={me} names={names} empty={empty} shares={can.share} /></div>}
+        <div className={list ? `flex flex-col gap-6 ${SIDE} lg:row-start-3 lg:mt-6` : 'flex flex-col gap-6'}>
+          {witnessed > 0 && (
+            // A quiet row: the number is how many are kept there, not how many wait, so it is in the words and never a badge.
+            <div className={`px-[var(--ss-gutter,1rem)]${list ? '' : ' mt-4'}`}>
+              <RowList look="card"><Row title={shelfName} second={`${witnessed === 1 ? '1 moment' : `${witnessed} moments`} ${today ? 'older than a day' : 'you have seen'}`} href={`${clientConfig().pageBase}/witnessed`} linkAs={Link} end={{ chevron: true }} /></RowList>
+            </div>
+          )}
+          {aside}
+        </div>
       </div>
-      {dropped && <p role="status" className="mt-2 px-4 text-center text-sm" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
-      {can.share && <div className="mt-4"><AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} /></div>}
-      <div className="mt-6">
-        <SnapsArchive rows={rows} me={me} names={names} empty={empty} />
-      </div>
-      {witnessed > 0 && (
-        <p className="text-center">
-          <Link href={`${clientConfig().pageBase}/witnessed`} className="inline-flex h-11 items-center px-3 text-sm" style={{ color: MUTED }}>{shelfName} ({witnessed}) ›</Link>
-        </p>
-      )}
       {open && (
         <WitnessSession
           queue={queue} me={me} names={names}
@@ -132,3 +175,6 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
     </>
   )
 }
+// Each piece carries the page's gutter on both sides, so the second column is pulled back over one of the two between them.
+const MAIN = 'lg:col-start-1'
+const SIDE = 'lg:col-start-2 lg:-ml-[var(--ss-gutter,1rem)]'

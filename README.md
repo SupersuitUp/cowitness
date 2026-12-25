@@ -16,12 +16,16 @@ uploaded, what each moment becomes for the people told, and how it looks.
 npm install @supersuit/cowitness
 ```
 
-Peers: `react` and `react-dom` 19, `next` 16, and `firebase-admin` 13 for the server entry. With
-Tailwind 4, add to the stylesheet that imports Tailwind:
+Peers: `react` and `react-dom` 19, `next` 16, `@supersuit/components` 0.9 (the buttons, cards, faces, prints and rows
+the screens are drawn with), and `firebase-admin` 13 for the server entry. With Tailwind 4, add to the stylesheet that
+imports Tailwind:
 
 ```css
 @source "../node_modules/@supersuit/cowitness/dist";
 ```
+
+The screens import the component library's styles they need themselves (button, card, face, prints, row, voice field),
+so an app imports none of them for Co-witness.
 
 ## Three entry points
 
@@ -162,8 +166,10 @@ The package hands these security decisions to the host, and cannot check them fo
 
 ## Options
 
-With no options the package is exactly what 0.1.3 was; every new field is optional and written
+With no options the server is exactly what 0.1.3 was; every new field is optional and written
 only by an app that turned its option on. This holds for every request 0.1.3's own client sends.
+The screens kept the same promise until 0.10.0, which gave every one of them a new look on purpose.
+Since then, with no options the screens are what 0.10.0 draws: an option that is off still never shows.
 One request it did not send is now refused: with the options off, a filing body that carries
 a `justUs` other than `false` or `null`, or any `tags` but `null`, answers 400 rather than being filed with the field ignored, because an app
 that sends them believes the option is on, and ignoring the flag would show a private snap to
@@ -184,13 +190,13 @@ so is an option turned on without the host part it needs.
 | `streak: { ..., graceDays: 0 }` | Turns off the grace period. By default one missed day is held open through the whole next day: sharing that day keeps the streak, the missed day is not counted, and two missed days in a row end it. | none | `1` on both kinds | none |
 | `streak: false` | No streak anywhere: the home draws no streak strip and `listCowitness` sends no streak rows, for an app where a streak that breaks on a hard day would read as guilt. | none | `{ kind: 'each-and-together' }` | none |
 | `carousels: true` | A member picks up to ten photos and videos for one snap; the sheet shows them as a strip to reorder or trim, and the snap draws them as a carousel. The Witness walk shows every one of them before the snap can be marked seen: a sideways swipe or a dot goes between them, and its button reads "Next picture" until each has been on screen. A list tile says how many the snap holds (`SnapRow.pictures`, only on a snap of several). The library is ONE button, "Share one or more photos or videos", in place of Photo and Video. One picture sends as it always did. | none (`media.fileMore` optional; a pipeline that ignores `into.ref` needs it) | off | `more`, only on a snap of several |
-| `wide: true` | The screens use a wide window: from 640 px the archive shows 4 tiles a row and from 1024 px 5, and the share buttons sit side by side. A phone sees no change. | none | off | none |
+| `wide: true` | Nothing since 0.10.0: every app's screens use a wide window, with or without it. Still accepted, so a setting that has it does not fail. | none | off | none |
 | `autoAdvance: true` | The witness session shows an Auto next switch. It starts off, and each person's choice is kept on their phone. On, a photo moves to the next snap after 8 quiet seconds (`AUTO_ADVANCE_SEC`), shown as "Next in Ns"; a video moves when it ends; a voice snap waits for Next. The countdown stops while the person types, talks, reacts or saves. | none | off | none |
 | `reviewAtEnd: true` | The end of a witness session lists the snaps just witnessed, each one tap from its own page to react or comment, and stays open until Close. Off, "You're all caught up" closes itself after two seconds. | none | off | none |
 | `doubleCamera: false` | The share sheet stops offering the double camera. | none | on | none |
 | `home: 'today'` | The home holds the last 24 hours, witnessed or not, and the shelf (`listWitnessed`, the link reads "Earlier") holds everything older. Nothing is deleted; the streak still counts every snap. | none | `'open'`: the home holds what nobody has witnessed yet | none |
 | `links: { self, apps }` | A person links their account here with their account in another app built on Cowitness, and shares a moment of their own into it, under their own name: a switch on the share sheet ("Also share to <app>", unticked every time) and a "Share to <app>" on each of their own moments. See [Linked apps](#linked-apps-also-share-to). | `links`: `collection`, `isMember()`, and to receive, `photoTicket()` and `videoTicket()` | `false` | `sharedTo` on a snap shared out, only when shared |
-| `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when, and shows everyone every reaction with who gave it, voice reactions included. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
+| `receipts: true` | The snap page tells the person who shared it who witnessed it, each with when. Who gave each reaction is on the reaction itself, for everyone, with this option on or off. Who witnessed a snap is sent to its sharer only: anyone else's phone gets their own seen and nothing more, whatever the options. | none | off | `witnessedBy` in the each-other kind too (each person's first seen) |
 | `sharedDiscussion: true` | A moment's conversation is the shared discussion: the same replies, quotes, voice notes and reactions as every other discussion in the app, on the moment screen and in a witness session. See [One conversation under a moment](#one-conversation-under-a-moment). | `discussion`: `tile` and `of()`; on the screens, `config.discussion.apiBase` | off | none on a snap; the discussion's own record |
 | `home: 'open-or-recent'` | The home holds everything not yet witnessed, whatever its age, and everything shared in the last 48 hours, witnessed or not. The shelf (`listWitnessed`, "Witnessed") holds only what is both witnessed and older. Nothing is deleted. | none | `'open'` | none |
 | `plumaPosts: true` | Lets a member's Pluma file moments through the pluma door; see [Pluma posts](#pluma-posts). | `pluma`: `switches`, `collection` and `pairUrl()` (`member()` and `check()` are optional; `members` limits who may turn it on), and `viewers()` to say who sees them | off | `origin: 'pluma'` and `extra`, only on a pluma moment |
@@ -226,7 +232,8 @@ const told = await createNoticeSettings(host).hears(noticeKindOf('reacted'), may
 
 `NoticeSettings({ initial, labels?, onSignOut?, children? })`: `initial` is
 `{ kinds: store.noticeKinds(), settings: await store.noticeSettings(me) }`; each tap saves at once and
-is put back if the save fails. `labels` words a kind the app's own way (`{ shared: 'A new moment' }`);
+is put back if the save fails, which is said on the row it happened to. The switches are the component
+library's rows: the whole row is the switch, named by its words. `labels` words a kind the app's own way (`{ shared: 'A new moment' }`);
 `children` holds the app's own extras (its notification permission); `onSignOut` draws Sign out.
 
 A notice can show the snap it is about: `store.noticeImage(snap)` answers a signed URL for a photo's
@@ -572,6 +579,24 @@ components, because `renderThread` is a function:
 </CowitnessProvider>
 ```
 
+**An app that keeps its colours in the component library's theme passes `LIBRARY_THEME`**, and Co-witness then
+follows the app between day and night with nothing drawn again:
+
+```tsx
+import { LIBRARY_THEME } from '@supersuit/cowitness' // also from '@supersuit/cowitness/client'
+
+<CowitnessProvider config={config} theme={LIBRARY_THEME}>...</CowitnessProvider>
+```
+
+Every token in it is a variable that `appTheme` (`@supersuit/components/theme`) sets on the page, so it holds no colour
+of its own. The root entry is plain, so a server layout can import it and hand it to the app's own client component.
+An app with its own fixed colours passes them as before, and is drawn in those colours in both looks. The camera and
+the witness walk are dark in both looks, whatever the theme.
+
+**`names` is in the order people joined, the same on every screen.** A person is drawn as a face, in a colour worked
+out from `names` in the order it is handed in. Handed in join order, a person who joins takes a free colour and nobody
+already there changes theirs. Handed in another order on another screen, a person is one colour here and another there.
+
 **Config: pass every value, because nothing defaults.** The package cannot guess where an app
 mounted its routes or what it calls things, so a missing value is a wrong address, not a fallback.
 
@@ -583,7 +608,7 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `vaultName` | The IndexedDB database spoken reactions wait in until the server has them. An app that held recordings before it used this package passes the name it always used. |
 | `renderThread` | Draws the conversation under a snap, so messages look like every other conversation in the app. |
 | `transcribeUrl` | Optional. An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under the take in a moment's reply box (`SnapReplyField`) and go with the recording, so it is filed written down. |
-| `features` | Optional. The options, the same value the host has. Absent: none, and the screens are exactly 0.1.3's. A screen given different options from the server offers what the server refuses. |
+| `features` | Optional. The options, the same value the host has. Absent: none, and the screens are the plain ones (as 0.10.0 draws them). A screen given different options from the server offers what the server refuses. |
 
 `renderThread` is given `ThreadSlotProps`:
 
@@ -630,11 +655,12 @@ never transcribes it again. Without it, typed words go as a typed reply and the 
 `startAfterFirst` (optional) is for an item whose own words are the conversation's first message, drawn by the app
 above (a question): the conversation starts after it, and the compact count leaves it out. `pinned` (optional,
 `{ id, label }`) draws one message first under `label` (an answer marked This helped) and not again in its place; it
-keeps its address (`#m-<id>`) and its reactions. A pinned id no longer in the conversation pins nothing. A message with
+keeps its address (`#m-<id>`) and its reactions. `mark` (`{ by, emoji }`, optional) names the reaction that pinned it,
+which is then not drawn again beside a label that says the same. A pinned id no longer in the conversation pins nothing. A message with
 no id is still addressed by its place in the whole conversation, so neither option points a reaction at another
 message. An app never hides a row with a selector over this markup or draws a message twice (family-template#33).
 
-On any screen the discussion is a reading column at most 640 px wide, centered. A posted voice reply is one bubble
+On any screen the discussion is a reading column at most 640 px wide, from the page's own edge. A posted voice reply is one bubble
 (`VoiceBubble`, at most 400 px wide): a round play button, the recording's waveform filling in the accent as it plays,
 and the time left, with its transcript, "Writing down what was said…" or the failure and Try again inside the same
 bubble. The waveform is the recording's own shape: the phone reads 32 levels from the decoded take and sends them as
@@ -660,15 +686,17 @@ their authorization, send transport and attachments. `readDiscussionDraft`, `wri
 and `clearDiscussionDraft(key, sentText)` preserve existing session-storage keys and avoid
 clearing newer words after a slower send. Scope draft keys to the person and content item.
 
-`EmojiReactions({me, names, marks, onToggle, busy?, existingOnly?, anyEmoji?, accent?, hairline?})` draws
-the shared six quick picks with pressed state, counts and names, followed by any other emoji
-someone has already used on that item. On a screen under 360 px it shows the first five and a
-**More** chip that opens the rest; from 360 px every chip shows and More does not. `anyEmoji` adds a free pick: a **+** that opens the phone's
+`EmojiReactions({me, names, marks, onToggle, busy?, existingOnly?, anyEmoji?, quiet?, picksShown?, onMedia?, label?, reactLabel?, accent?})`
+is the component library's `Reactions` with the six quick picks every host shares. At rest it shows only what people gave,
+as small chips, and one smiley; a tap on the smiley opens the picks in a tray that floats over the page. Use `quiet` under a
+message (the smiley alone), `picksShown` on a screen that is there to react, and `onMedia` over a picture or a video. `anyEmoji`
+ends the tray in a **+** that opens the phone's
 own emoji keyboard and sends one emoji. It is opt-in because the host's server has to accept the
 pick: validate a reaction with `isSingleEmoji(value)` from the root entry (one emoji grapheme, a
 flag, a keycap, skin tones and ZWJ sequences included; words and two emoji refused) rather than
-membership in `DISCUSSION_EMOJIS`, which stays as the quick-pick list. Cowitness's own snap rules
-already do. Standalone screens may pass their own accent and hairline without configuring Cowitness. Pure `appendCommentOnce` and
+membership in `DISCUSSION_EMOJIS`, which stays as the quick-pick list. `readEmoji(typed)`, beside it, returns the one emoji in what
+somebody typed, for a host that draws the library's `Reactions` itself. Cowitness's own snap rules
+already do. A standalone screen may pass its own accent without configuring Cowitness. Pure `appendCommentOnce` and
 `setEmojiReaction` in the root entry provide retry-id and toggle rules; hosts supply any passage
 anchor comparison and persist inside their own transaction.
 
@@ -745,7 +773,7 @@ The look travels by React context, so it reaches only the parts drawn inside the
 A Cowitness part drawn outside any provider (a `DiscussionInput` on a page of the app's own, say)
 draws the defaults, on the server and in the browser alike, so the page hydrates cleanly and one
 request's look never reaches another. To give such a part the app's look, wrap it in the provider,
-or pass its colours as props where it takes them (`EmojiReactions`, `EmojiFreePick`, `style`). An
+or pass its colours as props where it takes them (`EmojiReactions` `accent`, `EmojiFreePick`, `style`). An
 app's own component can read the look in force with `useCowitnessTheme()`.
 
 `setTheme()` is deprecated. It used to be how the provider set the look, in module variables a
@@ -756,7 +784,7 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 |---|---|
 | `serif` | The font stack for headings and captions. |
 | `bg` | The page background, and the background a double-camera snap is drawn on. |
-| `ink` | Text and the full-screen backdrop. Must be `#rrggbb`: a video with no poster is drawn in ink at 90%. |
+| `ink` | Text. `#rrggbb` or a CSS variable. |
 | `muted` | Secondary text. |
 | `hairline` | Dividers and borders. |
 | `onInk` | Text drawn on top of ink. |
@@ -765,6 +793,11 @@ provider; on a server it is ignored with a warning. Pass `theme` to `CowitnessPr
 | `accentSoft` | The softer accent a failed-save note is written in. |
 | `danger` | Destructive actions and errors. |
 | `placeholder` | The hint text inside an empty field. |
+| `field` | Optional. The fill of a box a person writes in. An app whose page is a CSS variable names it (`LIBRARY_THEME` does). |
+
+One colour is not in the theme, because it is the same in both looks: the ground behind white marks where there is no
+picture (a video with no poster frame, a picture that did not load). It is `var(--media-ground, #26211e)`. An app that
+sets `--media-ground` in its CSS must keep it dark: the play mark, the length and the name on it are white.
 
 `rows`, `streak`, `witnessed` and `queue` come from `store.listCowitness(me)` in a server
 component. `names` maps each member key to a display name and is passed from the server, so names
@@ -786,6 +819,11 @@ it is.
 
 ### The screens with options
 
+- `CowitnessHome` draws two columns from 1024 px: what waits and the pictures, and beside them the ways to share, the
+  streak, the shelf and `aside`, the app's own part (its reminders, what the screen is for), which a phone draws under it
+  all. `underShare` is one more way to share, under the row of ways. Give the page the shell's `wide`.
+- `CowitnessHome` takes `list` (default true). `list={false}` draws what waits, the ways to share and the shelf row, with
+  no list of snaps under them, for a page that draws its own list. With nothing waiting it then says so itself.
 - `CowitnessHome` takes `can` (`{ share, witness }`, from `store.whoAmI(me)`; default both), so a
   person who only witnesses is never offered the share sheet and is shown no household streak, and a
   person who only shares is not told what is waiting. `tagChoices` (from `store.tagChoices()`) is the
@@ -801,6 +839,7 @@ it is.
   gap on every day its owner shared only late, and shows that owner's streak and the together
   streak as broken when neither is. The household streak (`streak: { kind: 'household' }`) has
   always counted in its rule's own zone and ignores this prop.
+- `SnapDetail` takes `foot`, the app's own control under the reply box (a Paste button, say).
 - `SnapDetail` and `SnapsArchive` take `tagLabels` (each tag id's label), and show a snap's tags
   only when it is given.
 - `AddSnap` takes `shares`: "just us" is offered only when it is true, because the server refuses
@@ -829,7 +868,7 @@ it is.
 - `NoticeSettings` is a person's Settings: the notice switches, the app's extras and Sign out. See
   [Notice settings](#notice-settings-and-the-picture-on-a-notice).
 - `PlumaSettings({ api, pairApi, macsApi, initial, pair?, kindLabels? })` is the member's Pluma posts screen: the
-  "Pluma posts" switch, one switch for each kind, "Connected Macs" with Remove, and the yes sheet. `initial` is the answer
+  "Pluma posts" switch, one switch for each kind (named by `kindLabels`, else by its key), "Connected Macs" with Remove, and the yes sheet. `initial` is the answer
   of `GET <api>` (`handlers.pluma.settings.GET`), drawn on the server; `pairApi` and `macsApi` are the pair read and the
   Macs door. Pass `pair` from `?pair=` and the sheet opens on load with the code to check and the Mac's name; the yes
   sends `{ posting: true, consent, pair }`. It draws nothing when `initial.allowed` is false.

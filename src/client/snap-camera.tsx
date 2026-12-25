@@ -229,7 +229,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
   const digitalScale = range && !range.hardware && stage === 'back' && zoom > 1 ? `scale(${zoom})` : undefined
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Take a snap" className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
+    <div role="dialog" aria-modal="true" aria-label="Take a photo" className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
       <div className="flex h-14 shrink-0 items-center px-2">
         <button type="button" aria-label="Close" onClick={close} className="h-11 w-11 text-2xl leading-none">×</button>
         {/* The third step is optional and comes last, which is exactly how it goes unnoticed. The
@@ -268,7 +268,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
           style={digitalScale ? { transform: digitalScale } : undefined}
         />
         {/* contain, not cover: a landscape snap is shown whole rather than cropped back to portrait. */}
-        {preview && <img src={preview} alt="The snap you just took" className="h-full w-full object-contain" />}
+        {preview && <img src={preview} alt="The photo you just took" className="h-full w-full object-contain" />}
         {thumb && stage === 'back' && (
           <img
             src={thumb}
@@ -306,7 +306,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
           <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
             <p className="text-[19px] font-medium">{failure?.title ?? cameraFailure(undefined).title}</p>
             <p className="text-[15px] opacity-80">{failure?.help ?? cameraFailure(undefined).help}</p>
-            {failure?.detail && <p className="text-[12px] opacity-50">{failure.detail}</p>}
+            {failure?.detail && <p className="text-[13px] opacity-50">{failure.detail}</p>}
           </div>
         )}
       </div>
@@ -345,7 +345,7 @@ export function SnapCamera({ stream, onCapture, onClose, onPickInstead }: Props)
             <span className="text-[13px] opacity-70">{stage === 'selfie' ? 'Your face first' : 'Now what you are looking at'}</span>
             <button
               type="button"
-              aria-label={stage === 'selfie' ? 'Take the selfie' : 'Take the snap'}
+              aria-label={stage === 'selfie' ? 'Take the selfie' : 'Take the photo'}
               onClick={shutter}
               disabled={busy || !framing}
               className="h-[64px] w-[64px] rounded-full border-4 border-white bg-white/20 transition-opacity disabled:opacity-40"

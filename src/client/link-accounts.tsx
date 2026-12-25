@@ -1,5 +1,7 @@
 'use client'
 
+import '@supersuit/components/button/styles.css'
+import { Button } from '@supersuit/components/button'
 import { useEffect, useRef, useState } from 'react'
 import { clientConfig, clientFeatures } from './config.js'
 import { useLinkedApps, type MyLinkedApp } from './linked-apps.js'
@@ -18,7 +20,7 @@ import { useCowitnessTheme } from './theme.js'
 const HANDOFF = /^#cowitness-link=([a-z0-9-]+):(\S+)$/
 
 export function LinkAccounts() {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE, onInk: ON_INK } = useCowitnessTheme()
+  const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const links = clientFeatures().links
   const api = clientConfig().apiBase
   const { apps, reload } = useLinkedApps(links !== false)
@@ -53,61 +55,60 @@ export function LinkAccounts() {
   }, [])
 
   if (links === false) return null
-  if (!apps) return <p className="px-4 text-sm" style={{ color: MUTED }}>{note ?? ''}</p>
+  if (!apps) return <p className="px-[var(--ss-gutter,1rem)] text-[15px]" style={{ color: MUTED }}>{note ?? ''}</p>
 
   const row = (a: MyLinkedApp) => (
     <div key={a.id} className="border-b py-4" style={{ borderColor: HAIRLINE }}>
       {a.shareTo && (a.sending ? (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <span className="text-[15px]" style={{ color: INK }}>Linked to {a.name}</span>
-          <button type="button" disabled={busy} onClick={async () => { if (await call('DELETE', `hold/${a.id}`)) reload() }} aria-label={`Unlink ${a.name}`} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>Unlink</button>
+          <Button look="danger" size="small" disabled={busy} onClick={async () => { if (await call('DELETE', `hold/${a.id}`)) reload() }} aria-label={`Unlink ${a.name}`}>Unlink</Button>
         </div>
       ) : (
         <div>
           <p className="text-[15px]" style={{ color: INK }}>Share your moments to {a.name}</p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>In {a.name}, tap Link my account, then paste its key here.</p>
+          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>In {a.name}, tap Link my account, then paste its key here.</p>
           <div className="mt-2 flex gap-2">
             <label htmlFor={`key-${a.id}`} className="sr-only">Key from {a.name}</label>
             <input
               id={`key-${a.id}`} value={pasted[a.id] ?? ''} onChange={(e) => setPasted({ ...pasted, [a.id]: e.target.value })}
               autoComplete="off" spellCheck={false} className="h-11 min-w-0 flex-1 rounded-2xl px-3 text-base" style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
             />
-            <button type="button" disabled={busy || !(pasted[a.id] ?? '').trim()} onClick={() => { void hold(a.id, pasted[a.id] ?? '') }} aria-label={`Link ${a.name}`} className="h-11 rounded-full px-5 text-sm font-medium disabled:opacity-40" style={{ backgroundColor: INK, color: ON_INK }}>Link</button>
+            <Button look="second" size="small" disabled={busy || !(pasted[a.id] ?? '').trim()} onClick={() => { void hold(a.id, pasted[a.id] ?? '') }} aria-label={`Link ${a.name}`}>Link</Button>
           </div>
         </div>
       ))}
       {a.shareFrom && (issued[a.id] ? (
         <div className={a.shareTo ? 'mt-3' : ''}>
           <p className="text-[15px]" style={{ color: INK }}>Your key for {a.name}</p>
-          <p className="mt-1 text-xs" style={{ color: MUTED }}>It lets {a.name} post your moments here, as you, and nothing else. It is shown only now.</p>
+          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>It lets {a.name} post your moments here, as you, and nothing else. It is shown only now.</p>
           <label htmlFor={`issued-${a.id}`} className="sr-only">Link key for {a.name}</label>
           <input id={`issued-${a.id}`} readOnly value={issued[a.id]} onFocus={(e) => e.target.select()} className="mt-2 h-11 w-full rounded-2xl px-3 text-base" style={{ color: INK, border: `1px solid ${HAIRLINE}` }} />
-          <div className="mt-2 flex gap-3">
-            <button type="button" onClick={() => { void navigator.clipboard?.writeText(issued[a.id]).then(() => setNote('Copied.'), () => {}) }} className="h-11 px-2 text-sm underline underline-offset-2" style={{ color: MUTED }}>Copy</button>
-            {a.page && <a href={`${a.page}#cowitness-link=${links.self}:${encodeURIComponent(issued[a.id])}`} className="flex h-11 items-center px-2 text-sm underline underline-offset-2" style={{ color: INK }}>Open {a.name} to finish</a>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {a.page && <Button look="second" size="small" href={`${a.page}#cowitness-link=${links.self}:${encodeURIComponent(issued[a.id])}`}>Open {a.name} to finish</Button>}
+            <Button look="quiet" size="small" onClick={() => { void navigator.clipboard?.writeText(issued[a.id]).then(() => setNote('Copied.'), () => {}) }}>Copy</Button>
           </div>
         </div>
       ) : a.receiving ? (
         <div className={`flex items-center justify-between ${a.shareTo ? 'mt-3' : ''}`}>
           <span className="text-[15px]" style={{ color: INK }}>{a.name} can share your moments here</span>
-          <button type="button" disabled={busy} onClick={async () => { if (await call('DELETE', `issue/${a.id}`)) reload() }} aria-label={`Stop ${a.name}`} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>Unlink</button>
+          <Button look="danger" size="small" disabled={busy} onClick={async () => { if (await call('DELETE', `issue/${a.id}`)) reload() }} aria-label={`Stop ${a.name}`}>Unlink</Button>
         </div>
       ) : (
-        <button
-          type="button" disabled={busy}
+        <Button
+          look="second" wide disabled={busy} className={a.shareTo ? 'mt-3' : ''}
           onClick={async () => { const out = await call('POST', `issue/${a.id}`); if (typeof out?.key === 'string') { setIssued({ ...issued, [a.id]: out.key }); reload() } }}
-          className={`h-12 w-full rounded-2xl text-[15px] disabled:opacity-40 ${a.shareTo ? 'mt-3' : ''}`} style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
         >
           Link my {a.name} account
-        </button>
+        </Button>
       ))}
     </div>
   )
 
   return (
-    <div className="px-4">
+    <div className="px-[var(--ss-gutter,1rem)]">
       {apps.map(row)}
-      {note && <p aria-live="polite" className="mt-3 text-sm" style={{ color: MUTED }}>{note}</p>}
+      {note && <p aria-live="polite" className="mt-3 text-[14px]" style={{ color: MUTED }}>{note}</p>}
     </div>
   )
 }

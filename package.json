@@ -1,8 +1,11 @@
 {
   "name": "@supersuit/cowitness",
-  "version": "0.9.37",
+  "version": "0.10.0",
   "description": "Cowitness: share a moment of your day and the people you share with witness it, one at a time, and can answer typed or spoken. Rules, a Firestore store, Next.js route handlers and React screens, for any app that says who the people are and where things are kept.",
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -68,13 +71,13 @@
     "voice"
   ],
   "dependencies": {
-    "@supersuit/artifacts": "^0.80.0",
+    "@supersuit/artifacts": "^0.80.0 || ^0.89.0",
     "@supersuit/streak-steward": "^0.1.2",
     "mediabunny": "1.66.5",
     "server-only": "^0.0.1"
   },
   "peerDependencies": {
-    "@supersuit/components": "^0.7.18",
+    "@supersuit/components": "^0.9.0",
     "firebase-admin": "^13.7.0",
     "next": ">=16.3.4 <17",
     "react": "^19.0.0",
@@ -86,7 +89,7 @@
     }
   },
   "devDependencies": {
-    "@supersuit/components": "^0.7.18",
+    "@supersuit/components": "^0.9.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",

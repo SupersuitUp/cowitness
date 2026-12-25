@@ -1,11 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
+import { render, screen, fireEvent, act, within } from '@testing-library/react'
 
 const push = vi.fn()
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }))
 
 import { SnapDetail } from './snap-detail.js'
+import { faceTones } from '@supersuit/components/face'
 import { clientConfig, configure } from './config.js'
 import type { SnapView } from '../types.js'
 
@@ -27,17 +29,37 @@ describe('SnapDetail', () => {
 
   it('shows the photo, its caption and who shared it, with the conversation under it', () => {
     render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
-    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toHaveAttribute('src', 'https://img/d')
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toHaveAttribute('src', 'https://img/d')
     expect(screen.getByText('the view from work')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Say something')).toBeInTheDocument()
   })
 
-  // The byline line is "<who> · <when>"; read who from the start of that line.
-  const bylineOf = () => [...document.querySelectorAll('p')].map((p) => p.textContent ?? '').find((t) => / · /.test(t))?.split(' · ')[0]
+  it('on a desktop the picture stands beside who shared it and the conversation, and on a phone above them', () => {
+    const { container } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    const page = container.querySelector('[data-moment]') as HTMLElement
+    expect(page.parentElement!.className).toContain('@container')
+    expect(page.className).toContain('@min-[56rem]:grid-cols-[minmax(0,1fr)_24rem]')
+    expect(page.children).toHaveLength(2)
+    expect(within(page.children[0] as HTMLElement).getByRole('img', { name: 'Moment from Ben' })).toBeInTheDocument()
+    expect(within(page.children[1] as HTMLElement).getByText('the view from work')).toBeInTheDocument()
+    expect(within(page.children[1] as HTMLElement).getByPlaceholderText('Say something')).toBeInTheDocument()
+  })
+
+  // Who shared it stands beside their face, with when under it (0.10.0; one "<who> · <when>" line before).
+  const bylineOf = () => document.querySelector('.ss-face')?.nextElementSibling?.querySelector('p')?.textContent
 
   it('a Pluma post the member made reads "Your Pluma", never "You" (#14)', () => {
     render(<SnapDetail snap={snap({ by: 'ana', origin: 'pluma' })} me="ana" names={NAMES} />)
     expect(bylineOf()).toBe('Your Pluma')
+  })
+
+  it('keeps the line the time will stand on from the first paint, so the page does not move when it is written', () => {
+    const first = document.createElement('div')
+    first.innerHTML = renderToString(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    const lines = (el: Element) => [...el.querySelector('.ss-face')!.nextElementSibling!.querySelectorAll('p')]
+    expect(lines(first).map((p) => p.textContent)).toEqual(['Ben', '\u00a0'])
+    const { container } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    expect(lines(container)).toHaveLength(2)
   })
 
   it('a Pluma post by someone else reads "<Name>\'s Pluma" (#14)', () => {
@@ -53,10 +75,53 @@ describe('SnapDetail', () => {
     expect(bylineOf()).toBe('Ben')
   })
 
+  it('under the picture: the face of who shared it in their own colour, their name, and when', async () => {
+    const names = { ana: 'Ana', ben: 'Ben', cy: 'Cy' }
+    render(<SnapDetail snap={snap({ by: 'cy' })} me="ana" names={names} />)
+    const face = document.querySelector('.ss-face')!
+    expect(face).toHaveAttribute('data-tone', String(faceTones(Object.keys(names)).cy))
+    expect(face).toHaveAttribute('aria-hidden', 'true')
+    expect(face.compareDocumentPosition(screen.getByRole('img', { name: 'Moment from Cy' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(bylineOf()).toBe('Cy')
+    const when = await screen.findByText(/Sep 27/)
+    expect(when.previousElementSibling?.textContent).toBe('Cy')
+    expect(when.className).toContain('text-[14px]')
+  })
+
+  it('a photo narrower than its frame stands on its own colours, not on flat bars, and no second picture is announced', () => {
+    const { container } = render(<SnapDetail snap={snap({ displayUrl: 'https://x.test/a.jpg?sig=1' })} me="ana" names={NAMES} />)
+    const ground = container.querySelector<HTMLElement>('[data-photo-ground]')!
+    expect(ground.style.backgroundImage).toContain('https://x.test/a.jpg?sig=1')
+    expect(ground).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.error(container.querySelector('[data-moment] img')!)
+    expect(container.querySelector('[data-photo-ground]')).toBeNull()
+  })
+
+  it('an app\'s own control stands under the reply box, at the end of the words\' column, and a hidden moment has none', () => {
+    const { container, unmount } = render(<SnapDetail snap={snap()} me="ana" names={NAMES} foot={<button type="button">Paste</button>} />)
+    const column = container.querySelector('[data-moment] > div:last-child')!
+    expect(column.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Paste' }))
+    unmount()
+    render(<SnapDetail snap={snap({ by: 'ana', hiddenAt: 5 })} me="ana" names={NAMES} foot={<button type="button">Paste</button>} />)
+    expect(screen.queryByRole('button', { name: 'Paste' })).toBeNull()
+  })
+
+  it('a picture whose address ran out says so, keeps its name, and asks the page again on Try again', () => {
+    render(<SnapDetail snap={snap()} me="ana" names={NAMES} />)
+    fireEvent.error(screen.getByRole('img', { name: 'Moment from Ben' }))
+    const failed = screen.getByTestId('picture-failed')
+    expect(failed).toHaveTextContent('Moment from Ben. This picture did not load.')
+    expect(document.querySelector('img')).toBeNull()
+    refresh.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toBeInTheDocument()
+  })
+
   it('a Pluma post\'s picture reads its caption, not "Snap from"', () => {
     render(<SnapDetail snap={snap({ origin: 'pluma', caption: 'Shipped the gate' })} me="ana" names={NAMES} />)
     expect(screen.getByRole('img', { name: 'Shipped the gate' })).toHaveAttribute('src', 'https://img/d')
-    expect(screen.queryByRole('img', { name: 'Snap from Ben' })).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Moment from Ben' })).toBeNull()
   })
 
   it('a Pluma post with no caption names the Pluma', () => {
@@ -300,7 +365,7 @@ describe('SnapDetail with options', () => {
   })
   it('names each witness in the order they saw it, and never the people who only read the first seen', () => {
     render(<SnapDetail me="ana" names={THREE} snap={snap({ by: 'ana', witnessedAt: '2026-09-30T10:00:00.000Z', witnessedBy: { cy: '2026-09-30T11:00:00.000Z', ben: '2026-09-30T10:00:00.000Z' } })} />)
-    expect(screen.getByText(/· Seen by Ben, Cy$/)).toBeInTheDocument()
+    expect(screen.getByText('Seen by Ben and Cy')).toBeInTheDocument()
     expect(screen.queryByText(/Witnessed by/)).toBeNull()
   })
   it('a person who did not share it is shown no seen at all', () => {
@@ -337,14 +402,14 @@ describe('reactions on each message (commentReactions)', () => {
     configure({ ...base, features: { commentReactions: true } })
     render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
     const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
-    expect(row.textContent).toContain('❤️1')
-    expect(row.textContent).toContain('🙏1')
+    expect(within(row).getByRole('button', { name: '❤️ from you' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: '🙏 from Ben' })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
     expect(row.textContent).toContain('🙏2')
     expect(calls.at(-1)).toEqual({ url: '/api/us/snaps/s1', body: { kind: 'comment-reaction', comment: 'c1', emoji: '🙏', value: true } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'React to this message' })) })
     expect(screen.getByRole('button', { name: 'Add any emoji' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add 🔥' }).style.minHeight).toBe('44px')
+    expect(screen.getByRole('button', { name: 'Add 🔥' })).toBeInTheDocument()
   })
 
   it('takes an old heart back through the heart it is', async () => {
@@ -360,7 +425,7 @@ describe('reactions on each message (commentReactions)', () => {
     render(<SnapDetail snap={talk} me="ana" names={NAMES} />)
     const row = screen.getByRole('group', { name: "Reactions on Ben's message" })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^🙏/ })) })
-    expect(row.textContent).toContain('🙏1')
+    expect(within(row).getByRole('button', { name: '🙏 from Ben' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('Not saved. Try again.')).toBeInTheDocument()
   })
 })

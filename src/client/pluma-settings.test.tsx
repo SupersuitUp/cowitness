@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { PlumaSettings } from './pluma-settings.js'
 
@@ -204,8 +204,41 @@ describe('PlumaSettings', () => {
 
   it('every switch has a 44 px tap area, and kind rows follow kindsList', () => {
     render(<PlumaSettings {...PROPS} initial={initial({ kinds: { shipped: true, freed: false, codified: true }, kindsList: ['codified', 'freed', 'shipped'] })} />)
-    for (const sw of screen.getAllByRole('switch')) expect(sw.className).toContain('min-h-11')
-    const names = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))
-    expect(names).toEqual(['Pluma posts', 'codified', 'freed', 'shipped'])
+    // The switches are the component library's rows: the whole row is the target (60 px tall in its style sheet, where
+    // the hand-made pill was 44), and each is named by its own visible words, where it carried an aria-label.
+    for (const sw of screen.getAllByRole('switch')) {
+      expect(sw.className).toContain('ss-switch-target')
+      expect(sw.closest('.ss-switch-row')).not.toBeNull()
+    }
+    for (const name of ['Pluma posts', 'codified', 'freed', 'shipped']) expect(screen.getByRole('switch', { name })).toBeInTheDocument()
+    const kinds = within(screen.getByRole('group', { name: 'What your Pluma posts' })).getAllByRole('switch')
+    expect(kinds.map((s) => s.textContent)).toEqual(['codified', 'freed', 'shipped'])
+  })
+
+  it('a kind with the app\'s own label is named by that label, the words on the row', () => {
+    render(<PlumaSettings {...PROPS} initial={initial({ posting: { on: true, at: 'x' } })} kindLabels={{ shipped: 'Shipped' }} />)
+    expect(screen.getByRole('switch', { name: 'Shipped' })).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'shipped' })).toBeNull()
+  })
+
+  it('a save that fails is said on the row it happened to, and nowhere else', async () => {
+    fetchMock.mockImplementation(async () => json({}, 500))
+    render(<PlumaSettings {...PROPS} initial={initial({ posting: { on: true, at: 'x' } })} />)
+    fireEvent.click(screen.getByRole('switch', { name: 'freed' }))
+    const said = await screen.findByText('That did not save. Try again.')
+    expect(said.closest('.ss-switch-row')).toBe(screen.getByRole('switch', { name: 'freed' }).closest('.ss-switch-row'))
+    expect(said).toHaveAttribute('data-state', 'failed')
+    expect(screen.getAllByText('That did not save. Try again.')).toHaveLength(1)
+  })
+
+  it('each step has one main button: the yes on the sheet; Not now is quiet, Remove is the danger look', async () => {
+    const mac = { id: 'k1', mac: 'Studio', createdAt: '2026-12-03T10:00:00.000Z' }
+    render(<PlumaSettings {...PROPS} initial={initial({ macs: [mac] })} />)
+    expect(screen.getByRole('button', { name: 'Remove Studio' })).toHaveAttribute('data-look', 'danger')
+    expect(document.querySelectorAll('.ss-btn[data-look="main"], .ss-btn[data-look="accent"]')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('switch', { name: 'Pluma posts' }))
+    expect(screen.getByRole('button', { name: WORDS.yes })).toHaveAttribute('data-look', 'main')
+    expect(screen.getByRole('button', { name: 'Not now' })).toHaveAttribute('data-look', 'quiet')
+    expect(document.querySelectorAll('.ss-btn[data-look="main"], .ss-btn[data-look="accent"]')).toHaveLength(1)
   })
 })

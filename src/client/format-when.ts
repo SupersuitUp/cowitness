@@ -9,3 +9,10 @@ export function formatWhen(at: string, now = new Date()): string {
     hour: 'numeric', minute: '2-digit',
   })
 }
+
+/** A stored time of day ("19:00") in the words the rest of the app uses for a time ("7:00 PM"). */
+export function formatClockTime(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  if (!Number.isInteger(h) || !Number.isInteger(m)) return hhmm
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}

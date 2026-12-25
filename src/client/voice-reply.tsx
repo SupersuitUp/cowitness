@@ -45,7 +45,7 @@ export function VoiceReplyBubble({ text, recording: rec, name, mine, src, onRetr
     : rec.status === 'failed'
     ? <p className="text-sm" style={{ margin: 0, color: MUTED }}>
         {rec.reason === NOTHING_HEARD || !rec.reason ? 'No words came through.' : `Could not write down what was said: ${rec.reason}.`}
-        {mine && onRetry && <button type="button" onClick={onRetry} className="ml-2 underline underline-offset-2" style={{ color: INK, minHeight: 44, marginTop: -12, marginBottom: -12, verticalAlign: 'middle' }}>Try again</button>}
+        {mine && onRetry && <button type="button" onClick={onRetry} className="ml-2 font-semibold" style={{ color: INK, minHeight: 44, marginTop: -12, marginBottom: -12, verticalAlign: 'middle' }}>Try again</button>}
       </p>
     : null
   return <VoiceBubble src={src} label={`voice reply from ${name}`} durationSec={rec.durationSec} peaks={rec.peaks} transcript={text}>{words}</VoiceBubble>

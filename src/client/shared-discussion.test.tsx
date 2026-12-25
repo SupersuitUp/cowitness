@@ -49,7 +49,7 @@ describe('the moment screen with sharedDiscussion', () => {
     expect(screen.getByRole('img', { name: 'Picture from Ben' })).toHaveAttribute('src', '/pictures/im1')
   })
 
-  it('a reply and a reaction go to the discussion\'s address, never the moment\'s, and the receipts follow', async () => {
+  it('a reply and a reaction go to the discussion\'s address, never the moment\'s', async () => {
     turnOn()
     await act(async () => { render(<SnapDetail snap={snap({ comments: [] })} me="ana" names={NAMES} />) })
     const user = userEvent.setup()
@@ -58,11 +58,9 @@ describe('the moment screen with sharedDiscussion', () => {
     const sent = calls.filter((c) => c.body)
     expect(sent.map((c) => c.url)).toEqual(['/api/moments/s1/discussion'])
     expect(sent[0].body).toMatchObject({ kind: 'reply', text: 'The corner place' })
-    // The receipts list who reacted, and follow a reaction the moment it is given.
-    const receipts = () => screen.queryByRole('region', { name: 'Reactions' })
-    expect(receipts()).toBeNull()
-    await user.click(screen.getAllByRole('button', { name: /^Add / })[0])
-    expect(within(receipts()!).getByText('You')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'React' }))
+    await user.click(screen.getByRole('button', { name: 'Add ❤️' }))
+    expect(screen.getByRole('button', { name: '❤️ from you' })).toHaveAttribute('aria-pressed', 'true')
     expect(calls.at(-1)).toMatchObject({ url: '/api/moments/s1/discussion', body: { kind: 'react', value: true } })
   })
 

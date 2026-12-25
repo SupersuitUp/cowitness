@@ -17,6 +17,13 @@ export function isSingleEmoji(value: unknown): value is string {
   const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
   return !Seg || [...new Seg(undefined, { granularity: 'grapheme' }).segment(value)].length === 1
 }
+/** The one emoji in what somebody typed, or null: the last whole one, so a keyboard that inserts beside earlier text still
+ *  works. The rule a free pick reads by, so a screen never offers what the server's isSingleEmoji would refuse. */
+export function readEmoji(typed: string): string | null {
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
+  const last = Seg ? [...new Seg(undefined, { granularity: 'grapheme' }).segment(typed.trim())].at(-1)?.segment : typed.trim()
+  return isSingleEmoji(last) ? last : null
+}
 export function appendCommentOnce<C extends { id: string; by: string; text: string }>(
   comments: C[], proposed: C, sameAnchor: (a: C, b: C) => boolean = () => true,
 ): { comments: C[]; changed: boolean } {

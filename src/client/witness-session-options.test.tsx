@@ -66,7 +66,7 @@ describe('WitnessSession with autoAdvance', () => {
     render(<WitnessSession queue={[snap('a'), snap('b')]} me="ana" names={NAMES} onClose={() => {}} />)
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Auto next' })) })
     expect(screen.getByRole('button', { name: 'Auto next' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(new RegExp(`Next in ${AUTO_ADVANCE_SEC}s`))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`next in ${AUTO_ADVANCE_SEC}s`))).toBeInTheDocument()
     await act(async () => { vi.advanceTimersByTime((AUTO_ADVANCE_SEC - 1) * 1000) })
     expect(screen.getByText('caption a')).toBeInTheDocument()
     await act(async () => { vi.advanceTimersByTime(1000) })
@@ -92,7 +92,7 @@ describe('WitnessSession with autoAdvance', () => {
     act(() => { fireEvent.change(screen.getByLabelText('Say something back'), { target: { value: 'so sweet' } }) })
     await act(async () => { vi.advanceTimersByTime((AUTO_ADVANCE_SEC + 5) * 1000) })
     expect(screen.getByText('caption a')).toBeInTheDocument()
-    expect(screen.queryByText(/Next in/)).toBeNull()
+    expect(screen.queryByText(/next in/i)).toBeNull()
   })
 
   it('a video moves on when it ends, not on the photo countdown', async () => {

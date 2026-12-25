@@ -8,7 +8,6 @@ import { createContext, useContext } from 'react'
 // draws DEFAULT_THEME.
 export interface ThemeTokens {
   serif: string; bg: string
-  /** Must be #rrggbb: a video with no poster is drawn in ink at 90% (an alpha suffix). */
   ink: string
   muted: string; hairline: string; onInk: string
   accent: string; accentTint: string; danger: string
@@ -48,6 +47,8 @@ export const DEFAULT_THEME: ThemeTokens = {
   accent: '#d94c63', accentTint: '#fbe9ec', danger: '#a33a3a', accentSoft: '#f3a3a3', placeholder: '#b5aba2',
   pluma: '#22324A', onPluma: '#F3EDE3',
 }
+
+export { LIBRARY_THEME } from '../library-theme.js'
 
 /** The full look a provider hands down: its tokens over the defaults, never over another request's. */
 export const resolveTheme = (t?: Partial<ThemeTokens>): ThemeTokens => (t ? { ...DEFAULT_THEME, ...t } : DEFAULT_THEME)

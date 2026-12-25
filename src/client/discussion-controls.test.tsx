@@ -1,40 +1,65 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { DiscussionInput, DiscussionSend, EmojiFreePick, EmojiReactions, readDiscussionDraft, writeDiscussionDraft, clearDiscussionDraft } from './discussion-controls.js'
+import { DISCUSSION_EMOJIS, readEmoji } from '../discussion.js'
+import { CowitnessThemeContext, LIBRARY_THEME, resolveTheme, type ThemeTokens } from './theme.js'
 import { afterEach } from 'vitest'
 afterEach(cleanup)
 
 describe('portable discussion controls', () => {
-  it('exposes names, pressed state and 44px touch targets for any host member keys', () => {
+  it('at rest: one way to react, and only what people gave, each said with who gave it', () => {
     const toggle = vi.fn()
-    render(<EmojiReactions me="reader" names={{ reader: 'Reader', writer: 'Writer' }} marks={[{ by: 'reader', emoji: '❤️' }, { by: 'writer', emoji: '❤️' }]} onToggle={toggle} />)
-    const heart = screen.getByRole('button', { name: 'Remove ❤️' })
-    expect(heart).toHaveAttribute('aria-pressed', 'true')
-    expect(heart.style.minHeight).toBe('44px')
-    fireEvent.click(heart); expect(toggle).toHaveBeenCalledWith('❤️', false)
+    render(<EmojiReactions me="reader" names={{ reader: 'Reader', writer: 'Writer' }} marks={[{ by: 'reader', emoji: '❤️' }, { by: 'writer', emoji: '❤️' }, { by: 'writer', emoji: '🦄' }]} onToggle={toggle} />)
+    const row = screen.getByRole('group', { name: 'Reactions' })
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['❤️ from you and Writer', '🦄 from Writer', 'React'])
+    expect(row).toHaveTextContent('❤️2')
+    fireEvent.click(screen.getByRole('button', { name: '❤️ from you and Writer' })); expect(toggle).toHaveBeenCalledWith('❤️', false)
+    fireEvent.click(screen.getByRole('button', { name: '🦄 from Writer' })); expect(toggle).toHaveBeenCalledWith('🦄', true)
   })
-  it('existing-only mode shows the people on each mark and hides unused emojis', () => {
+  it('with three people or more, a chip shows the faces of the others who gave it; between two people the tint says it', () => {
+    const { rerender } = render(<EmojiReactions me="ana" names={{ ana: 'Ana', ben: 'Ben', cy: 'Cy' }} marks={[{ by: 'ana', emoji: '❤️' }, { by: 'cy', emoji: '❤️' }]} onToggle={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '❤️ from you and Cy' }).querySelectorAll('.ss-face')).toHaveLength(1)
+    rerender(<EmojiReactions me="ana" names={{ ana: 'Ana', ben: 'Ben' }} marks={[{ by: 'ben', emoji: '❤️' }]} onToggle={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '❤️ from Ben' }).querySelector('.ss-face')).toBeNull()
+  })
+  it('React opens the six quick picks, and a free pick only for a host that takes any emoji', () => {
+    render(<EmojiReactions me="reader" names={{}} marks={[]} onToggle={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'React' }))
+    const tray = screen.getByRole('group', { name: 'Choose a reaction' })
+    expect(within(tray).getAllByRole('button').map((b) => b.textContent)).toEqual([...DISCUSSION_EMOJIS])
+  })
+  it('existing-only mode shows the people on each mark and no way to add one', () => {
     render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🥹' }]} existingOnly onToggle={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '🥹 · Writer' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: '🥹 from Writer' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getAllByRole('button')).toHaveLength(1)
   })
-  it('shows an emoji someone picked outside the six, so everyone can see and tap it', () => {
-    const toggle = vi.fn()
-    render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🦄' }]} onToggle={toggle} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add 🦄' })); expect(toggle).toHaveBeenCalledWith('🦄', true)
-    expect(screen.queryByRole('button', { name: 'Add any emoji' })).toBeNull()
-    cleanup()
-    render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🦄' }]} existingOnly onToggle={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '🦄 · Writer' })).toBeInTheDocument()
+  it('a stored key that is not one emoji is never drawn', () => {
+    render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: 'heart' }]} existingOnly onToggle={vi.fn()} />)
+    expect(screen.queryByRole('button')).toBeNull()
   })
   it('anyEmoji opens a free pick that sends one emoji and ignores words', () => {
     const toggle = vi.fn()
     render(<EmojiReactions me="reader" names={{}} marks={[]} anyEmoji onToggle={toggle} />)
+    fireEvent.click(screen.getByRole('button', { name: 'React' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add any emoji' }))
     const field = screen.getByRole('textbox', { name: 'Pick any emoji' })
     fireEvent.change(field, { target: { value: 'hi' } }); expect(toggle).not.toHaveBeenCalled()
     fireEvent.change(field, { target: { value: 'hi🫶🏽' } }); expect(toggle).toHaveBeenCalledWith('🫶🏽', true)
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+  it('takes the look: a host\'s own colours are handed to the library part, and the library\'s own theme is left to it', () => {
+    const at = (theme?: Partial<ThemeTokens>, props = {}) => {
+      cleanup()
+      render(<CowitnessThemeContext.Provider value={resolveTheme(theme)}><EmojiReactions me="reader" names={{}} marks={[]} onToggle={vi.fn()} {...props} /></CowitnessThemeContext.Provider>)
+      return (screen.getByRole('group', { name: 'Reactions' }).parentElement as HTMLElement).style
+    }
+    const own = at({ ink: '#123456', muted: '#456789', accent: '#d94c63', bg: '#ffffff' })
+    expect([own.getPropertyValue('--foreground'), own.getPropertyValue('--muted-foreground'), own.getPropertyValue('--accent-ink')]).toEqual(['#123456', '#456789', '#d94c63'])
+    const library = at(LIBRARY_THEME)
+    expect(library.getPropertyValue('--foreground')).toBe('')
+    expect(library.getPropertyValue('--accent-ink')).toBe('')
+    // Over a picture it is white on dark in every look.
+    expect(at(LIBRARY_THEME, { onMedia: true }).getPropertyValue('--foreground')).toBe('#ffffff')
   })
   it('EmojiFreePick stands alone for a host with its own reaction row, and Escape closes it', () => {
     const pick = vi.fn()
@@ -61,46 +86,12 @@ describe('portable discussion controls', () => {
   })
 })
 
-// UNDER 360 PX THE ROW IS FIVE AND A MORE CHIP (cowitness#13, the owner's decision: "On screens under 360 px the reaction row
-// now shows five reactions and a More chip that opens the rest. Wider screens are unchanged."). Six quick picks and the
-// + wrapped their last chip onto a line of its own on a 320 px phone. The width rule is one sheet in the page's head;
-// jsdom draws no media queries, so these tests read the marks the sheet acts on and the sheet itself.
-describe('the reaction row on a narrow screen', () => {
-  const row = () => screen.getByRole('group')
-  const chips = () => [...row().children]
-  it('marks every reaction after the fifth as overflow and ends with a More chip', () => {
-    render(<EmojiReactions me="reader" names={{}} marks={[]} anyEmoji onToggle={vi.fn()} />)
-    const all = chips()
-    expect(all).toHaveLength(8) // six quick picks, the +, More
-    expect(all.slice(0, 5).every((c) => !c.hasAttribute('data-overflow'))).toBe(true)
-    expect(all.slice(5, 7).every((c) => c.hasAttribute('data-overflow'))).toBe(true)
-    const more = screen.getByRole('button', { name: 'More reactions' })
-    expect(all[7]).toBe(more)
-    expect(more).toHaveAttribute('data-reaction-more')
-    expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more.textContent).toBe('More')
-    expect(more.style.minHeight).toBe('44px')
-  })
-  it('More opens the rest, then goes away', () => {
-    render(<EmojiReactions me="reader" names={{}} marks={[]} onToggle={vi.fn()} />)
-    expect(row()).not.toHaveAttribute('data-open')
-    fireEvent.click(screen.getByRole('button', { name: 'More reactions' }))
-    expect(row()).toHaveAttribute('data-open')
-    expect(screen.queryByRole('button', { name: 'More reactions' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add 🙏' })).toBeInTheDocument()
-  })
-  it('five or fewer reactions draw no More chip and mark nothing', () => {
-    render(<EmojiReactions me="reader" names={{ writer: 'Writer' }} marks={[{ by: 'writer', emoji: '🥹' }]} existingOnly onToggle={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: 'More reactions' })).toBeNull()
-    expect(document.querySelector('[data-overflow]')).toBeNull()
-  })
-  it('the sheet hides overflow only under 360 px, and More only from 360 px, so wider screens are unchanged', () => {
-    render(<EmojiReactions me="reader" names={{}} marks={[]} onToggle={vi.fn()} />)
-    const sheet = document.getElementById('cowitness-reaction-row')
-    expect(sheet?.parentElement).toBe(document.head)
-    const css = sheet?.textContent ?? ''
-    expect(css).toMatch(/@media \(max-width: 359\.98px\)\s*\{\s*\[data-reaction-row\]:not\(\[data-open\]\) > \[data-overflow\]\s*\{\s*display: none !important;?\s*\}\s*\}/)
-    expect(css).toMatch(/@media \(min-width: 360px\)\s*\{\s*\[data-reaction-row\] > \[data-reaction-more\]\s*\{\s*display: none !important;?\s*\}\s*\}/)
-    expect(row()).toHaveAttribute('data-reaction-row')
+describe('readEmoji', () => {
+  it('returns the last single emoji typed, or null', () => {
+    expect(readEmoji('🎉')).toBe('🎉')
+    expect(readEmoji('hi 🫶🏽')).toBe('🫶🏽')
+    expect(readEmoji('🔥🇪🇹')).toBe('🇪🇹')
+    expect(readEmoji('hello')).toBeNull()
+    expect(readEmoji('')).toBeNull()
   })
 })

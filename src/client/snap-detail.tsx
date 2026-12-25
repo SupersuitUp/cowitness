@@ -1,28 +1,33 @@
 'use client'
+import '@supersuit/components/button/styles.css'
+import '@supersuit/components/face/styles.css'
+import { Button } from '@supersuit/components/button'
+import { Face } from '@supersuit/components/face'
 import { clientConfig, clientFeatures } from './config.js'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Member, MemberNames } from '../types.js'
 import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../types.js'
 import { formatWhen } from './format-when.js'
-import { noPosterBg } from './video-mark.js'
+import { MEDIA_GROUND } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
-import { otherIn } from './people.js'
+import { faceOf, listOf, otherIn, tonesOf } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
 import { snapAlt } from './snap-alt.js'
+import { askAgainIfMissed } from './missed-picture.js'
 import { bylineLabel } from './byline.js'
 import { MediaCarousel } from './media-carousel.js'
 import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
-import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
+import { seenList } from '../receipts.js'
 import { SectionLabel } from './section-label.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { setEmojiReaction } from '../discussion.js'
 import { commentMarks } from '../snap-rules.js'
-import { emptyDiscussion, type Discussion as Talk } from '../discussion-thread.js'
-import { discussionComments, snapDiscussion } from '../snap-discussion.js'
+import { emptyDiscussion } from '../discussion-thread.js'
+import { snapDiscussion } from '../snap-discussion.js'
 import { Discussion } from './discussion.js'
 
 // The optimistic transcribing recording carries none of a previous attempt's leftovers: an old
@@ -39,8 +44,13 @@ function startTranscribing(rec: Recording, now: string): Recording {
 // witness has their own seen, the person who shared it is told who has seen it, in that order.
 // With linked apps, the person who shared it can share it into each app they linked, once, and
 // everyone sees "Also in <app>" once it is there.
-export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string> }) {
+export function SnapDetail({ snap, me, names, tagLabels, foot }: {
+  snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string>
+  /** The app's own control under the reply box (a Paste button, say). A hidden moment has no reply box and draws none. */
+  foot?: ReactNode
+}) {
   const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
+  const tones = useMemo(() => tonesOf(names), [names])
   const router = useRouter()
   const [comments, setComments] = useState<Comment[] | undefined>(snap.comments)
   const [reactions, setReactions] = useState(snap.reactions ?? [])
@@ -89,8 +99,6 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   // What the server sent as this moment's comments and reactions already is that discussion.
   const shared = clientFeatures().sharedDiscussion ? clientConfig().discussion! : null
   const opening = useMemo(() => snapDiscussion(snap) ?? emptyDiscussion(snap.id, snap.createdAt), [snap])
-  const [talk, setTalk] = useState<Talk>(opening)
-  const said = shared ? discussionComments(talk) : comments
 
   const transcribing = !shared && (comments ?? []).some((c) => c.recording?.status === 'transcribing')
 
@@ -224,8 +232,11 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   }
 
   return (
-    <div className="px-4">
-      <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
+    // Wide enough for two columns (measured on the page's own width, never the window's), the picture stands beside who
+    // shared it and what everyone said, and stays in view while the conversation is read. On a phone it stands above them.
+    <div className="@container px-[var(--ss-gutter,1rem)]">
+    <div data-moment="" className="@min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,1fr)_24rem] @min-[56rem]:items-start @min-[56rem]:gap-8">
+      <div className={`@min-[56rem]:sticky @min-[56rem]:top-6 ${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
         {snap.more?.length
           ? <MediaCarousel snap={snap} label={snapAlt(snap, names)} />
           : snap.kind === 'voice'
@@ -233,49 +244,50 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           : snap.kind === 'video'
           ? <SnapVideo snap={snap} label={snapAlt(snap, names)} />
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-          : <img src={snap.displayUrl ?? undefined} alt={snapAlt(snap, names)} className="max-h-[70dvh] w-full object-contain" />}
+          : <SnapPhoto src={snap.displayUrl} alt={snapAlt(snap, names)} onAgain={() => router.refresh()} />}
         {snap.origin === 'pluma' && snap.extra && (
           <div className="pointer-events-none absolute left-3 top-3">
             {clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'over' })}
           </div>
         )}
       </div>
-      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
-      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'under' })}
-      {snap.justUs && <p className="mt-2 text-xs" style={{ color: MUTED }}>Just us</p>}
-      {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
-      <div className="mt-2 flex items-center justify-between">
-        <p className="text-xs" style={{ color: MUTED }}>
-          {bylineLabel(snap, me, names)}{when ? ` · ${when}` : ''}
-          {!receipts && mine && snap.witnessedBy ? ` · Seen by ${seenOrder(snap.witnessedBy).map((k) => names[k] ?? k).join(', ')}` : ''}
-          {!receipts && mine && !snap.witnessedBy && snap.witnessedAt ? ` · Witnessed by ${names[otherIn(names, me)]}` : ''}
-        </p>
+      <div className="min-w-0">
+      {/* Who, first: their face, their name, and when. */}
+      <div className="mt-3 flex items-center gap-3 @min-[56rem]:mt-0">
+        <Face person={faceOf(names, snap.by)} tone={tones[snap.by]} size={38} {...(snap.origin === 'pluma' ? { badge: '🪶' } : {})} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] leading-snug font-semibold" style={{ color: INK }}>{bylineLabel(snap, me, names)}</p>
+          {/* The time is the phone's own, so it is written once on the phone; its line is kept from the first paint. */}
+          <p className="text-[14px] leading-snug" style={{ color: MUTED }}>{when || '\u00a0'}</p>
+        </div>
         {mine && (
-          <button type="button" disabled={busy} onClick={() => setHidden(!hidden)} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
-            {hidden ? 'Bring back' : 'Hide'}
-          </button>
+          <Button look="quiet" size="small" disabled={busy} onClick={() => setHidden(!hidden)}>{hidden ? 'Bring back' : 'Hide'}</Button>
         )}
       </div>
-      {Object.keys(sharedTo).length > 0 && <p className="mt-1 text-xs" style={{ color: MUTED }}>{Object.keys(sharedTo).map((id) => `Also in ${linkedAppName(id)}`).join(' · ')}</p>}
+      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
+      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'under' })}
+      {snap.justUs && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Just us</p>}
+      {snap.tags?.length && tagLabels ? <p className="mt-1 text-[14px]" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
+      {!receipts && mine && snap.witnessedBy && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Seen by {listOf(seenOrder(snap.witnessedBy).map((k) => names[k] ?? k))}</p>}
+      {!receipts && mine && !snap.witnessedBy && snap.witnessedAt && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Witnessed by {names[otherIn(names, me)]}</p>}
+      {Object.keys(sharedTo).length > 0 && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Also in {listOf(Object.keys(sharedTo).map(linkedAppName))}</p>}
       {linkedTo.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {linkedTo.map((a) => (
-            <button key={a.id} type="button" disabled={sharing !== null} onClick={() => { void shareTo(a.id) }} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
+            <Button key={a.id} look="second" size="small" disabled={sharing !== null} onClick={() => { void shareTo(a.id) }}>
               {sharing === a.id ? `Sharing to ${a.name}` : `Share to ${a.name}`}
-            </button>
+            </Button>
           ))}
         </div>
       )}
-      {shareNote && <p aria-live="polite" className="mt-1 text-xs" style={{ color: MUTED }}>{shareNote}</p>}
+      {shareNote && <p aria-live="polite" className="mt-1 text-[14px]" style={{ color: MUTED }}>{shareNote}</p>}
       {receipts && mine && <WhoWitnessed snap={snap} names={names} me={me} onPhone={onPhone} />}
-      {receipts && !hidden && <WhoReacted reactions={shared ? talk.reactions : reactions} comments={said} names={names} me={me} />}
-      {retryNote && <p aria-live="polite" className="mt-2 text-xs" style={{ color: MUTED }}>{retryNote}</p>}
+      {retryNote && <p aria-live="polite" className="mt-2 text-[14px]" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
       {!hidden && shared && (
         <Discussion apiBase={shared.apiBase(snap.id)} discussion={opening} me={me} names={names} noun="moment"
           told={shared.told ?? 'The person who shared it, and everyone who wrote here, is told.'}
-          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(shared.imageViewer ? { imageViewer: shared.imageViewer } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})}
-          onChange={setTalk} />
+          {...(shared.imageSrc ? { imageSrc: shared.imageSrc } : {})} {...(shared.sendImage ? { sendImage: shared.sendImage } : {})} {...(shared.imageViewer ? { imageViewer: shared.imageViewer } : {})} {...(clientConfig().transcribeUrl ? { transcribeUrl: clientConfig().transcribeUrl } : {})} />
       )}
       {!hidden && !shared && clientConfig().renderThread({
         snapId: snap.id, me, names, comments: comments?.filter((c) => !c.discardedAt), onSent: (next) => commit(() => next),
@@ -287,25 +299,16 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           commentReactions: (c: Comment) => <CommentReactionRow c={c} me={me} names={names} onToggle={(emoji, value) => { void reactToComment(c.id, emoji, value) }} />,
         } : {}),
       })}
+      {!hidden && foot != null && <div className="mt-2">{foot}</div>}
+      </div>
+    </div>
     </div>
   )
 }
 
-// The row under one message: its marks (old hearts as ❤️), and "React to this message", which opens the six and any emoji.
+// The row under one message: its marks (old hearts as ❤️), and the smiley that opens the six and any emoji.
 function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member; names: MemberNames; onToggle(emoji: string, value: boolean): void }) {
-  const { muted: MUTED } = useCowitnessTheme()
-  const [open, setOpen] = useState(false)
-  const marks = commentMarks(c)
-  return (
-    <div role="group" aria-label={`Reactions on ${names[c.by] ?? c.by}'s message`} className="mt-1 flex flex-wrap items-center gap-1">
-      {open
-        ? <EmojiReactions me={me} names={names} marks={marks} anyEmoji onToggle={(emoji, value) => { setOpen(false); onToggle(emoji, value) }} />
-        : <>
-            {marks.length > 0 && <EmojiReactions me={me} names={names} marks={marks} existingOnly onToggle={onToggle} />}
-            <button type="button" onClick={() => setOpen(true)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>React to this message</button>
-          </>}
-    </div>
-  )
+  return <div className="mt-2"><EmojiReactions me={me} names={names} marks={commentMarks(c)} anyEmoji quiet label={`Reactions on ${names[c.by] ?? c.by}'s message`} reactLabel="React to this message" onToggle={onToggle} /></div>
 }
 
 // The receipts option: who saw it, for the person who shared it alone (the server sends nobody
@@ -313,18 +316,19 @@ function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member
 function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: MemberNames; me: Member; onPhone: boolean }) {
   const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const seen = seenList(snap, names)
+  const tones = tonesOf(names)
   const name = (k: string | null) => (k === null ? 'Someone' : k === me ? 'You' : names[k] ?? k)
   return (
-    <section aria-label="Who witnessed it" className="mt-4">
+    <section aria-label="Who witnessed it" className="mt-6">
       <SectionLabel as="h2">Witnessed</SectionLabel>
       {seen.length === 0
-        ? <p className="mt-1 text-sm" style={{ color: MUTED }}>Nobody yet</p>
+        ? <p className="mt-1 text-[15px]" style={{ color: MUTED }}>Nobody yet</p>
         : (
           <ul className="mt-1">
             {seen.map((e) => (
-              <li key={`${e.by ?? '?'}-${e.at}`} className="flex min-h-11 items-center justify-between gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-                <span style={{ color: INK }}>{name(e.by)}</span>
-                <span className="text-xs" style={{ color: MUTED }}>{onPhone ? formatWhen(e.at) : ''}</span>
+              <li key={`${e.by ?? '?'}-${e.at}`} className="flex min-h-12 items-center justify-between gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span className="flex min-w-0 items-center gap-2.5" style={{ color: INK }}>{e.by !== null && <Face person={faceOf(names, e.by)} tone={tones[e.by]} size={26} short />}<span className="truncate">{name(e.by)}</span></span>
+                <span className="shrink-0 text-[13px]" style={{ color: MUTED }}>{onPhone ? formatWhen(e.at) : ''}</span>
               </li>
             ))}
           </ul>
@@ -333,31 +337,28 @@ function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: Mem
   )
 }
 
-// The receipts option: every reaction and who gave it, spoken ones included, for everyone.
-function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReaction[]; comments: Comment[] | undefined; names: MemberNames; me: Member }) {
-  const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
-  const byEmoji = reactionsByEmoji(reactions)
-  const spoken = spokenBy(comments)
-  if (byEmoji.length === 0 && spoken.length === 0) return null
-  const who = (ks: string[]) => ks.map((k) => (k === me ? 'You' : names[k] ?? k)).join(', ')
+// The picture. Its address is signed and runs out, so one that will not load says so, with one way on: the page is asked
+// again, which signs a new address.
+function SnapPhoto({ src, alt, onAgain }: { src: string | null | undefined; alt: string; onAgain: () => void }) {
+  const { muted: MUTED } = useCowitnessTheme()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [src])
+  if (failed || !src) {
+    return (
+      <div data-testid="picture-failed" className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 px-6 text-center">
+        <p className="text-[15px]" style={{ color: MUTED }}><span className="sr-only">{alt}. </span>This picture did not load.</p>
+        <Button look="second" size="small" onClick={() => { setFailed(false); onAgain() }}>Try again</Button>
+      </div>
+    )
+  }
   return (
-    <section aria-label="Reactions" className="mt-4">
-      <SectionLabel as="h2">Reactions</SectionLabel>
-      <ul className="mt-1">
-        {byEmoji.map((r) => (
-          <li key={r.emoji} className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-            <span className="text-lg">{r.emoji}</span>
-            <span style={{ color: INK }}>{who(r.by)}</span>
-          </li>
-        ))}
-        {spoken.length > 0 && (
-          <li className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-            <span className="text-xs" style={{ color: MUTED }}>Voice</span>
-            <span style={{ color: INK }}>{who(spoken)}</span>
-          </li>
-        )}
-      </ul>
-    </section>
+    <div className="relative">
+      {/* On a desktop a photo can be narrower than its frame. The room beside it is the photo's own colours, blurred, so the
+          words' column never moves when the photo lands. The same address, so nothing more is fetched; a phone never draws it. */}
+      <span data-photo-ground="" aria-hidden="true" className="absolute inset-0 hidden scale-125 bg-cover bg-center opacity-70 blur-3xl @min-[56rem]:block" style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
+      <img ref={askAgainIfMissed} src={src} alt={alt} decoding="async" fetchPriority="high" onError={() => setFailed(true)} className="relative max-h-[70dvh] w-full object-contain" />
+    </div>
   )
 }
 
@@ -366,7 +367,6 @@ const seenOrder = (by: Partial<Record<string, string>>) =>
   Object.entries(by).filter((e): e is [string, string] => typeof e[1] === 'string').sort((a, b) => a[1].localeCompare(b[1])).map(([k]) => k)
 
 function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
-  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   // Leaving the page must not leave the sound playing.
   useEffect(() => { const el = ref.current; return () => { el?.pause() } }, [])
@@ -374,7 +374,7 @@ function SnapVideo({ snap, label }: { snap: SnapView; label: string }) {
     <video
       ref={ref} src={snap.videoUrl} poster={snap.posterUrl ?? undefined} aria-label={label}
       playsInline controls preload="metadata" className="max-h-[70dvh] w-full"
-      style={{ backgroundColor: snap.posterUrl ? undefined : noPosterBg(ink) }}
+      style={{ backgroundColor: snap.posterUrl ? undefined : MEDIA_GROUND }}
     />
   )
 }

@@ -40,7 +40,7 @@ describe('WitnessSession, typing only', () => {
   it('shows the oldest first, full screen, with its caption and where it is in the session', () => {
     render(<WitnessSession queue={[snap('a'), snap('b')]} me="ana" names={NAMES} onClose={() => {}} />)
     expect(screen.getByRole('dialog', { name: 'Witness' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Snap from Ben' })).toHaveAttribute('src', 'https://img/da')
+    expect(screen.getByRole('img', { name: 'Moment from Ben' })).toHaveAttribute('src', 'https://img/da')
     expect(screen.getByText('caption a')).toBeInTheDocument()
     expect(screen.getByText('1 of 2')).toBeInTheDocument()
   })
@@ -82,7 +82,7 @@ describe('WitnessSession, typing only', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add any emoji' }))
     await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Pick any emoji' }), { target: { value: '🦄' } }) })
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'reaction', emoji: '🦄', value: true })
-    expect(screen.getByRole('button', { name: 'Remove 🦄' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '🦄 from you' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('Next with nothing typed marks it witnessed and moves on', async () => {
@@ -414,7 +414,7 @@ describe('WitnessSession, with the microphone', () => {
     expect(screen.getByText(/stops at 3:00/)).toBeInTheDocument()
     await talkFor(30_000)
     expect(FakeMediaRecorder.made[0].state).toBe('inactive')
-    expect(screen.getByText('That is three minutes, the most for one snap. Tap Done when you are ready.')).toBeInTheDocument()
+    expect(screen.getByText('That is three minutes, the most for one moment. Tap Done when you are ready.')).toBeInTheDocument()
   })
 
   it('what was said before the three minute stop is still sent on Done', async () => {

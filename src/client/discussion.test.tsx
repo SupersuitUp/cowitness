@@ -27,6 +27,10 @@ import { beginRecording, endRecording, keepChunk, memoryVault } from './recordin
 const API = '/api/fy/sessions/s1/discussion'
 type Call = { url: string; method: string; body: unknown }
 let calls: Call[] = []
+// What was sent, without the conversation reading itself: it asks again every 4 s while a reply's words are being
+// written down (one in this fixture is), and on a slow machine that read lands inside a test. A test that counts sends
+// counts these, never every call.
+const sends = () => calls.filter((c) => c.method !== 'GET')
 let answer: (url: string, method: string, body: unknown) => Response
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 beforeEach(() => {
@@ -60,12 +64,24 @@ const draw = (o: Partial<Parameters<typeof Discussion>[0]> = {}) =>
 describe('the conversation under an item', () => {
   it('draws the item\'s reactions, and every message at its own address with its own row', () => {
     draw()
-    expect(screen.getByRole('group', { name: 'Reactions to this simulation' })).toHaveTextContent('🔥1')
+    expect(within(screen.getByRole('group', { name: 'Reactions to this simulation' })).getByRole('button', { name: /^🔥 from/ })).toBeInTheDocument()
     const typed = screen.getByText('How did you file it in three places?').closest('li')!
     expect(typed.id).toBe('m-m-typed00001')
     expect(typed).toHaveTextContent('Bo')
-    expect(within(typed).getByRole('button', { name: /^👀/ })).toHaveTextContent('👀1')
+    expect(within(typed).getByRole('button', { name: /^👀 from/ })).toHaveTextContent('👀')
     expect(screen.getByText('Everyone who sees it is told.')).toBeInTheDocument()
+  })
+
+  // Quiet under a message (0.10.0): a message nobody reacted to has no row for reactions at all.
+  it('the way to react stands at the end of the name\'s line, and only a message somebody reacted to has a row for it', () => {
+    draw()
+    const line = (id: string) => document.getElementById(`m-${id}`)!.querySelector('[data-who]') as HTMLElement
+    for (const [id, who] of [['m-typed00001', 'Bo'], ['m-voice00001', 'Ada'], ['m-voice00002', 'Cy']]) {
+      expect(line(id)).toHaveTextContent(who)
+      expect(within(line(id)).getByRole('button', { name: 'React to this message' })).toBeInTheDocument()
+    }
+    expect(document.getElementById('m-m-typed00001')!.querySelectorAll('[data-given]')).toHaveLength(1)
+    expect(document.getElementById('m-m-voice00002')!.querySelectorAll('[data-given]')).toHaveLength(0)
   })
 
   // One bubble (the approved voice note design): play, the waveform, the time left, and the transcript under them inside the same
@@ -107,12 +123,13 @@ describe('the conversation under an item', () => {
     expect(within(bubble).getByText('0:30')).toBeInTheDocument()
   })
 
-  it('a discussion is a reading column, at most 640 px wide and centered', () => {
+  it('a discussion is a reading column, at most 640 px wide, from the page\'s own edge', () => {
     draw()
     const section = screen.getByRole('region', { name: 'Conversation about this simulation' })
     expect(section.style.maxWidth).toBe('640px')
-    expect(section.style.marginLeft).toBe('auto')
-    expect(section.style.marginRight).toBe('auto')
+    // It hung in the middle of its area, 32 px inside the title and the picture it belongs to.
+    expect(section.style.marginLeft).toBe('')
+    expect(section.style.marginRight).toBe('')
   })
 
   it('a failed one keeps its audio and its reason, and only its author is offered Try again', async () => {
@@ -136,8 +153,8 @@ describe('the conversation under an item', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.getByText('Thank you')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('')
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Thank you', id: expect.stringMatching(/^m-[A-Za-z0-9_-]{8,}$/) } })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    expect(sends()[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Thank you', id: expect.stringMatching(/^m-[A-Za-z0-9_-]{8,}$/) } })
   })
 
   it('reacts to the item and to one message, drawing the count before the server answers', async () => {
@@ -150,15 +167,17 @@ describe('the conversation under an item', () => {
     const user = userEvent.setup()
     draw()
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
+    await user.click(within(item).getByRole('button', { name: 'React' }))
     await user.click(within(item).getByRole('button', { name: 'Add 🔥' }))
-    expect(item).toHaveTextContent('🔥2')
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
+    // Three people: the chip carries the other one's face, and the tint says it is also yours.
+    expect(within(item).getByRole('button', { name: '🔥 from you and Bo' })).toHaveAttribute('aria-pressed', 'true')
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🔥', value: true })
     await act(async () => { land(json(200, { discussion: { ...talk, reactions: [...talk.reactions, { by: 'ada', emoji: '🔥', at: AT }] } })) })
     const typed = document.getElementById('m-m-typed00001')!
     await user.click(within(typed).getByRole('button', { name: 'React to this message' }))
     await user.click(within(typed).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[1].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-typed00001' })
-    expect(within(typed).getByRole('button', { name: /^🙏/ })).toHaveTextContent('🙏1')
+    expect(sends()[1].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-typed00001' })
+    expect(within(typed).getByRole('button', { name: '🙏 from you' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('puts a refused change back as it was, and says why; a refused reply goes back in the box', async () => {
@@ -166,9 +185,10 @@ describe('the conversation under an item', () => {
     const user = userEvent.setup()
     draw()
     const item = screen.getByRole('group', { name: 'Reactions to this simulation' })
+    await user.click(within(item).getByRole('button', { name: 'React' }))
     await user.click(within(item).getByRole('button', { name: 'Add 🙏' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('a message cannot be empty')
-    expect(item).not.toHaveTextContent('🙏1')
+    expect(within(item).queryByRole('button', { name: /^🙏/ })).toBeNull()
     await user.type(screen.getByRole('textbox', { name: 'Write a reply about this simulation' }), 'x')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Write a reply about this simulation' })).toHaveValue('x'))
@@ -202,8 +222,8 @@ describe('the conversation under an item', () => {
     expect(calls).toEqual([])
     await userEvent.setup().click(within(box).getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(calls.map((c) => c.url)).toEqual([`${API}/voice/upload-url`, `${API}/voice`]))
-    expect(calls[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
-    expect(calls[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(sends()[0].body).toMatchObject({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
+    expect(sends()[1].body).toEqual({ messageId: 'm-new0000001', contentType: 'audio/webm', durationSec: 7 })
     expect(within(box).queryByRole('checkbox', { name: 'Send the recording too' })).toBeNull()
     const posted = await waitFor(() => document.getElementById('m-m-new0000001')!)
     expect(within(posted).getByText('Writing down what was said…')).toBeInTheDocument()
@@ -224,10 +244,37 @@ describe('the conversation under an item', () => {
     await user.type(within(box).getByRole('textbox'), 'Just the words')
     await user.click(within(box).getByRole('checkbox', { name: 'Send the recording too' }))
     await user.click(within(box).getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Just the words' } })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    // A pause longer than a second tap would take: still one, so nothing was sent twice.
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(sends()).toHaveLength(1)
+    expect(sends()[0]).toMatchObject({ url: API, method: 'PATCH', body: { kind: 'reply', text: 'Just the words' } })
     await waitFor(() => expect(within(box).queryByRole('button', { name: 'Play recording' })).toBeNull())
     expect(await mic.store!.get('blobs', 'm-new0000003')).toBeUndefined()
+  })
+
+  // Two taps on Send, one straight after the other, while the first is still on its way: one message. The box empties
+  // and Send goes dark in the same turn as the first tap, before a second can land, with or without a take in the box.
+  it('Send tapped twice before the first answer posts the message once', async () => {
+    let land!: () => void
+    const held = new Promise<void>((r) => { land = r })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
+      await held
+      return json(200, { discussion: {} })
+    }))
+    const user = userEvent.setup()
+    draw()
+    const box = document.querySelector('[data-voice-field]') as HTMLElement
+    await user.type(within(box).getByRole('textbox'), 'Said once')
+    const send = within(box).getByRole('button', { name: 'Send' })
+    await user.dblClick(send)
+    await user.click(send)
+    expect(sends()).toHaveLength(1)
+    expect(send).toBeDisabled()
+    await act(async () => { land() })
+    expect(sends()).toHaveLength(1)
+    expect(sends()[0]).toMatchObject({ method: 'PATCH', body: { kind: 'reply', text: 'Said once' } })
   })
 
   it('with a transcriber, the words fill in under the take, and Send files the note with those words and its waveform', async () => {
@@ -278,7 +325,7 @@ describe('the conversation under an item', () => {
     draw({ composer: (send) => <button type="button" onClick={() => { void send('said aloud', true) }}>Say it</button> })
     expect(screen.queryByRole('textbox')).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Say it' }))
-    await waitFor(() => expect(calls[0]?.body).toMatchObject({ kind: 'reply', text: 'said aloud', spoken: true }))
+    await waitFor(() => expect(sends()[0]?.body).toMatchObject({ kind: 'reply', text: 'said aloud', spoken: true }))
     expect(screen.getByText('said aloud')).toBeInTheDocument()
   })
 
@@ -442,7 +489,7 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(row.id).toBe('m-1')
     await user.click(within(row).getByRole('button', { name: 'React to this message' }))
     await user.click(within(row).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 1 })
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 1 })
   })
 
   it('pinned: the message is drawn first under its label, once, at its own address, and reacts as itself', async () => {
@@ -457,7 +504,19 @@ describe('the item\'s own first message, and one message pinned first', () => {
     expect(document.querySelectorAll('#m-m-voice00002')).toHaveLength(1)
     await user.click(within(rows[0]).getByRole('button', { name: 'React to this message' }))
     await user.click(within(rows[0]).getByRole('button', { name: 'Add 🙏' }))
-    expect(calls[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
+    expect(sends()[0].body).toEqual({ kind: 'react', emoji: '🙏', value: true, message: 'm-voice00002' })
+  })
+
+  it('pinned.mark: the one reaction that pinned it is not drawn beside the label that says the same; every other is', () => {
+    const helped: Talk = { ...talk, messages: talk.messages.map((m) => (m.id === 'm-voice00002' ? { ...m, reactions: [{ by: 'bo', emoji: '✅', at: AT }, { by: 'cy', emoji: '✅', at: AT }, { by: 'bo', emoji: '🙏', at: AT }] } : m)) }
+    draw({ discussion: helped, pinned: { id: 'm-voice00002', label: 'Helped Bo', mark: { by: 'bo', emoji: '✅' } } })
+    const row = screen.getAllByRole('listitem')[0]
+    // Cy's own ✅ stays, counted once; Bo's is the label.
+    expect(within(row).getByRole('button', { name: /✅/ }).textContent).not.toContain('2')
+    expect(within(row).getByRole('button', { name: /🙏/ })).toBeInTheDocument()
+    cleanup()
+    draw({ discussion: { ...helped, messages: helped.messages.map((m) => (m.reactions ? { ...m, reactions: m.reactions.filter((r) => r.by === 'bo') } : m)) }, pinned: { id: 'm-voice00002', label: 'Helped Bo', mark: { by: 'bo', emoji: '✅' } } })
+    expect(within(screen.getAllByRole('listitem')[0]).queryByRole('button', { name: /✅/ })).toBeNull()
   })
 
   it('pinned: a message no longer in the conversation pins nothing, and the first message is never pinned past startAfterFirst', () => {
@@ -491,6 +550,8 @@ describe('pictures in a reply', () => {
     const sendImage = vi.fn(async (f: File) => ({ id: f.name.slice(0, 3), width: 30, height: 40 }))
     draw({ sendImage, imageSrc: (im) => `/pictures/${im.id}` })
     expect(screen.getByRole('button', { name: 'Add a picture' })).toBeEnabled()
+    // Inside the box, beside the mic: it was loose under it.
+    expect(screen.getByRole('button', { name: 'Add a picture' }).closest('[data-voice-field]')).not.toBeNull()
     await user.upload(picker(), ['im1.jpg', 'im2.jpg', 'im3.jpg', 'im4.jpg', 'im5.jpg'].map(file))
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(4)
     expect(screen.getByRole('button', { name: 'Add a picture' })).toBeDisabled()
@@ -498,8 +559,8 @@ describe('pictures in a reply', () => {
     await user.click(screen.getAllByRole('button', { name: 'Remove this picture' })[3])
     expect(sendImage).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0].body).toMatchObject({ kind: 'reply', text: '', images: [1, 2, 3].map((n) => ({ id: `im${n}`, width: 30, height: 40 })) })
+    await waitFor(() => expect(sends()).toHaveLength(1))
+    expect(sends()[0].body).toMatchObject({ kind: 'reply', text: '', images: [1, 2, 3].map((n) => ({ id: `im${n}`, width: 30, height: 40 })) })
     expect(await screen.findByRole('img', { name: 'Picture 1 of 3 from Ada' })).toHaveAttribute('src', '/pictures/im1')
     expect(screen.queryByRole('list', { name: 'Pictures to send' })).toBeNull()
   })
@@ -514,12 +575,12 @@ describe('pictures in a reply', () => {
     await user.upload(picker(), [file('im1.jpg'), file('im2.jpg')])
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not sent: the picture did not upload')
-    expect(calls).toHaveLength(0)
+    expect(sends()).toHaveLength(0)
     expect(screen.getByRole('textbox')).toHaveValue('Look')
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(2)
     down = false
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
+    await waitFor(() => expect(sends()).toHaveLength(1))
     expect(sendImage.mock.calls.map(([f]) => f.name)).toEqual(['im1.jpg', 'im2.jpg', 'im2.jpg'])
   })
 
@@ -533,8 +594,8 @@ describe('pictures in a reply', () => {
     expect(within(screen.getByRole('list', { name: 'Pictures to send' })).getAllByRole('listitem')).toHaveLength(1)
     server()
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls).toHaveLength(2))
-    expect((calls[0].body as { id: string }).id).toBe((calls[1].body as { id: string }).id)
+    await waitFor(() => expect(sends()).toHaveLength(2))
+    expect((sends()[0].body as { id: string }).id).toBe((sends()[1].body as { id: string }).id)
   })
 
   it('a take and a picture: the voice reply with its words, then the pictures as a message of their own', async () => {

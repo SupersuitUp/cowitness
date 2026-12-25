@@ -11,7 +11,7 @@ import { REACTION_MAX_SEC } from '../snap-rules.js'
 import { layersIn, useHistoryLayer } from './history-layer.js'
 import { formatWhen } from './format-when.js'
 import { advance, begin, isDone, isMoreUpThanAcross, isSwipeUp, lookAt, nextUnshown, progressLabel, sendsRecording, witnessPatch, type Look } from './witness-flow.js'
-import { noPosterBg } from './video-mark.js'
+import { MEDIA_GROUND } from './video-mark.js'
 import { AUDIO_BITS_PER_SECOND, atCap, formatClock, nearCap } from './recorder.js'
 import { voiceFormat } from './voice-format.js'
 import { meterWidth } from './hearing.js'
@@ -423,7 +423,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
   return (
     <div role="dialog" aria-modal="true" aria-label="Witness" className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
-        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}{counting ? ` · Next in ${autoLeft}s` : ''}</span>
+        <span className="text-sm opacity-80">{done ? '' : progressLabel(session)}{counting ? `, next in ${autoLeft}s` : ''}</span>
         {autoAdvance && !done && (
           <button type="button" aria-pressed={auto} onClick={toggleAuto} className="ml-auto mr-2 h-9 rounded-full border border-white/40 px-3 text-sm" style={auto ? { backgroundColor: '#ffffff', color: '#000000' } : undefined}>
             Auto next
@@ -448,7 +448,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                     <li key={s.id}>
                       <Link href={`${clientConfig().pageBase}/${s.id}`} prefetch={false} onClick={leaveForSnap}
                         aria-label={`React or comment: ${s.caption?.trim() || snapAlt(s, names)}${pictureCountWords(carouselItems(s).length)}`}
-                        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-xs text-white/80">
+                        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-white/10 text-[13px] text-white/80">
                         {/* eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL */}
                         {s.kind !== 'voice' && pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">Voice</span>}
                         <PictureCount n={carouselItems(s).length} />
@@ -492,7 +492,7 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
             {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mb-1 whitespace-pre-wrap text-[17px] leading-snug" style={{ fontFamily: SERIF }} />}
             <SnapTime at={snap.takenAt} />
             <div className="mt-3"><EmojiReactions me={me} names={names} marks={reactions[snap.id] ?? []} busy={reacting || saving}
-              accent="#ffffff" hairline="#ffffff40" anyEmoji onToggle={(emoji, value) => { void react(emoji, value) }} /></div>
+              onMedia picksShown anyEmoji onToggle={(emoji, value) => { void react(emoji, value) }} /></div>
             {reactionError && <p role="alert" className="mt-1 text-sm" style={{ color: ACCENT_SOFT }}>Reaction not saved. Try again.</p>}
 
             {listening && (
@@ -502,12 +502,12 @@ export function WitnessSession({ queue, me, names, onClose, mic, listen, onReque
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
                   <span className="block h-full rounded-full bg-white/70" style={{ width: `${meterWidth(clock.level)}%` }} />
                 </span>
-                <span className="text-xs tabular-nums text-white/70">
-                  {formatClock(clock.sec)}{nearCap(clock.sec, REACTION_MAX_SEC) ? ` · stops at ${formatClock(REACTION_MAX_SEC)}` : ''}
+                <span className="text-[13px] tabular-nums text-white/70">
+                  {formatClock(clock.sec)}{nearCap(clock.sec, REACTION_MAX_SEC) ? `, stops at ${formatClock(REACTION_MAX_SEC)}` : ''}
                 </span>
               </div>
             )}
-            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one snap. Tap {nextLabel} when you are ready.</p>}
+            {clock.capped && <p className="mt-3 text-sm text-white/80">That is three minutes, the most for one moment. Tap {nextLabel} when you are ready.</p>}
             {micState === 'off' && <p className="mt-3 text-sm text-white/70">The microphone is off. You can type.</p>}
             {micState === 'on' && mode === 'typing' && <p className="mt-3 text-sm text-white/70">The mic is paused while you type.</p>}
 
@@ -547,7 +547,6 @@ const worthKeeping = (elapsedMs: number, heard: SpeechTally) =>
 // page; a scrub is a sideways drag, so it never reads as the swipe up that means Next.
 // Its box has the height of the stage or slide it is in, so the clip's max height holds and the whole frame shows.
 function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl' | 'posterUrl'>; label: string; onEnded?(): void }) {
-  const { ink } = useCowitnessTheme()
   const ref = useRef<HTMLVideoElement>(null)
   const [blocked, setBlocked] = useState(false)
   useEffect(() => {
@@ -564,7 +563,7 @@ function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl
       <video
         ref={ref} src={clip.videoUrl} poster={clip.posterUrl ?? undefined} aria-label={label}
         playsInline controls preload="auto" onEnded={onEnded} className="max-h-full max-w-full"
-        style={{ backgroundColor: clip.posterUrl ? undefined : noPosterBg(ink) }}
+        style={{ backgroundColor: clip.posterUrl ? undefined : MEDIA_GROUND }}
       />
       {blocked && (
         <button type="button" onClick={() => { setBlocked(false); void ref.current?.play() }} className="absolute inset-0 flex items-center justify-center text-lg">
@@ -579,5 +578,5 @@ function WitnessVideo({ clip, label, onEnded }: { clip: Pick<SnapView, 'videoUrl
 function SnapTime({ at }: { at: string }) {
   const [label, setLabel] = useState('')
   useEffect(() => { setLabel(formatWhen(at)) }, [at])
-  return <time dateTime={at} className="text-xs text-white/60">{label}</time>
+  return <time dateTime={at} className="text-[13px] text-white/60">{label}</time>
 }
