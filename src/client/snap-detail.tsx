@@ -1,4 +1,8 @@
 'use client'
+import '@supersuit/components/button/styles.css'
+import '@supersuit/components/face/styles.css'
+import { Button } from '@supersuit/components/button'
+import { Face } from '@supersuit/components/face'
 import { clientConfig, clientFeatures } from './config.js'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,7 +12,7 @@ import type { Comment, EmojiReaction, Recording, SnapView, SnapPatch } from '../
 import { formatWhen } from './format-when.js'
 import { noPosterBg } from './video-mark.js'
 import { useCowitnessTheme } from './theme.js'
-import { otherIn } from './people.js'
+import { faceOf, listOf, otherIn, tonesOf } from './people.js'
 import { VoiceMedia } from './voice-media.js'
 import { CaptionText } from './caption-text.js'
 import { snapAlt } from './snap-alt.js'
@@ -18,6 +22,7 @@ import { witnessPatch, witnessesOnOpen } from './witness-flow.js'
 import { linkedAppName, sharesToAny, useLinkedApps } from './linked-apps.js'
 import { reactionsByEmoji, seenList, spokenBy } from '../receipts.js'
 import { SectionLabel } from './section-label.js'
+import { MicIcon, SmileIcon } from './icons.js'
 import { EmojiReactions } from './discussion-controls.js'
 import { setEmojiReaction } from '../discussion.js'
 import { commentMarks } from '../snap-rules.js'
@@ -41,6 +46,7 @@ function startTranscribing(rec: Recording, now: string): Recording {
 // everyone sees "Also in <app>" once it is there.
 export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me: Member; names: MemberNames; tagLabels?: Record<string, string> }) {
   const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
+  const tones = useMemo(() => tonesOf(names), [names])
   const router = useRouter()
   const [comments, setComments] = useState<Comment[] | undefined>(snap.comments)
   const [reactions, setReactions] = useState(snap.reactions ?? [])
@@ -224,7 +230,7 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
   }
 
   return (
-    <div className="px-4">
+    <div className="px-[var(--ss-gutter,1rem)]">
       <div className={`${snap.more?.length || (snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma) ? 'relative ' : ''}overflow-hidden rounded-2xl`} style={{ backgroundColor: HAIRLINE }}>
         {snap.more?.length
           ? <MediaCarousel snap={snap} label={snapAlt(snap, names)} />
@@ -240,23 +246,24 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           </div>
         )}
       </div>
-      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
-      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'under' })}
-      {snap.justUs && <p className="mt-2 text-xs" style={{ color: MUTED }}>Just us</p>}
-      {snap.tags?.length && tagLabels ? <p className="mt-1 text-xs" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
-      <div className="mt-2 flex items-center justify-between">
-        <p className="text-xs" style={{ color: MUTED }}>
-          {bylineLabel(snap, me, names)}{when ? ` · ${when}` : ''}
-          {!receipts && mine && snap.witnessedBy ? ` · Seen by ${seenOrder(snap.witnessedBy).map((k) => names[k] ?? k).join(', ')}` : ''}
-          {!receipts && mine && !snap.witnessedBy && snap.witnessedAt ? ` · Witnessed by ${names[otherIn(names, me)]}` : ''}
-        </p>
+      {/* Who, first: their face, their name, and when. */}
+      <div className="mt-3 flex items-center gap-3">
+        <Face person={faceOf(names, snap.by)} tone={tones[snap.by]} size={38} {...(snap.origin === 'pluma' ? { badge: '🪶' } : {})} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] leading-snug font-semibold" style={{ color: INK }}>{bylineLabel(snap, me, names)}</p>
+          {when && <p className="text-[14px] leading-snug" style={{ color: MUTED }}>{when}</p>}
+        </div>
         {mine && (
-          <button type="button" disabled={busy} onClick={() => setHidden(!hidden)} className="h-11 px-2 text-sm underline underline-offset-2 disabled:opacity-40" style={{ color: MUTED }}>
-            {hidden ? 'Bring back' : 'Hide'}
-          </button>
+          <Button look="quiet" size="small" disabled={busy} onClick={() => setHidden(!hidden)}>{hidden ? 'Bring back' : 'Hide'}</Button>
         )}
       </div>
-      {Object.keys(sharedTo).length > 0 && <p className="mt-1 text-xs" style={{ color: MUTED }}>{Object.keys(sharedTo).map((id) => `Also in ${linkedAppName(id)}`).join(' · ')}</p>}
+      {snap.caption && <CaptionText caption={snap.caption} links={snap.captionLinks} className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed" style={{ color: INK, fontFamily: SERIF }} />}
+      {snap.origin === 'pluma' && snap.extra && clientConfig().renderPluma?.({ snapId: snap.id, by: snap.by, me, names, extra: snap.extra, at: snap.createdAt, place: 'under' })}
+      {snap.justUs && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Just us</p>}
+      {snap.tags?.length && tagLabels ? <p className="mt-1 text-[14px]" style={{ color: MUTED }}>{snap.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
+      {!receipts && mine && snap.witnessedBy && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Seen by {listOf(seenOrder(snap.witnessedBy).map((k) => names[k] ?? k))}</p>}
+      {!receipts && mine && !snap.witnessedBy && snap.witnessedAt && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Witnessed by {names[otherIn(names, me)]}</p>}
+      {Object.keys(sharedTo).length > 0 && <p className="mt-2 text-[14px]" style={{ color: MUTED }}>Also in {listOf(Object.keys(sharedTo).map(linkedAppName))}</p>}
       {linkedTo.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-2">
           {linkedTo.map((a) => (
@@ -266,10 +273,10 @@ export function SnapDetail({ snap, me, names, tagLabels }: { snap: SnapView; me:
           ))}
         </div>
       )}
-      {shareNote && <p aria-live="polite" className="mt-1 text-xs" style={{ color: MUTED }}>{shareNote}</p>}
+      {shareNote && <p aria-live="polite" className="mt-1 text-[14px]" style={{ color: MUTED }}>{shareNote}</p>}
       {receipts && mine && <WhoWitnessed snap={snap} names={names} me={me} onPhone={onPhone} />}
       {receipts && !hidden && <WhoReacted reactions={shared ? talk.reactions : reactions} comments={said} names={names} me={me} />}
-      {retryNote && <p aria-live="polite" className="mt-2 text-xs" style={{ color: MUTED }}>{retryNote}</p>}
+      {retryNote && <p aria-live="polite" className="mt-2 text-[14px]" style={{ color: MUTED }}>{retryNote}</p>}
       {/* The conversation is the app's own, so it looks like every other conversation in it. */}
       {!hidden && shared && (
         <Discussion apiBase={shared.apiBase(snap.id)} discussion={opening} me={me} names={names} noun="moment"
@@ -302,7 +309,7 @@ function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member
         ? <EmojiReactions me={me} names={names} marks={marks} anyEmoji onToggle={(emoji, value) => { setOpen(false); onToggle(emoji, value) }} />
         : <>
             {marks.length > 0 && <EmojiReactions me={me} names={names} marks={marks} existingOnly onToggle={onToggle} />}
-            <button type="button" onClick={() => setOpen(true)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>React to this message</button>
+            <button type="button" onClick={() => setOpen(true)} aria-label="React to this message" className="flex items-center gap-1.5 px-2 text-[14px] font-medium" style={{ color: MUTED, minHeight: 44 }}><SmileIcon />React</button>
           </>}
     </div>
   )
@@ -313,18 +320,19 @@ function CommentReactionRow({ c, me, names, onToggle }: { c: Comment; me: Member
 function WhoWitnessed({ snap, names, me, onPhone }: { snap: SnapView; names: MemberNames; me: Member; onPhone: boolean }) {
   const { ink: INK, muted: MUTED, hairline: HAIRLINE } = useCowitnessTheme()
   const seen = seenList(snap, names)
+  const tones = tonesOf(names)
   const name = (k: string | null) => (k === null ? 'Someone' : k === me ? 'You' : names[k] ?? k)
   return (
-    <section aria-label="Who witnessed it" className="mt-4">
+    <section aria-label="Who witnessed it" className="mt-6">
       <SectionLabel as="h2">Witnessed</SectionLabel>
       {seen.length === 0
-        ? <p className="mt-1 text-sm" style={{ color: MUTED }}>Nobody yet</p>
+        ? <p className="mt-1 text-[15px]" style={{ color: MUTED }}>Nobody yet</p>
         : (
           <ul className="mt-1">
             {seen.map((e) => (
-              <li key={`${e.by ?? '?'}-${e.at}`} className="flex min-h-11 items-center justify-between gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-                <span style={{ color: INK }}>{name(e.by)}</span>
-                <span className="text-xs" style={{ color: MUTED }}>{onPhone ? formatWhen(e.at) : ''}</span>
+              <li key={`${e.by ?? '?'}-${e.at}`} className="flex min-h-12 items-center justify-between gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span className="flex min-w-0 items-center gap-2.5" style={{ color: INK }}>{e.by !== null && <Face person={faceOf(names, e.by)} tone={tones[e.by]} size={26} short />}<span className="truncate">{name(e.by)}</span></span>
+                <span className="shrink-0 text-[13px]" style={{ color: MUTED }}>{onPhone ? formatWhen(e.at) : ''}</span>
               </li>
             ))}
           </ul>
@@ -341,18 +349,18 @@ function WhoReacted({ reactions, comments, names, me }: { reactions: EmojiReacti
   if (byEmoji.length === 0 && spoken.length === 0) return null
   const who = (ks: string[]) => ks.map((k) => (k === me ? 'You' : names[k] ?? k)).join(', ')
   return (
-    <section aria-label="Reactions" className="mt-4">
+    <section aria-label="Reactions" className="mt-6">
       <SectionLabel as="h2">Reactions</SectionLabel>
       <ul className="mt-1">
         {byEmoji.map((r) => (
-          <li key={r.emoji} className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+          <li key={r.emoji} className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
             <span className="text-lg">{r.emoji}</span>
             <span style={{ color: INK }}>{who(r.by)}</span>
           </li>
         ))}
         {spoken.length > 0 && (
-          <li className="flex min-h-11 items-center gap-3 text-sm" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-            <span className="text-xs" style={{ color: MUTED }}>Voice</span>
+          <li className="flex min-h-12 items-center gap-3 text-[15px]" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
+            <span aria-hidden="true" style={{ color: MUTED }}><MicIcon /></span><span className="sr-only">Voice</span>
             <span style={{ color: INK }}>{who(spoken)}</span>
           </li>
         )}

@@ -1,5 +1,7 @@
 'use client'
 
+import '@supersuit/components/button/styles.css'
+import { Button, ButtonRow } from '@supersuit/components/button'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { SNAP_CAPTION_MAX } from '../snap-rules.js'
@@ -18,7 +20,8 @@ import { sendVoiceSnap, voiceSnapKey } from './voice-snap.js'
 import { formatClock } from './recorder.js'
 import { forget, indexedDbVault, keepMeta, keepNoteId, memoryVault } from './recording-vault.js'
 import { sharesToAny, useLinkedApps } from './linked-apps.js'
-import { useCowitnessTheme } from './theme.js'
+import { fieldOn, useCowitnessTheme } from './theme.js'
+import { CameraIcon, MicIcon, PhotosIcon, VideoIcon } from './icons.js'
 
 // Two ways to a snap and one way to send it. Take a snap opens the camera and Choose a photo
 // opens the library; both happen inside the tap, or iOS refuses them. Either one ends as files,
@@ -33,7 +36,9 @@ import { useCowitnessTheme } from './theme.js'
 // from anyone else. With linked apps, each app the person has linked is offered as "Also share to",
 // unticked every time the sheet opens, and never beside "just us", which stays here.
 export function AddSnap({ tagChoices = [], languages, shares = false }: { tagChoices?: TagChoice[]; languages?: readonly string[]; shares?: boolean } = {}) {
-  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, onInk: ON_INK, danger: DANGER, placeholder: PLACEHOLDER } = useCowitnessTheme()
+  const theme = useCowitnessTheme()
+  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, danger: DANGER, placeholder: PLACEHOLDER } = theme
+  const FIELD = fieldOn(theme)
   const router = useRouter()
   const f = clientFeatures()
   const [justUs, setJustUs] = useState(false)
@@ -140,59 +145,18 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
 
   return (
     <>
-      <div className="mx-4 flex flex-col gap-3">
-        {f.doubleCamera && <button
-          type="button"
-          onClick={openCamera}
-          className="flex h-14 items-center justify-center rounded-2xl text-[17px] font-medium transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-          style={{ backgroundColor: INK, color: ON_INK }}
-        >
-          Double camera photo
-        </button>}
-        <div className={f.carousels ? 'flex flex-col gap-3 sm:flex-row' : 'flex gap-3'}>
-          {f.carousels ? (
-            // Stacked on a phone, where these words need the whole width; side by side once there is room.
-            <button
-              type="button"
-              onClick={() => photos.current?.click()}
-              className="flex min-h-12 shrink-0 items-center sm:flex-[2] justify-center rounded-2xl px-4 text-center text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-              style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-            >
-              Share one or more photos or videos
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => photos.current?.click()}
-                className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-                style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-              >
-                Photo
-              </button>
-              <button
-                type="button"
-                onClick={() => videos.current?.click()}
-                className="flex h-12 flex-1 items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
-                style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-              >
-                Video
-              </button>
-            </>
-          )}
-          {f.voiceSnaps && (
-            <button
-              type="button"
-              onClick={() => setRecording(true)}
-              // In the stacked carousels row a flex-1 would collapse it to nothing on a phone; it grows only beside.
-              className={`flex h-12 ${f.carousels ? 'shrink-0 sm:flex-1' : 'flex-1'} items-center justify-center rounded-2xl text-[15px] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none`}
-              style={{ color: INK, border: `1px solid ${HAIRLINE}` }}
-            >
-              Voice note
-            </button>
-          )}
-        </div>
-      </div>
+      {/* One row, whatever the app offers: the ways to share one thing. The word on each is short, and its full name is
+          what a screen reader hears. */}
+      <ButtonRow className="mx-4">
+        {f.doubleCamera && <Button look="main" icon={<CameraIcon />} aria-label="Double camera photo" onClick={openCamera}>Camera</Button>}
+        {f.carousels
+          ? <Button icon={<PhotosIcon />} aria-label="Share one or more photos or videos" onClick={() => photos.current?.click()}>Photos</Button>
+          : <>
+              <Button icon={<PhotosIcon />} onClick={() => photos.current?.click()}>Photo</Button>
+              <Button icon={<VideoIcon />} onClick={() => videos.current?.click()}>Video</Button>
+            </>}
+        {f.voiceSnaps && <Button icon={<MicIcon />} aria-label="Voice note" onClick={() => setRecording(true)}>Voice</Button>}
+      </ButtonRow>
       {camera && (
         <SnapCamera stream={camera} onCapture={captured} onClose={() => setCamera(null)} onPickInstead={pickInstead} />
       )}
@@ -248,7 +212,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
           {f.carousels && items.length > 0 && items.length < SNAP_ITEMS_MAX && state !== 'sending' && (
             <button
               type="button" onClick={() => more.current?.click()}
-              className="mx-auto mt-2 flex h-11 items-center justify-center px-4 text-sm" style={{ color: INK }}
+              className="mx-auto mt-2 flex h-11 items-center justify-center px-4 text-[15px] font-medium" style={{ color: INK }}
             >
               Add more
             </button>
@@ -270,8 +234,8 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
             onChange={(e) => { setCaption(e.target.value); if (state === 'failed') setState('idle') }}
             placeholder="Add a caption, if you want"
             rows={2}
-            className="mt-4 w-full resize-none rounded-2xl bg-white/70 px-4 py-3 text-[17px] leading-relaxed outline-none placeholder:text-[color:var(--cowitness-placeholder)] focus:bg-white"
-            style={{ color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ['--cowitness-placeholder' as string]: PLACEHOLDER }}
+            className="mt-4 w-full resize-none rounded-2xl px-4 py-3 text-[17px] leading-relaxed outline-none placeholder:text-[color:var(--cowitness-placeholder)]"
+            style={{ backgroundColor: FIELD, color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ['--cowitness-placeholder' as string]: PLACEHOLDER }}
           />
           {f.justUs && shares && (
             <button
@@ -309,15 +273,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false }: { tagCho
             <span aria-live="polite" className="text-sm" style={{ color: state === 'failed' ? DANGER : MUTED }}>
               {state === 'failed' ? 'Not sent. Try again.' : state === 'sending' && progress > 0 ? `Sending ${Math.round(progress * 100)}%` : ''}
             </span>
-            <button
-              type="button"
-              onClick={send}
-              disabled={state === 'sending'}
-              className="h-11 rounded-full px-6 text-sm font-medium transition-opacity disabled:opacity-40"
-              style={{ backgroundColor: INK, color: ON_INK }}
-            >
-              {state === 'sending' ? 'Sending' : 'Send'}
-            </button>
+            <Button look="main" onClick={send} disabled={state === 'sending'}>{state === 'sending' ? 'Sending' : 'Send'}</Button>
           </div>
         </BottomSheet>
       )}

@@ -157,7 +157,7 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
   const BUTTON = 'min-h-11 w-full rounded-full text-base'
 
   return (
-    <div className="flex flex-col gap-5 px-4">
+    <div className="flex flex-col gap-5 px-[var(--ss-gutter,1rem)]">
       <section aria-label="Pluma posts" className="rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
         <div className="flex min-h-12 items-center justify-between gap-3">
           <div>

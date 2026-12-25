@@ -2,14 +2,15 @@
 
 import { useInsertionEffect, useState, type CSSProperties, type TextareaHTMLAttributes } from 'react'
 import { DISCUSSION_EMOJIS, isSingleEmoji } from '../discussion.js'
-import { useCowitnessTheme } from './theme.js'
+import { fieldOn, useCowitnessTheme } from './theme.js'
 
 // Controlled components: the host retains permissions, transport, attachments and notifications.
 export function DiscussionInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const { ink: INK, serif: SERIF, hairline: HAIRLINE } = useCowitnessTheme()
+  const theme = useCowitnessTheme()
+  const { ink: INK, serif: SERIF, hairline: HAIRLINE } = theme
   return <textarea rows={2} {...props}
-    className={props.className ?? 'w-full resize-none rounded-2xl bg-white/70 px-4 py-3 text-[17px] leading-relaxed'}
-    style={{ color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ...props.style, fontSize: '17px', minHeight: '44px' }} />
+    className={props.className ?? 'w-full resize-none rounded-2xl px-4 py-3 text-[17px] leading-relaxed'}
+    style={{ backgroundColor: fieldOn(theme), color: INK, fontFamily: SERIF, border: `1px solid ${HAIRLINE}`, ...props.style, fontSize: '17px', minHeight: '44px' }} />
 }
 
 export function DiscussionSend({ busy, canSend, onSend, style }: {
@@ -44,7 +45,7 @@ export function EmojiFreePick({ onPick, busy, style, accent: accentProp, hairlin
   const [draft, setDraft] = useState('')
   const close = () => { setPicking(false); setDraft('') }
   if (!picking) return <button type="button" data-overflow={overflow ? '' : undefined} disabled={busy} aria-label={label} title="Any emoji" onClick={() => setPicking(true)}
-    className="rounded-full border px-3 text-xl disabled:opacity-40"
+    className="rounded-full border px-0 text-xl disabled:opacity-40"
     style={{ borderColor: hairline, ...style, minHeight: 44, minWidth: 44 }}>+</button>
   return <input autoFocus type="text" data-overflow={overflow ? '' : undefined} value={draft} disabled={busy} aria-label="Pick any emoji" placeholder="Any emoji"
     enterKeyHint="done" autoComplete="off" autoCorrect="off" spellCheck={false}
@@ -80,10 +81,10 @@ export function EmojiReactions({ me, names, marks, busy, existingOnly, anyEmoji,
     if (existingOnly && !people.length) return []
     const mine = people.includes(me)
     return [(overflow: boolean) => <button key={emoji} type="button" disabled={busy} aria-pressed={mine} data-overflow={overflow ? '' : undefined}
-      aria-label={existingOnly ? `${emoji} · ${people.map((m) => names[m] ?? m).join(', ')}` : `${mine ? 'Remove' : 'Add'} ${emoji}`}
+      aria-label={existingOnly ? `${emoji} from ${people.map((m) => names[m] ?? m).join(', ')}` : `${mine ? 'Remove' : 'Add'} ${emoji}`}
       title={people.map((m) => names[m] ?? m).join(', ')} onClick={() => onToggle(emoji, !mine)}
-      className="rounded-full border px-3 text-xl disabled:opacity-40"
-      style={{ borderColor: mine ? accent : hairline, ...style, minHeight: 44, minWidth: 44 }}>
+      className={`rounded-full border text-xl disabled:opacity-40 ${people.length ? 'px-2.5' : 'px-0'}`}
+      style={{ borderColor: mine ? accent : hairline, ...(mine ? { backgroundColor: theme.accentTint } : {}), ...style, minHeight: 44, minWidth: 44 }}>
       {emoji}{people.length > 0 && <span className="ml-1 text-sm">{people.length}</span>}
     </button>]
   })

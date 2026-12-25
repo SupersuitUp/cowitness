@@ -53,7 +53,7 @@ export function LinkAccounts() {
   }, [])
 
   if (links === false) return null
-  if (!apps) return <p className="px-4 text-sm" style={{ color: MUTED }}>{note ?? ''}</p>
+  if (!apps) return <p className="px-[var(--ss-gutter,1rem)] text-[15px]" style={{ color: MUTED }}>{note ?? ''}</p>
 
   const row = (a: MyLinkedApp) => (
     <div key={a.id} className="border-b py-4" style={{ borderColor: HAIRLINE }}>
@@ -105,7 +105,7 @@ export function LinkAccounts() {
   )
 
   return (
-    <div className="px-4">
+    <div className="px-[var(--ss-gutter,1rem)]">
       {apps.map(row)}
       {note && <p aria-live="polite" className="mt-3 text-sm" style={{ color: MUTED }}>{note}</p>}
     </div>

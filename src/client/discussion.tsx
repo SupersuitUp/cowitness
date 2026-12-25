@@ -1,6 +1,7 @@
 'use client'
 
 import '@supersuit/components/voice-field/styles.css'
+import { SmileIcon } from './icons.js'
 import { deviceVoiceStore, forgetMemberDrafts, VoiceField, type VoiceSend, type VoiceStore } from '@supersuit/components/voice-field'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyDiscussionPatch, canDeleteMessage, type Discussion as Talk, type DiscussionPatch, type Message } from '../discussion-thread.js'
@@ -340,9 +341,9 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
             const isPinned = n === 0 && pinAt >= 0
             return (
               <li key={key} id={`m-${key}`} className="py-3" style={{ borderTop: `1px solid ${HAIRLINE}` }} {...(isPinned ? { 'data-pinned': '' } : {})}>
-                {isPinned && <p className="mb-1 text-xs font-bold uppercase tracking-wide" style={{ color: ACCENT }}>{pinned!.label}</p>}
+                {isPinned && <p className="mb-1 text-[14px] font-semibold" style={{ color: ACCENT }}>{pinned!.label}</p>}
                 <p className="text-sm" style={{ color: MUTED }}>
-                  <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? ` · ${formatWhen(x.at)}` : ''}
+                  <span className="font-semibold" style={{ color: INK }}>{name}</span>{onPhone ? <span className="ml-2 text-[13px]">{formatWhen(x.at)}</span> : ''}
                 </p>
                 {x.quote && <blockquote className="mt-1 whitespace-pre-wrap pl-3 text-sm" style={{ color: MUTED, borderLeft: `2px solid ${HAIRLINE}` }}>{x.quote}</blockquote>}
                 {x.recording && x.id
@@ -354,7 +355,7 @@ export function Discussion({ apiBase, discussion, me, names, noun, told, voice =
                     ? <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} anyEmoji onToggle={onMessage(key, at)} />
                     : <>
                         {(x.reactions ?? []).length > 0 && <EmojiReactions me={me} names={names} marks={x.reactions ?? []} busy={false} existingOnly onToggle={onMessage(key, at)} />}
-                        <button type="button" onClick={() => setReactingTo(key)} className="px-2 text-sm" style={{ color: MUTED, minHeight: 44 }}>React to this message</button>
+                        <button type="button" onClick={() => setReactingTo(key)} aria-label="React to this message" className="flex items-center gap-1.5 px-2 text-[14px] font-medium" style={{ color: MUTED, minHeight: 44 }}><SmileIcon />React</button>
                         {canDeleteMessage(x, me) && (confirmDelete === key
                           ? <>
                               <button type="button" onClick={() => { setConfirmDelete(null); void change({ kind: 'delete', message: x.id }) }} className="px-2 text-sm font-semibold" style={{ color: DANGER, minHeight: 44 }}>Delete it</button>

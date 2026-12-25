@@ -1,23 +1,29 @@
 'use client'
 
+import '@supersuit/components/face/styles.css'
+import { Face } from '@supersuit/components/face'
 import { useEffect, useState } from 'react'
 import type { Member, MemberNames } from '../types.js'
 import type { SnapRow } from '../format.js'
 import { householdStreakOf, streaksOf, zonedStreaksOf, type Streak, type StreakZones } from '../streak.js'
 import { clientFeatures } from './config.js'
 import { useCowitnessTheme } from './theme.js'
-import { otherIn } from './people.js'
+import { faceOf, listOf, otherIn, tonesOf } from './people.js'
 
 const streakWord = (n: number) => `${n}-day streak`
 
-function Pill({ label, s }: { label: string; s: Streak }) {
-  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, accentTint: ACCENT_TINT } = useCowitnessTheme()
+// One person's days in a row, with their face; `who` null is everyone together. Faded: alive, not shared yet today.
+function Pill({ label, s, who, names, tone }: { label: string; s: Streak; who: string | null; names: MemberNames; tone?: number }) {
+  const { serif: SERIF, ink: INK, muted: MUTED } = useCowitnessTheme()
   return (
-    <li className="flex-1 rounded-2xl px-3 py-2 text-center" style={{ backgroundColor: s.count > 0 ? ACCENT_TINT : HAIRLINE }}>
-      <span className="block text-2xl" style={{ color: INK, fontFamily: SERIF, fontWeight: 500, opacity: s.count > 0 && !s.postedToday ? 0.55 : 1 }}>
-        <span aria-hidden>{s.count > 0 ? '🔥' : ''}</span>{s.count}
+    <li className="flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 px-1 text-center">
+      <span className="flex items-center gap-1 text-[24px] leading-tight" style={{ color: INK, fontFamily: SERIF, fontWeight: 500, opacity: s.count > 0 && !s.postedToday ? 0.6 : 1 }}>
+        <span aria-hidden className="text-[18px]">{s.count > 0 ? '🔥' : ''}</span>{s.count}
       </span>
-      <span className="block text-[11px] font-medium tracking-wide uppercase" style={{ color: MUTED }}>{label}</span>
+      <span className="flex max-w-full items-center justify-center gap-1.5 text-[13px]" style={{ color: MUTED }}>
+        {who && <Face person={faceOf(names, who)} tone={tone} size={20} short />}
+        <span className="truncate">{label}</span>
+      </span>
     </li>
   )
 }
@@ -42,10 +48,8 @@ function Pill({ label, s }: { label: string; s: Streak }) {
 // rule says `graceDays: 0`: a day that ran past midnight is not the end of a streak.
 const GRACE_DAYS = 1
 
-const listOf = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
-
 export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows: SnapRow[]; me: Member; names: MemberNames; shares?: boolean; timeZone?: StreakZones }) {
-  const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
+  const { muted: MUTED } = useCowitnessTheme()
   const rule = clientFeatures().streak
   const [now, setNow] = useState<Date | null>(null)
   useEffect(() => setNow(new Date()), [])
@@ -55,9 +59,9 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
   if (rule.kind === 'household') {
     const h = householdStreakOf(rows, now, { ...rule, graceDays })
     return (
-      <section aria-label="Streak" className="px-4">
-        <ul className="flex gap-2"><Pill label="Days in a row" s={{ count: h.count, postedToday: h.capturedToday }} /></ul>
-        <p className="mt-2 text-center text-[14px]" style={{ color: MUTED, fontFamily: SERIF }}>
+      <section aria-label="Streak" className="px-[var(--ss-gutter,1rem)]">
+        <ul className="flex"><Pill label="Days in a row" s={{ count: h.count, postedToday: h.capturedToday }} who={null} names={names} /></ul>
+        <p className="mt-1.5 text-center text-[14px]" style={{ color: MUTED }}>
           {h.capturedToday ? 'Something was shared today.' : h.count > 0 ? `Share something today to keep the ${h.count}-day streak.` : 'Share something today to start a streak.'}
           {h.skipUsedThisWeek ? ' One free skip used this week.' : ''}
         </p>
@@ -71,18 +75,19 @@ export function StreakStrip({ rows, me, names, shares = true, timeZone }: { rows
   const others: Member[] = keys.filter((k) => k !== me)
   if (!others.length) others.push(otherIn(names, me))
   const mine = s[me]
+  const tones = tonesOf(names)
   const waiting = others.filter((o) => !s[o]?.postedToday).map((o) => names[o])
   const shared = others.length === 1
     ? (waiting.length ? `Waiting on ${waiting[0]}.` : `${names[others[0]]} did too.`)
     : (waiting.length ? `Waiting on ${listOf(waiting)}.` : 'Everyone else did too.')
   return (
-    <section aria-label="Streaks" className="px-4">
-      <ul className="flex gap-2">
-        <Pill label="You" s={mine} />
-        {others.map((o) => <Pill key={o} label={names[o]} s={s[o]} />)}
-        <Pill label="Together" s={s.together} />
+    <section aria-label="Streaks" className="px-[var(--ss-gutter,1rem)]">
+      <ul className="flex gap-1">
+        <Pill label="You" s={mine} who={me} names={names} tone={tones[me]} />
+        {others.map((o) => <Pill key={o} label={names[o]} s={s[o]} who={o} names={names} tone={tones[o]} />)}
+        <Pill label="Together" s={s.together} who={null} names={names} />
       </ul>
-      <p className="mt-2 text-center text-[14px]" style={{ color: MUTED, fontFamily: SERIF }}>
+      <p className="mt-1.5 text-center text-[14px]" style={{ color: MUTED }}>
         {mine.postedToday
           ? `You shared today. ${shared}`
           : mine.count > 0

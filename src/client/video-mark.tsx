@@ -15,7 +15,7 @@ export function NoPoster() {
 }
 
 // What marks a tile as a video: a play glyph in the middle and the length in the
-// bottom-right corner. Decorative; the tile's own label says it is a video.
+// top-left corner. Decorative; the tile's own label says it is a video.
 export function VideoMark({ durationSec, small = false }: { durationSec?: number; small?: boolean }) {
   const disc = small ? 'h-7 w-7' : 'h-9 w-9'
   return (
@@ -33,8 +33,8 @@ export function VideoMark({ durationSec, small = false }: { durationSec?: number
       </span>
       {durationSec !== undefined && durationSec > 0 && (
         <span
-          className="absolute right-1 bottom-1 rounded px-1 text-[11px] leading-4 font-medium tabular-nums text-white"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          className="absolute left-1.5 top-1.5 flex h-6 items-center rounded-full px-2 text-[12px] font-medium tabular-nums text-white"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
         >
           {formatDuration(durationSec)}
         </span>

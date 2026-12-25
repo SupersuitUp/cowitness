@@ -46,7 +46,7 @@ export function NoticeSettings({ initial, labels, onSignOut, children }: {
   }
 
   return (
-    <div className="px-4">
+    <div className="px-[var(--ss-gutter,1rem)]">
       <section aria-label="Notifications" className="rounded-2xl p-4" style={{ border: `1px solid ${HAIRLINE}` }}>
         <h2 className="text-sm" style={{ color: MUTED }}>Notify me about</h2>
         <ul className="mt-1">

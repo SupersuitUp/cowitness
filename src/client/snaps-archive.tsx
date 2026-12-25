@@ -1,4 +1,6 @@
 'use client'
+import '@supersuit/components/face/styles.css'
+import { Face } from '@supersuit/components/face'
 import { clientConfig, clientFeatures } from './config.js'
 
 import Link from 'next/link'
@@ -12,6 +14,8 @@ import { useCowitnessTheme } from './theme.js'
 import { SectionLabel } from './section-label.js'
 import { snapAlt } from './snap-alt.js'
 import { bylineLabel } from './byline.js'
+import { LockIcon, MicIcon } from './icons.js'
+import { faceOf, tonesOf } from './people.js'
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 // The badge's spoken words, so a screen reader hears the counts rather than the glyphs (cowitness#1).
@@ -24,45 +28,75 @@ const reactionLabel = (x: { emoji: number; comments: number }) =>
 // server round trips per visit, fighting the thumbnails for a phone's connection.
 // With options on, a voice snap's tile is its first words, a "just us" snap is marked, and a tagged
 // snap names its tags; a row without those fields draws exactly what it always drew.
+//
+// A second mark in a corner sits under the first, never over it.
+//
+// A day of four or fewer is drawn two a row, and a busier day three, so a photo is never smaller than it has to be. Who
+// shared it is on the picture itself: their face and their name.
 export function SnapsArchive({ rows, me, names, empty = 'Nothing shared yet. Add a snap from your day.', tagLabels }: { rows: SnapRow[]; me: Member; names: MemberNames; empty?: string; tagLabels?: Record<string, string> }) {
-  const { serif: SERIF, ink: INK, muted: MUTED, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
+  const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
   const [now] = useState(() => new Date())
-  // With the wide option, more tiles a row as the window grows; without it, 3 at every width as always.
-  const grid = clientFeatures().wide ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-5' : 'grid grid-cols-3 gap-1.5'
+  const wide = clientFeatures().wide
+  const tones = tonesOf(names)
   if (rows.length === 0) {
-    return <p className="px-6 py-12 text-center text-[17px]" style={{ color: MUTED, fontFamily: SERIF }}>{empty}</p>
+    return <p className="mx-auto max-w-xs px-6 py-12 text-center text-[19px] leading-snug text-balance" style={{ color: MUTED, fontFamily: SERIF }}>{empty}</p>
   }
+  let drawn = 0
   return (
-    <div className="px-4">
-      {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => (
-        <section key={g.day} aria-label={g.day} className="mb-6">
-          <SectionLabel className="mb-2 px-1">{g.day}</SectionLabel>
-          <ol className={grid}>
-            {g.rows.map((r) => (
-              <li key={r.id}>
-                <Link href={`${clientConfig().pageBase}/${r.id}`} prefetch={false} className="relative block aspect-square overflow-hidden rounded-xl" style={{ backgroundColor: HAIRLINE, ...(r.origin === 'pluma' ? { outline: `2px solid ${PLUMA}`, outlineOffset: '-2px' } : {}) }}>
-                  {r.kind === 'voice'
-                    ? <span className="flex h-full w-full items-center p-2 text-left text-[12px] leading-snug" style={{ color: INK, fontFamily: SERIF }}>{r.words || 'Voice note'}</span>
-                    : r.thumbUrl
-                    // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
-                    ? <img src={r.thumbUrl} alt={r.origin === 'pluma' ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`} className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
-                    : <NoPoster />}
-                  {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small />}
-                  <PictureCount n={r.pictures} />
-                  {r.hidden && <span className="absolute inset-x-0 bottom-1 text-center text-[11px] font-medium" style={{ color: INK }}>Hidden</span>}
-                  {r.justUs && <span aria-label="Just us" className="absolute right-1 top-1 text-[11px]" style={{ color: INK }}>🔒</span>}
-                  {clientFeatures().tileReactions && r.reactions && <span aria-label={reactionLabel(r.reactions)} className="absolute bottom-1 right-1 rounded-full px-1.5 py-0.5 text-[11px] leading-none" style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff' }}>{r.reactions.emoji ? `♥ ${r.reactions.emoji}` : ''}{r.reactions.emoji && r.reactions.comments ? ' ' : ''}{r.reactions.comments ? `💬 ${r.reactions.comments}` : ''}</span>}
-                  {r.origin === 'pluma' && <span aria-label="Pluma post" className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-[13px]" style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
-                </Link>
-                <p className="mt-1 truncate px-0.5 text-[11px]" style={r.origin === 'pluma' ? { color: PLUMA, fontWeight: 600 } : { color: MUTED }}>
-                  {r.origin !== 'pluma' && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)}
-                </p>
-                {r.tags?.length && tagLabels ? <p className="truncate px-0.5 text-[11px]" style={{ color: MUTED }}>{r.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
+    <div className="px-[var(--ss-gutter,1rem)]">
+      {groupByDayOf(rows, (r) => r.createdAt, now).map((g) => {
+        const few = g.rows.length <= FEW
+        const cols = few ? 'grid-cols-2' : 'grid-cols-3'
+        // With the wide option, more a row as the window grows; without it, the phone's number at every width.
+        const more = wide ? (few ? ' sm:grid-cols-3 lg:grid-cols-4' : ' sm:grid-cols-4 lg:grid-cols-5') : ''
+        return (
+          <section key={g.day} aria-label={g.day} className="mb-7">
+            <SectionLabel className="mb-2.5 px-1">{g.day}</SectionLabel>
+            <ol className={`grid ${cols} gap-2${more}`}>
+              {g.rows.map((r) => <li key={r.id} className="min-w-0"><Tile r={r} me={me} names={names} tone={tones[r.by]} small={!few} first={drawn++ < 6} />
+                {r.tags?.length && tagLabels ? <p className="mt-1 truncate px-0.5 text-[13px]" style={{ color: MUTED }}>{r.tags.map((t) => tagLabels[t] ?? t).join(', ')}</p> : null}
+              </li>)}
+            </ol>
+          </section>
+        )
+      })}
     </div>
+  )
+}
+const FEW = 4
+// On a picture, words are white over the picture's own darkened foot, by day and by night.
+const FOOT = 'linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.34) 55%, transparent)'
+const CHIP = 'rgb(0 0 0 / 0.55)'
+
+function Tile({ r, me, names, tone, small, first }: { r: SnapRow; me: Member; names: MemberNames; tone?: number; small: boolean; first: boolean }) {
+  const { serif: SERIF, ink: INK, hairline: HAIRLINE, pluma: PLUMA, onPluma: ON_PLUMA } = useCowitnessTheme()
+  const pluma = r.origin === 'pluma'
+  const voice = r.kind === 'voice'
+  const who = !pluma && r.by === me && r.witnessedAt ? 'Witnessed' : bylineLabel(r, me, names)
+  const badge = clientFeatures().tileReactions && r.reactions
+  return (
+    <Link href={`${clientConfig().pageBase}/${r.id}`} prefetch={false}
+      className="group relative block aspect-square overflow-hidden rounded-2xl transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none"
+      style={{ backgroundColor: HAIRLINE, ...(voice ? { boxShadow: 'var(--elev-1, none)', background: 'var(--card, transparent)' } : {}), ...(pluma ? { outline: `2px solid ${PLUMA}`, outlineOffset: '-2px' } : {}) }}>
+      {voice
+        ? <span className={`flex h-full w-full flex-col gap-1.5 text-left ${small ? 'p-2.5 pb-8 text-[13px]' : 'p-3.5 pb-10 text-[16px]'} leading-snug`} style={{ color: INK, fontFamily: SERIF }}>
+            <span aria-hidden="true" style={{ opacity: 0.6 }}><MicIcon size={small ? 14 : 18} /></span>
+            <span className={small ? 'line-clamp-3' : 'line-clamp-4'}>{r.words || 'Voice note'}</span>
+          </span>
+        : r.thumbUrl
+        // eslint-disable-next-line @next/next/no-img-element -- signed, expiring storage URL
+        ? <img src={r.thumbUrl} alt={pluma ? snapAlt(r, names) : r.caption || `Snap from ${names[r.by]}`} loading={first ? 'eager' : 'lazy'} decoding="async" className={`h-full w-full object-cover ${r.hidden ? 'opacity-40' : ''}`} />
+        : <NoPoster />}
+      {r.kind === 'video' && <VideoMark durationSec={r.durationSec ?? undefined} small={small} />}
+      <span className={`absolute inset-x-0 bottom-0 flex items-center gap-1.5 ${small ? 'px-1.5 pb-1.5 pt-6' : 'px-2.5 pb-2.5 pt-9'}`} style={voice ? {} : { backgroundImage: FOOT }}>
+        <Face person={faceOf(names, r.by)} tone={tone} size={small ? 20 : 26} short />
+        <span className={`min-w-0 flex-1 truncate font-medium ${small ? 'text-[13px]' : 'text-[15px]'}`} style={{ color: voice ? INK : '#fff' }}>{who}</span>
+        {badge && <span aria-label={reactionLabel(badge)} className="shrink-0 rounded-full px-1.5 py-0.5 text-[12px] leading-none text-white" style={{ backgroundColor: CHIP }}>{badge.emoji ? `♥ ${badge.emoji}` : ''}{badge.emoji && badge.comments ? ' ' : ''}{badge.comments ? `💬 ${badge.comments}` : ''}</span>}
+      </span>
+      <PictureCount n={r.pictures} />
+      {r.hidden && <span className="absolute inset-x-0 top-2 mx-auto w-fit rounded-full px-2 py-0.5 text-[13px] font-medium text-white" style={{ backgroundColor: CHIP }}>Hidden</span>}
+      {r.justUs && <span role="img" aria-label="Just us" className={`absolute right-1.5 ${(r.pictures ?? 1) > 1 ? 'top-9' : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-white`} style={{ backgroundColor: CHIP }}><LockIcon size={14} /></span>}
+      {pluma && <span role="img" aria-label="Pluma post" className={`absolute left-1.5 ${r.kind === 'video' && r.durationSec ? 'top-9' : 'top-1.5'} flex h-6 w-6 items-center justify-center rounded-full text-[13px]`} style={{ backgroundColor: PLUMA, color: ON_PLUMA }}>🪶</span>}
+    </Link>
   )
 }
