@@ -4,6 +4,7 @@ import '@supersuit/components/button/styles.css'
 import { Button, ButtonRow } from '@supersuit/components/button'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { PHOTO_LABEL, PHOTOS_LABEL, SEND_LABEL } from '../share-labels.js'
 import { SNAP_CAPTION_MAX } from '../snap-rules.js'
 import { BottomSheet } from './bottom-sheet.js'
 import { PhotoInput } from './photo-input.js'
@@ -154,8 +155,8 @@ export function AddSnap({ tagChoices = [], languages, shares = false, stack = fa
       {(() => {
         const ways = [
           f.doubleCamera && <Button key="camera" look="main" icon={<CameraIcon />} aria-label="Double camera photo" onClick={openCamera}>Camera</Button>,
-          f.carousels && <Button key="photos" icon={<PhotosIcon />} aria-label="Share one or more photos or videos" onClick={() => photos.current?.click()}>Photos</Button>,
-          !f.carousels && <Button key="photo" icon={<PhotosIcon />} onClick={() => photos.current?.click()}>Photo</Button>,
+          f.carousels && <Button key="photos" icon={<PhotosIcon />} aria-label="Share one or more photos or videos" onClick={() => photos.current?.click()}>{PHOTOS_LABEL}</Button>,
+          !f.carousels && <Button key="photo" icon={<PhotosIcon />} onClick={() => photos.current?.click()}>{PHOTO_LABEL}</Button>,
           !f.carousels && <Button key="video" icon={<VideoIcon />} onClick={() => videos.current?.click()}>Video</Button>,
           f.voiceSnaps && <Button key="voice" icon={<MicIcon />} aria-label="Voice note" onClick={() => setRecording(true)}>Voice</Button>,
         ].filter(Boolean)
@@ -280,7 +281,7 @@ export function AddSnap({ tagChoices = [], languages, shares = false, stack = fa
             <span aria-live="polite" className="text-sm" style={{ color: state === 'failed' ? DANGER : MUTED }}>
               {state === 'failed' ? 'Not sent. Try again.' : state === 'sending' && progress > 0 ? `Sending ${Math.round(progress * 100)}%` : ''}
             </span>
-            <Button look="main" onClick={send} disabled={state === 'sending'}>{state === 'sending' ? 'Sending' : 'Send'}</Button>
+            <Button look="main" onClick={send} disabled={state === 'sending'}>{state === 'sending' ? 'Sending' : SEND_LABEL}</Button>
           </div>
         </BottomSheet>
       )}

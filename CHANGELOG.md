@@ -2,6 +2,16 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.11.0 (2026-12-28)
+
+A person can share a moment via the AI they already use. It is a minor, so an app takes it by hand. An app that sets nothing new sees one change: the words on the Pluma posting switch.
+
+- **Add: "Share via your AI"** (off until the app gives `config.ai: { appName, postingSkill?, onCopied? }`). One row under the ways to share, for a person who may share, opens a sheet with a short instruction to copy. The AI asks what happened, writes the post, shows it and waits for a yes, and it goes up as the person's own moment. With `postingSkill` the words name the app's plugin first, stop when it refuses, and name the browser only when the plugin is missing. An app gives `postingSkill` only when its plugin can post.
+- Add: `aiInstruction({ appName, url, postingSkill?, photosLabel? })` in the root entry, and `ShareViaAi` in the client entry.
+- With `config.ai` and Pluma posts on, the line under the streak says "Posts marked as your Pluma's never count toward your streak. A moment you share via your AI does." (`AI_STREAK_NOTE`). Without `config.ai` it is as before (`PLUMA_STREAK_NOTE`).
+- **Add: `agent.pairedKeys` on the host** (default off). true: a computer a member paired (a `cwp1_` key) gets a ticket, files a moment and reads back one they shared at the agent doors when the app's own `agent.member` names its member. That check must ask for the door the member said yes to (`memberFromKey`). An app without `host.people` must also check that the member has not left. Absent: such a key posts and reads back no ordinary moment, as before. A key the app does not take still gets its Pluma tickets.
+- The Pluma posting switch, when off, says "Off. Nothing is posted as your Pluma." It said "Off. Your Pluma posts nothing here." An app test that reads the old words changes them.
+
 ## 0.10.0 (2026-12-24)
 
 A new look for every screen, drawn with the component library (`@supersuit/components` 0.9): people first, as faces, and what is new as a stack of photo prints. It is a minor, so an app takes it by hand. The server is not changed at all.

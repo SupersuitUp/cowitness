@@ -310,8 +310,9 @@ keys, `src/server/keys.ts`). A key acts only while it is not revoked and its mem
 **A paired Mac's pictures.** A Pluma post's pictures go up on the app's own tickets first. With `plumaPosts` on, the
 agent ticket door (`<api>/agent/ticket`) takes a pluma key too, for `photo` and `video` tickets only, issued to the key's
 member from `host.agent.photoTicket` and `host.agent.videoTicket`; a `voice` ticket on a pluma key is 401, and an app with
-no `host.agent` answers it 404. The agent `file` and `snap` doors never take a pluma key (401), so a pluma key can never
-file or read a person's ordinary moment.
+no `host.agent` answers it 404. The agent `file` and `snap` doors refuse a `cwp1_` key (401) unless the app sets
+`agent.pairedKeys` (see "The Mac posts a snap"), so a key can file a person's ordinary moment, or read back one they
+shared, only where the app says so.
 
 **Connected Macs.** The member's live keys, `[{ id, mac, createdAt }]`. On the session: `handlers.pluma.macs.GET` lists
 them, `.DELETE` with `{ id }` revokes one (only the member's own; any other id is 404). On a pluma key: `GET
@@ -419,8 +420,8 @@ await memberKeyIds(host, m)                          // ids of m's live keys, ol
 ```
 
 A key paired before 0.8.0 carries no doors and reads as `['pluma']`, so it keeps posting Pluma moments. The Pluma
-settings yes with a `pair` code still works and grants `['pluma']`. A member key never files or reads an ordinary moment
-through `handlers.agent` (401). Mount the three session routes, for example `<api>/keys/pair/route.ts`,
+settings yes with a `pair` code still works and grants `['pluma']`. A member key files an ordinary
+moment through `handlers.agent`, or reads one back, only in an app that sets `agent.pairedKeys` (401 elsewhere). Mount the three session routes, for example `<api>/keys/pair/route.ts`,
 `<api>/keys/connect/route.ts` and `<api>/keys/macs/route.ts`.
 
 ## Mounting the handlers
@@ -565,6 +566,30 @@ Each is `export const runtime = 'nodejs'` and one line such as `export const { P
    It answers 404 when the snap is absent or someone else's; media URLs and comments never leave
    through the agent key. A photo's size and type limits are the app's own photo ticket's.
 
+### A paired computer posts a moment (`pairedKeys`)
+
+By default a paired computer's key (`cwp1_...`) cannot post an ordinary moment: it is refused (401) before `member` is
+asked, at `ticket`, `file` and `snap`. One thing stays open without this setting: with `plumaPosts` on, a key with the
+`'pluma'` door still gets photo and video tickets, for a Pluma post only. An app whose connect sheet promises posting
+sets `pairedKeys: true`, and `member` decides:
+
+```ts
+agent: {
+  pairedKeys: true,
+  member: async (req) => (await memberFromKey(host, req, 'post')) ?? appKeyMember(req),   // a door in host.keys.doors
+  photoTicket, videoTicket,
+},
+```
+
+- `member` is then the whole check. It must name a member only for a key that opens the door they said yes to, while they
+  are still one of the app's people. Null is 401. `memberFromKey` checks the door. It checks the current people only when
+  `host.people` is set, so an app without `host.people` must check membership itself, or a person who left can still post.
+- Set it only for a door the connect sheet showed the member. It adds no door to a key that was paired before.
+- At `ticket` the app is asked first. A key it does not take (null, or a 401 or 403 refusal) is still a Pluma key: with
+  `plumaPosts` on it gets its photo and video tickets for a Pluma post, under the member's own posting switch.
+- `snap` reads back a moment the key's member shared, so their AI can look before it tries again. Someone else's
+  is 404, and so is a post the member's Pluma filed.
+
 ## The screens (client)
 
 Render the screens inside `CowitnessProvider`, from one of the app's own `'use client'`
@@ -608,6 +633,7 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `vaultName` | The IndexedDB database spoken reactions wait in until the server has them. An app that held recordings before it used this package passes the name it always used. |
 | `renderThread` | Draws the conversation under a snap, so messages look like every other conversation in the app. |
 | `transcribeUrl` | Optional. An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under the take in a moment's reply box (`SnapReplyField`) and go with the recording, so it is filed written down. |
+| `ai` | Optional. `{ appName, postingSkill?, onCopied? }`. Given, the home draws "Share via your AI" for a person who may share. See below. |
 | `features` | Optional. The options, the same value the host has. Absent: none, and the screens are the plain ones (as 0.10.0 draws them). A screen given different options from the server offers what the server refuses. |
 
 `renderThread` is given `ThreadSlotProps`:
@@ -817,11 +843,33 @@ redeploy, so a person moved from sharing to only witnessing would go on seeing "
 failed first read would fail every request after it. A host with no `people()` is handed back as
 it is.
 
+### Share via your AI
+
+With `config.ai`, `CowitnessHome` draws one row under the ways to share: "Share via your AI". A tap opens a sheet with a
+short instruction and a Copy button. The person pastes it into the AI they use. The AI asks what happened, writes the
+post, shows it and waits for a yes, and it goes up as the person's own moment.
+
+```tsx
+config={{ ...config, ai: { appName: 'Example', postingSkill: 'post-a-moment', onCopied: () => count('ai_copied') } }}
+```
+
+- `appName` is the app's name, as its people know it. The address in the words is the page's own origin and `pageBase`.
+- `postingSkill` is the skill in the app's own plugin that posts a moment as the person. Give it only when that plugin can
+  post. The words then name the plugin first, stop when the plugin refuses, and name the browser only for a person who
+  does not have the plugin. Without it the words name the browser the person is signed in to.
+- `onCopied` is called when the words are on the clipboard. A copy does not prove a post.
+- The words name the buttons on the screen (Photos, or Photo with `carousels` off, and Send) and the caption limit
+  (`SNAP_CAPTION_MAX`), from the same constants. `aiInstruction({ appName, url, postingSkill?, photosLabel? })` in the
+  root entry answers them, and `<ShareViaAi />` is the row, for an app that draws its own home.
+- It gives no computer a permission and makes no key. The yes is given in the person's own chat, so the server cannot see it.
+- With Pluma posts on, the line under the streak says which posts count: a moment shared this way does, and a post marked
+  as the person's Pluma's does not.
+
 ### The screens with options
 
 - `CowitnessHome` draws two columns from 1024 px: what waits and the pictures, and beside them the ways to share, the
   streak, the shelf and `aside`, the app's own part (its reminders, what the screen is for), which a phone draws under it
-  all. `underShare` is one more way to share, under the row of ways. Give the page the shell's `wide`.
+  all. `underShare` is one more way to share, under the row of ways and "Share via your AI". Give the page the shell's `wide`.
 - `CowitnessHome` takes `list` (default true). `list={false}` draws what waits, the ways to share and the shelf row, with
   no list of snaps under them, for a page that draws its own list. With nothing waiting it then says so itself.
 - `CowitnessHome` takes `can` (`{ share, witness }`, from `store.whoAmI(me)`; default both), so a

@@ -157,7 +157,7 @@ export function PlumaSettings({ api, pairApi, macsApi, initial, pair, kindLabels
     <div className="flex flex-col gap-7 px-[var(--ss-gutter,1rem)]">
       <section aria-label="Pluma posts">
         <SwitchList>
-          <SwitchRow label="Pluma posts" help={sw.posting.on ? words.label : 'Off. Your Pluma posts nothing here.'} checked={sw.posting.on} onChange={flipPosting} {...failedAt('posting')} />
+          <SwitchRow label="Pluma posts" help={sw.posting.on ? words.label : 'Off. Nothing is posted as your Pluma.'} checked={sw.posting.on} onChange={flipPosting} {...failedAt('posting')} />
         </SwitchList>
         <p className="mt-2.5 px-1 text-[14px] leading-snug" style={{ color: MUTED }}>{words.line}</p>
       </section>

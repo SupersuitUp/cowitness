@@ -56,6 +56,13 @@ export interface CowitnessClientConfig {
   /** An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under
    *  the take in a moment's reply box (SnapReplyField), to read over before Send, and go with the recording. */
   transcribeUrl?: string
+  /**
+   * Given, the home draws "Share via your AI" under the ways to share, for a person who may share: a short instruction
+   * to copy into the AI they use, which posts as them, on their yes. `appName` is the app's name in those words.
+   * `postingSkill` is the skill in the app's own plugin that posts a moment; without one the words name the browser.
+   * `onCopied` is called once the words are on the clipboard (a copy is not a post). Absent: no row.
+   */
+  ai?: { appName: string; postingSkill?: string; onCopied?(): void }
 }
 
 let current: CowitnessClientConfig | null = null

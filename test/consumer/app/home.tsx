@@ -19,6 +19,7 @@ export function Home({ theme = { ink: '#222222' }, waiting = false }: { theme?: 
         apiBase: '/api/snaps', pageBase: '/moments', vaultName: 'consumer-recordings',
         uploadUrls: { photo: '/api/photos/upload-url', video: '/api/videos/upload-url' },
         renderThread: (p) => <Thread {...p} />,
+        ...(waiting ? { ai: { appName: 'Example' } } : {}),
       }}
       theme={theme}
     >
