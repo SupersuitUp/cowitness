@@ -320,6 +320,17 @@ describe('a pluma key at the agent ticket door', () => {
     // The switch still governs what goes up as their Pluma.
     expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(409)
   })
+  it('with pairedKeys, a Pluma post filed through the real store is not read back by the key that filed it', async () => {
+    const { host, key } = await paired()
+    const h = withAgent(host)
+    host.agent!.pairedKeys = true
+    host.agent!.member = async () => 'ana'
+    const { photoId } = (await (await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).json()) as { photoId: string }
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', { kind: 'photo', photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } }, key))).status).toBe(201)
+    const read = (k?: string) => h.agent.snap.GET(bare(`agent/${photoId}`, k), { params: Promise.resolve({ id: photoId }) })
+    expect((await read()).status).toBe(200)
+    expect((await read(key)).status).toBe(404)
+  })
   it('with pairedKeys, a revoked key the app does not know is 401 at the ticket door', async () => {
     const { host, key, keyId } = await paired()
     const h = withAgent(host)

@@ -395,10 +395,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         snap: {
           GET: (req: Request, { params }: IdParams) => handle(async () => {
             // Only the agent member's own snap, and only its witness state: another member's snap,
-            // its signed media and its comments never leave through the agent key.
+            // its signed media and its comments never leave through the agent key. A paired key reads only what the member
+            // shared themselves: a post their Pluma filed carries their `by` too, and is answered as another's snap is.
             const m = await asAgent(req, pairedKeys())
             const snap = await store.getSnapView(m, (await params).id)
-            if (!snap || snap.by !== m) return Response.json({ error: 'not found' }, { status: 404 })
+            if (!snap || snap.by !== m || (isPlumaKey(req) && isPluma(snap))) return Response.json({ error: 'not found' }, { status: 404 })
             return Response.json({ id: snap.id, witnessedAt: snap.witnessedAt ?? null, ...(snap.witnessedBy ? { witnessedBy: snap.witnessedBy } : {}) })
           }),
         },

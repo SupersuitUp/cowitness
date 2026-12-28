@@ -18,6 +18,7 @@ const store = {
   // Like the real store, a snap is visible to the member whoever authored it.
   getSnapView: vi.fn(async (_m: M, id: string) => ({
     there: { id, by: 'ana', witnessedAt: '2026-10-11T10:00:00.000Z', witnessedBy: { ben: '2026-10-11T10:00:00.000Z' }, comments: [{ text: 'hi' }], photoUrl: 'https://storage.example.com/signed' },
+    plumas: { id, by: 'ana', origin: 'pluma', witnessedAt: '2026-10-11T10:00:00.000Z', witnessedBy: { ben: '2026-10-11T10:00:00.000Z' } },
     theirs: { id, by: 'ben', witnessedAt: null, comments: [{ text: 'private' }], photoUrl: 'https://storage.example.com/signed2' },
   } as Record<string, unknown>)[id] ?? null),
 }
@@ -174,6 +175,15 @@ describe('a paired computer (a cwp1_ key) at the agent doors', () => {
     expect(own.status).toBe(200)
     expect(await own.json()).toEqual({ id: 'there', witnessedAt: '2026-10-11T10:00:00.000Z', witnessedBy: { ben: '2026-10-11T10:00:00.000Z' } })
     expect((await read(app(true), 'theirs')).status).toBe(404)
+  })
+  it('with pairedKeys, a post its member\'s Pluma filed is answered as someone else\'s snap is; the app\'s own agent key reads it as before', async () => {
+    const a = app(true)
+    const [plumas, theirs] = [await read(a, 'plumas'), await read(a, 'theirs')]
+    expect(plumas.status).toBe(404)
+    expect(await plumas.json()).toEqual(await theirs.json())
+    const own = await a.agent.snap.GET(req(), { params: Promise.resolve({ id: 'plumas' }) })
+    expect(own.status).toBe(200)
+    expect(await own.json()).toEqual({ id: 'plumas', witnessedAt: '2026-10-11T10:00:00.000Z', witnessedBy: { ben: '2026-10-11T10:00:00.000Z' } })
   })
   it('with pairedKeys, a key the app answers null for reads nothing back (401)', async () => {
     agentMember.mockResolvedValue(null)

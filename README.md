@@ -587,7 +587,8 @@ agent: {
 - Set it only for a door the connect sheet showed the member. It adds no door to a key that was paired before.
 - At `ticket` the app is asked first. A key it does not take (null, or a 401 or 403 refusal) is still a Pluma key: with
   `plumaPosts` on it gets its photo and video tickets for a Pluma post, under the member's own posting switch.
-- `snap` reads back a moment the key's member shared, so their AI can look before it tries again. Someone else's is 404.
+- `snap` reads back a moment the key's member shared, so their AI can look before it tries again. Someone else's
+  is 404, and so is a post the member's Pluma filed.
 
 ## The screens (client)
 
