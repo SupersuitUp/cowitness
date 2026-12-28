@@ -132,7 +132,8 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
       {/* From 1024 px, two columns: what waits and then the pictures, large; beside them the ways to share, the streak, the
           shelf and what the app adds. Every piece is in the document in the phone's order, and is only placed. */}
       <div className={list ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] lg:items-start' : ''}>
-        {clientFeatures().streak !== false && <div className={`mb-4${list ? ` ${SIDE} lg:row-start-2 lg:mt-6 lg:mb-0` : ''}`}><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
+        {/* A space before `${`: Tailwind reads the source, and does not see a class that touches one. */}
+        {clientFeatures().streak !== false && <div className={`mb-4 ${list ? `${SIDE} lg:row-start-2 lg:mt-6 lg:mb-0` : ''}`.trim()}><StreakStrip rows={streak} me={me} names={names} shares={can.share} timeZone={timeZone} /><StreakNote /></div>}
         {waits && (
           <div className={`px-[var(--ss-gutter,1rem)]${list ? ` ${MAIN} lg:row-start-1` : ''}`}>
             {/* The whole card opens it for a finger; the button is the one control a keyboard and a screen reader meet. */}
@@ -150,8 +151,8 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
           <div className={`${waits ? 'mt-4' : ''}${list ? ` ${SIDE} lg:row-start-1 lg:mt-0` : ''}`.trim()}>
             {dropped && <p role="status" className="mb-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
             {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list} />}
-            {can.share && clientConfig().ai && <div className="mt-2 px-[var(--ss-gutter,1rem)]"><ShareViaAi /></div>}
-            {can.share && underShare != null && <div className="mt-2 px-[var(--ss-gutter,1rem)]">{underShare}</div>}
+            {can.share && clientConfig().ai && <div className="mt-4 px-[var(--ss-gutter,1rem)]"><ShareViaAi /></div>}
+            {can.share && underShare != null && <div className={`${clientConfig().ai ? 'mt-4' : 'mt-2'} px-[var(--ss-gutter,1rem)]`}>{underShare}</div>}
           </div>
         )}
         {/* Said once: an empty list under it says the same thing in its own words. */}

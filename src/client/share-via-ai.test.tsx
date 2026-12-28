@@ -33,6 +33,15 @@ describe('Share via your AI', () => {
     expect(after(screen.getByRole('button', { name: 'Share one or more photos or videos' }), row()!)).toBe(true)
     expect(after(row()!, screen.getByText('own way'))).toBe(true)
   })
+  // The home's own space between two blocks is mt-4 (the ways to share under what waits). An app without the row keeps its own.
+  it('stands a block apart from the ways to share, and the app\'s own way as far from it', () => {
+    const { unmount } = home({ ai: { appName: 'Example' } }, { underShare: <p>own way</p> })
+    expect(row()!.closest('.ss-rows')!.parentElement).toHaveClass('mt-4')
+    expect(screen.getByText('own way').parentElement).toHaveClass('mt-4')
+    unmount()
+    home({}, { underShare: <p>own way</p> })
+    expect(screen.getByText('own way').parentElement).toHaveClass('mt-2')
+  })
   it('a tap opens the sheet, and Copy writes exactly the words and says Copied', async () => {
     const writeText = vi.fn(async () => {})
     clipboard(writeText)

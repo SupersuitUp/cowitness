@@ -2,6 +2,11 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.11.1 (2026-12-28)
+
+- Fix: "Share via your AI" stands 16 px from the ways to share, as the home's other blocks do, and an app's own `underShare` stands 16 px under it. Both were 8 px. An app without `config.ai` keeps `underShare` where it was.
+- Fix: the 16 px under the streak on a phone are drawn in every app. The class was missing from an app's styles unless the app used it itself, so the streak touched what came under it.
+
 ## 0.11.0 (2026-12-28)
 
 A person can share a moment via the AI they already use. It is a minor, so an app takes it by hand. An app that sets nothing new sees one change: the words on the Pluma posting switch.

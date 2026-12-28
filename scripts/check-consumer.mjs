@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url'
 
 // Classes only the package's components use, so finding them proves Tailwind scanned dist/. The second line is the
 // component library's parts the screens are drawn with (0.10.0): the screens import those styles themselves, so finding
-// them proves an app gets the look with no style import of its own.
-const CLASSES = ['.aspect-square', '.rounded-xl',
+// them proves an app gets the look with no style import of its own. `.mb-4` is the space under the streak, which no other
+// class stands in for.
+const CLASSES = ['.aspect-square', '.rounded-xl', '.mb-4',
   '.ss-btn', '.ss-btn-row', '.ss-card', '.ss-prints', '.ss-face', '.ss-row']
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
