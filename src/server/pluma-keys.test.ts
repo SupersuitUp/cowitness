@@ -290,6 +290,40 @@ describe('a pluma key at the agent ticket door', () => {
     expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(401)
     expect(host.agent!.member).not.toHaveBeenCalled()
   })
+  // With host.agent.pairedKeys the app is asked first. Its own check answers null for a key it does not know, or throws as
+  // memberFromKey does for a key without the app's door; both leave the key what it was, a Pluma key.
+  it.each([
+    ['answers null for', () => async () => null],
+    ['refuses, as memberFromKey does,', (host: ReturnType<typeof setup>['host']) => (req: Request) => memberFromKey(host, req, 'post')],
+  ])('with pairedKeys, a pluma-only key the app %s still gets its Pluma ticket, and never files a moment', async (_name, check) => {
+    const { host, key, h: base } = await paired()
+    const h = withAgent(host)
+    host.agent!.pairedKeys = true
+    host.agent!.member = check(host)
+    const t = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))
+    expect(t.status).toBe(200)
+    expect(await t.json()).toMatchObject({ photoId: 't-ana' })
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 }, key))).status).toBe(401)
+    expect((await h.agent.file.POST(json('agent', { kind: 'photo', photoId: 't-ana' }, key))).ok).toBe(false)
+    expect((await base.pluma.settings.POST(json('pluma/settings', { posting: false }))).status).toBe(200)
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(409)
+  })
+  it('with pairedKeys, a revoked key the app does not know is 401 at the ticket door', async () => {
+    const { host, key, keyId } = await paired()
+    const h = withAgent(host)
+    host.agent!.pairedKeys = true
+    host.agent!.member = async () => null
+    await h.pluma.macs.DELETE(json('pluma/macs', { id: keyId }, undefined, 'DELETE'))
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(401)
+  })
+  it('with pairedKeys, a check that breaks is an error, never a Pluma ticket', async () => {
+    const { host, key } = await paired()
+    const h = withAgent(host)
+    host.agent!.pairedKeys = true
+    host.agent!.member = async () => { throw new Error('the database is away') }
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(500)
+    expect(host.agent!.photoTicket).not.toHaveBeenCalled()
+  })
   it('an app with no agent tickets answers a pluma key 404 at the ticket door, with words', async () => {
     const { h, key } = await paired()
     const r = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))

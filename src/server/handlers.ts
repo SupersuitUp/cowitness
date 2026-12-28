@@ -213,14 +213,24 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     // agent key through host.agent.member; the session is never read here. Filed and announced
     // exactly as the phone's own share, through the app's own upload pipeline.
     agent: (() => {
-      // A pluma key never files a person's ordinary moment, nor reads one: it is refused here before the app's own
-      // agent check is asked, whatever that check would say.
+      // A paired computer's key (`cwp1_...`) files a person's ordinary moment only in an app that says so
+      // (`host.agent.pairedKeys`), and then the app's own check decides, as it does for any other agent key. In every
+      // other app it is refused here before that check is asked, whatever the check would say. It never reads a snap back.
       const isPlumaKey = (req: Request) => /^Bearer cwp1_/.test(req.headers.get('authorization') ?? '')
-      const asAgent = async (req: Request): Promise<M> => {
-        if (isPlumaKey(req)) throw new RuleError('agent key required', 401)
+      const asAgent = async (req: Request, paired = false): Promise<M> => {
+        if (isPlumaKey(req) && !paired) throw new RuleError('agent key required', 401)
         const m = host.agent ? await host.agent.member(req) : null
         if (!m) throw new RuleError('agent key required', 401)
         return m
+      }
+      const pairedKeys = () => host.agent?.pairedKeys === true
+      // The member the app's own check names for a paired key, or null when the app does not take this key. A check built on
+      // memberFromKey refuses (401 or 403) a key that lacks the app's door. Any other failure is a failure.
+      const pairedMember = async (req: Request): Promise<M | null> => {
+        try { return await host.agent!.member(req) } catch (err) {
+          if (isRuleError(err) && (err.status === 401 || err.status === 403)) return null
+          throw err
+        }
       }
       const mint = () => {
         const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -232,8 +242,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         ticket: {
           // A paired Mac (a pluma key with the 'pluma' door, when plumaPosts is on) gets photo and video tickets as its
           // member, from the app's own host.agent tickets, for the pictures of a Pluma post. Nothing else: a voice ticket is 401.
+          // With `pairedKeys` the app is asked first, and a key it takes gets the tickets of an ordinary moment.
           POST: (req: Request) => handle(async () => {
-            const pk = features.plumaPosts && host.pluma && isPlumaKey(req) ? { m: await plumaKeys.requiredFor(req, 'pluma') } : null
+            const asPluma = features.plumaPosts && host.pluma && isPlumaKey(req)
+            const taken = asPluma && pairedKeys() ? await pairedMember(req) : null
+            const pk = asPluma && !taken ? { m: await plumaKeys.requiredFor(req, 'pluma') } : null
             if (pk) {
               const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown }
               if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('agent key required', 401)
@@ -243,7 +256,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               if (b.kind === 'photo') { const t = await host.agent.photoTicket(pk.m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
               return Response.json(await host.agent.videoTicket(pk.m, { contentType: b.contentType, size: b.size }))
             }
-            const m = await asAgent(req)
+            const m = taken ?? await asAgent(req, pairedKeys())
             const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown; durationSec?: unknown }
             if (b.kind === 'photo') { const t = await host.agent!.photoTicket(m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
             if (b.kind === 'video') return Response.json(await host.agent!.videoTicket(m, { contentType: b.contentType, size: b.size }))
@@ -256,7 +269,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         },
         file: {
           POST: (req: Request) => handle(async () => {
-            const m = await asAgent(req)
+            const m = await asAgent(req, pairedKeys())
             const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; more?: unknown }
             // A carousel's extras ride in `more`, as on the person's own doors. Before 0.9.2 this door read only the named
             // fields, so the Mac's carousel was filed as its first picture alone, without a word (8 photos sent, 1 shown).

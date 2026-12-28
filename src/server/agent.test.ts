@@ -130,3 +130,41 @@ describe('the agent posts a carousel', () => {
     expect((await c.agent.file.POST(req({ kind: 'photo', photoId: 'ph1', more, at: 'x' }))).status).toBe(400)
   })
 })
+
+describe('a paired computer (a cwp1_ key) at the agent doors', () => {
+  const paired = (body?: unknown) => new Request('https://app.example.com/api/snaps/agent', { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer cwp1_anything' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const app = (pairedKeys?: boolean) => createCowitnessHandlers({ ...host, agent: { ...host.agent!, ...(pairedKeys === undefined ? {} : { pairedKeys }) } } as unknown as CowitnessHost<M>, store as unknown as CowitnessStore<M>)
+  it.each([undefined, false])('is refused at the ticket and file doors when pairedKeys is %s, and the app is never asked', async (v) => {
+    const a = app(v)
+    expect((await a.agent.ticket.POST(paired({ kind: 'photo' }))).status).toBe(401)
+    expect((await a.agent.file.POST(paired({ kind: 'photo', photoId: 'ph1' }))).status).toBe(401)
+    expect(agentMember).not.toHaveBeenCalled()
+    expect(store.finalizeSnapPhoto).not.toHaveBeenCalled()
+  })
+  it('with pairedKeys, gets a ticket and files as the member the app names, announced as any share', async () => {
+    const a = app(true)
+    expect(await (await a.agent.ticket.POST(paired({ kind: 'photo' }))).json()).toMatchObject({ photoId: 'ph1' })
+    expect(host.agent!.photoTicket).toHaveBeenCalledWith('ana')
+    expect(await (await a.agent.file.POST(paired({ kind: 'photo', photoId: 'ph1', caption: 'Saw this' }))).json()).toMatchObject({ id: 'ph1', by: 'ana', caption: 'Saw this' })
+    expect(announce.shared).toHaveBeenCalledOnce()
+  })
+  it('with pairedKeys, a key the app answers null for (its member has left) is 401 at both, and nothing is issued or filed', async () => {
+    agentMember.mockResolvedValue(null)
+    const a = app(true)
+    expect((await a.agent.ticket.POST(paired({ kind: 'photo' }))).status).toBe(401)
+    expect((await a.agent.file.POST(paired({ kind: 'photo', photoId: 'ph1' }))).status).toBe(401)
+    expect(host.agent!.photoTicket).not.toHaveBeenCalled()
+    expect(store.finalizeSnapPhoto).not.toHaveBeenCalled()
+  })
+  it('with pairedKeys, the app\'s own refusal of a key without its door goes back as it is', async () => {
+    const { RuleError } = await import('../errors.js')
+    agentMember.mockRejectedValue(new RuleError('this key does not open that door', 403))
+    const a = app(true)
+    expect((await a.agent.ticket.POST(paired({ kind: 'photo' }))).status).toBe(403)
+    expect((await a.agent.file.POST(paired({ kind: 'photo', photoId: 'ph1' }))).status).toBe(403)
+  })
+  it('with pairedKeys, still never reads a snap back: only the ticket and file doors open', async () => {
+    expect((await app(true).agent.snap.GET(paired(), { params: Promise.resolve({ id: 'there' }) })).status).toBe(401)
+    expect(agentMember).not.toHaveBeenCalled()
+  })
+})

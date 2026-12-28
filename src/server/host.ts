@@ -173,6 +173,13 @@ export interface CowitnessHost<M extends string> {
   agent?: {
     /** The member this request's agent key acts as, or null. Never the session. */
     member(req: Request): Promise<M | null>
+    /**
+     * true: a computer a member paired (a `cwp1_` key) may get a ticket and file a moment as them, when `member` names
+     * them. `member` is then the whole check: it must answer null, or refuse, unless the key opens the door the member
+     * said yes to and they are still one of the app's people (`memberFromKey(host, req, '<door>')` checks both).
+     * Absent: a `cwp1_` key files no ordinary moment, whatever `member` would answer.
+     */
+    pairedKeys?: boolean
     /** The app's own photo ticket, issued to `m` (the same one its phone uses). */
     photoTicket(m: M): Promise<{ photoId: string; url: string; headers?: Record<string, string> }>
     /** The app's own video ticket, issued to `m`. */
