@@ -608,6 +608,7 @@ mounted its routes or what it calls things, so a missing value is a wrong addres
 | `vaultName` | The IndexedDB database spoken reactions wait in until the server has them. An app that held recordings before it used this package passes the name it always used. |
 | `renderThread` | Draws the conversation under a snap, so messages look like every other conversation in the app. |
 | `transcribeUrl` | Optional. An app route that turns raw audio into `{ text }` and keeps nothing. Given, a spoken reply's words fill in under the take in a moment's reply box (`SnapReplyField`) and go with the recording, so it is filed written down. |
+| `ai` | Optional. `{ appName, postingSkill?, onCopied? }`. Given, the home draws "Share via your AI" for a person who may share. See below. |
 | `features` | Optional. The options, the same value the host has. Absent: none, and the screens are the plain ones (as 0.10.0 draws them). A screen given different options from the server offers what the server refuses. |
 
 `renderThread` is given `ThreadSlotProps`:
@@ -817,11 +818,33 @@ redeploy, so a person moved from sharing to only witnessing would go on seeing "
 failed first read would fail every request after it. A host with no `people()` is handed back as
 it is.
 
+### Share via your AI
+
+With `config.ai`, `CowitnessHome` draws one row under the ways to share: "Share via your AI". A tap opens a sheet with a
+short instruction and a Copy button. The person pastes it into the AI they use. The AI asks what happened, writes the
+post, shows it and waits for a yes, and it goes up as the person's own moment.
+
+```tsx
+config={{ ...config, ai: { appName: 'Example', postingSkill: 'post-a-moment', onCopied: () => count('ai_copied') } }}
+```
+
+- `appName` is the app's name, as its people know it. The address in the words is the page's own origin and `pageBase`.
+- `postingSkill` is the skill in the app's own plugin that posts a moment as the person. Give it only when that plugin can
+  post. The words then name the plugin first, stop when the plugin refuses, and name the browser only for a person who
+  does not have the plugin. Without it the words name the browser the person is signed in to.
+- `onCopied` is called when the words are on the clipboard. A copy does not prove a post.
+- The words name the buttons on the screen (Photos, or Photo with `carousels` off, and Send) and the caption limit
+  (`SNAP_CAPTION_MAX`), from the same constants. `aiInstruction({ appName, url, postingSkill?, photosLabel? })` in the
+  root entry answers them, and `<ShareViaAi />` is the row, for an app that draws its own home.
+- It gives no computer a permission and makes no key. The yes is given in the person's own chat, so the server cannot see it.
+- With Pluma posts on, the line under the streak says which posts count: a moment shared this way does, and a post marked
+  as the person's Pluma's does not.
+
 ### The screens with options
 
 - `CowitnessHome` draws two columns from 1024 px: what waits and the pictures, and beside them the ways to share, the
   streak, the shelf and `aside`, the app's own part (its reminders, what the screen is for), which a phone draws under it
-  all. `underShare` is one more way to share, under the row of ways. Give the page the shell's `wide`.
+  all. `underShare` is one more way to share, under the row of ways and "Share via your AI". Give the page the shell's `wide`.
 - `CowitnessHome` takes `list` (default true). `list={false}` draws what waits, the ways to share and the shelf row, with
   no list of snaps under them, for a page that draws its own list. With nothing waiting it then says so itself.
 - `CowitnessHome` takes `can` (`{ share, witness }`, from `store.whoAmI(me)`; default both), so a

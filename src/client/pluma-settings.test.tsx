@@ -27,7 +27,7 @@ describe('PlumaSettings', () => {
   it('off: one tap opens the sheet, and only the yes sends the consent', async () => {
     fetchMock.mockImplementation(async () => json(initial({ posting: { on: true, at: 'now' } })))
     render(<PlumaSettings {...PROPS} initial={initial()} kindLabels={{ shipped: 'Shipped' }} />)
-    expect(screen.getByText('Off. Your Pluma posts nothing here.')).toBeInTheDocument()
+    expect(screen.getByText('Off. Nothing is posted as your Pluma.')).toBeInTheDocument()
     expect(screen.getByText('Shipped')).toBeInTheDocument()
     expect(screen.getByText('freed')).toBeInTheDocument()
     expect(screen.getByText('No Mac is connected.')).toBeInTheDocument()

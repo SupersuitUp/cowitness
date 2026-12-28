@@ -8,5 +8,6 @@ export const CameraIcon = () => <Line><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1
 export const PhotosIcon = () => <Line><rect x="3" y="7" width="14" height="13" rx="2" /><path d="M7 4h12a2 2 0 0 1 2 2v10" /><path d="m3.5 17.5 4-4 3 3 2-2 4.5 4.5" /></Line>
 export const VideoIcon = () => <Line><rect x="3" y="6" width="12.5" height="12" rx="2" /><path d="m15.5 11 5.5-3v8l-5.5-3" /></Line>
 export const MicIcon = ({ size }: { size?: number }) => <Line size={size}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></Line>
+export const ChatIcon = () => <Line><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></Line>
 export const CloseIcon = () => <Line size={22}><path d="M6 6l12 12M18 6 6 18" /></Line>
 export const LockIcon = ({ size }: { size?: number }) => <Line size={size}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Line>

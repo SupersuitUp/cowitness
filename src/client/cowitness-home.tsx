@@ -19,6 +19,7 @@ import type { SnapView } from '../types.js'
 import type { SnapRow } from '../format.js'
 import type { StreakZones } from '../streak.js'
 import { AddSnap } from './add-snap.js'
+import { ShareViaAi } from './share-via-ai.js'
 import { StreakStrip } from './streak-strip.js'
 import { SnapsArchive } from './snaps-archive.js'
 import { WitnessSession } from './witness-session.js'
@@ -41,11 +42,13 @@ import { faceOf, listOf, tonesOf } from './people.js'
 // `can` is what the app says this person may do: someone who only witnesses is offered no share
 // sheet and is never asked to share, and someone who only shares is not told what is waiting.
 export const PLUMA_STREAK_NOTE = "Your Pluma's posts never count toward your streak."
-// Under the streak strip, when Pluma posts are on: the streak counts only what a person shared with their own hands.
+// In an app that offers "Share via your AI", which files the person's own moment: the line says which of the two counts.
+export const AI_STREAK_NOTE = "Posts marked as your Pluma's never count toward your streak. A moment you share via your AI does."
+// Under the streak strip, when Pluma posts are on: the streak counts a person's own moments, never their Pluma's posts.
 export function StreakNote() {
   const { serif: SERIF, muted: MUTED } = useCowitnessTheme()
   if (!clientFeatures().plumaPosts) return null
-  return <p className="mt-2 text-center text-[14px]" style={{ color: MUTED, fontFamily: SERIF }}>{PLUMA_STREAK_NOTE}</p>
+  return <p className="mt-2 text-center text-[14px]" style={{ color: MUTED, fontFamily: SERIF }}>{clientConfig().ai ? AI_STREAK_NOTE : PLUMA_STREAK_NOTE}</p>
 }
 
 // `timeZone` is the zone the streak is counted in, one for everyone or one per member; without it
@@ -56,7 +59,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
   timeZone?: StreakZones
   /** false: what waits and the ways to share, with no list of snaps under them, for a page that draws its own. */
   list?: boolean
-  /** One more way to share, the app's own, drawn under the row of ways. */
+  /** One more way to share, the app's own, drawn under the row of ways (and under "Share via your AI"). */
   underShare?: ReactNode
   /** What the app adds under it all on a phone, and beside the pictures on a desktop: its reminders, what the screen is for. */
   aside?: ReactNode
@@ -147,6 +150,7 @@ export function CowitnessHome({ rows, streak, witnessed, queue, me, names, can =
           <div className={`${waits ? 'mt-4' : ''}${list ? ` ${SIDE} lg:row-start-1 lg:mt-0` : ''}`.trim()}>
             {dropped && <p role="status" className="mb-2 px-[var(--ss-gutter,1rem)] text-center text-[14px]" style={{ color: MUTED }}>A voice note could not be sent and was let go.</p>}
             {can.share && <AddSnap tagChoices={tagChoices} languages={languages} shares={can.share} stack={list} />}
+            {can.share && clientConfig().ai && <div className="mt-2 px-[var(--ss-gutter,1rem)]"><ShareViaAi /></div>}
             {can.share && underShare != null && <div className="mt-2 px-[var(--ss-gutter,1rem)]">{underShare}</div>}
           </div>
         )}
