@@ -71,6 +71,8 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
     if (!sw || !Array.isArray(sw.kinds) || sw.kinds.length === 0 || !sw.kinds.every(isText)) missing.push('pluma.switches.kinds, a list of kinds of post (for pluma posts)')
     if (!w || !isText(w.label) || !isText(w.line) || !isText(w.yes)) missing.push('pluma.switches.words with label, line and yes (for pluma posts)')
     if (typeof sw?.postingDefault !== 'boolean') missing.push('pluma.switches.postingDefault, true or false (for pluma posts)')
+    const yesTo = sw?.yesTo as unknown
+    if (yesTo !== undefined && (!Array.isArray(yesTo) || !yesTo.every(isText) || !yesTo.includes(w?.label))) missing.push('pluma.switches.yesTo, when set, a list of labels with words.label in it, or a new yes would never count (for pluma posts)')
     if (!isText((host.pluma as { collection?: unknown } | undefined)?.collection)) missing.push('pluma.collection (for pluma posts)')
     if (!isFn(host.pluma?.pairUrl)) missing.push('pluma.pairUrl(), the settings link with a pairing code (for pluma posts)')
     const mem = (host.pluma as { members?: unknown } | undefined)?.members

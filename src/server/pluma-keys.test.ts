@@ -275,6 +275,20 @@ describe('a pluma key at the agent ticket door', () => {
     expect(host.agent!.photoTicket).not.toHaveBeenCalled()
     expect(host.agent!.videoTicket).not.toHaveBeenCalled()
   })
+  it('a paired Mac whose member said yes to words that no longer count gets no ticket (409 not-on), until they say yes again', async () => {
+    const { host, f, key } = await paired()
+    const h = withAgent(host)
+    f.seed('pl', { 'posting:ana': { member: 'ana', on: true, at: 't', said: 'older words' } })
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(200)
+    ;(host.pluma!.switches as { yesTo?: readonly string[] }).yesTo = [WORDS.label]
+    const r = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))
+    expect(r.status).toBe(409)
+    expect(await r.json()).toEqual({ refused: 'not-on' })
+    // The yes that comes with pairing another computer is a yes to the current words.
+    const st = await started(h)
+    expect((await (await h.pluma.settings.POST(yes(st.userCode))).json()).posting.on).toBe(true)
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(200)
+  })
   it('the same key is 401 for a voice ticket, at the agent file door and at the agent snap door', async () => {
     const { host, key } = await paired()
     const h = withAgent(host)

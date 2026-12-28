@@ -26,10 +26,12 @@ export async function readSwitches<M extends string>(host: CowitnessHost<M>, m: 
   const sw = (host.pluma as Pluma<M>).switches
   const r = refs(host, m)
   const [p, k] = await Promise.all([r.posting.get(), r.kinds.get()])
-  const pd = p.exists ? (p.data() as { on?: unknown; at?: unknown }) : null
+  const pd = p.exists ? (p.data() as { on?: unknown; at?: unknown; said?: unknown }) : null
   // An absent record is the default. A present one whose `on` is not `true` reads as off: a switch nobody can read is not a yes.
   const at = pd && typeof pd.at === 'string' ? pd.at : null
-  const posting = !pd ? { on: sw.postingDefault, at: null } : { on: pd.on === true, at }
+  // With `yesTo`, a yes counts only for the words it was given to. Reading never changes the record.
+  const counts = !sw.yesTo || (typeof pd?.said === 'string' && sw.yesTo.includes(pd.said))
+  const posting = !pd ? { on: sw.postingDefault, at: null } : { on: pd.on === true && counts, at }
   const kinds: Record<string, boolean> = Object.fromEntries(sw.kinds.map((x) => [x, true]))
   const saved = k.exists ? ((k.data() as { kinds?: Record<string, unknown> }).kinds ?? {}) : {}
   for (const [x, v] of Object.entries(saved)) if (sw.kinds.includes(x)) kinds[x] = v === true
