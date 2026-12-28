@@ -310,9 +310,9 @@ keys, `src/server/keys.ts`). A key acts only while it is not revoked and its mem
 **A paired Mac's pictures.** A Pluma post's pictures go up on the app's own tickets first. With `plumaPosts` on, the
 agent ticket door (`<api>/agent/ticket`) takes a pluma key too, for `photo` and `video` tickets only, issued to the key's
 member from `host.agent.photoTicket` and `host.agent.videoTicket`; a `voice` ticket on a pluma key is 401, and an app with
-no `host.agent` answers it 404. The agent `file` door refuses a `cwp1_` key (401) unless the app sets `agent.pairedKeys`
-(see "The Mac posts a snap"), and the `snap` door always does, so a key can file a person's ordinary moment only where the
-app says so, and can never read one.
+no `host.agent` answers it 404. The agent `file` and `snap` doors refuse a `cwp1_` key (401) unless the app sets
+`agent.pairedKeys` (see "The Mac posts a snap"), so a key can file a person's ordinary moment, or read back one they
+shared, only where the app says so.
 
 **Connected Macs.** The member's live keys, `[{ id, mac, createdAt }]`. On the session: `handlers.pluma.macs.GET` lists
 them, `.DELETE` with `{ id }` revokes one (only the member's own; any other id is 404). On a pluma key: `GET
@@ -420,8 +420,8 @@ await memberKeyIds(host, m)                          // ids of m's live keys, ol
 ```
 
 A key paired before 0.8.0 carries no doors and reads as `['pluma']`, so it keeps posting Pluma moments. The Pluma
-settings yes with a `pair` code still works and grants `['pluma']`. A member key never reads an ordinary moment
-through `handlers.agent` (401), and files one there only in an app that sets `agent.pairedKeys`. Mount the three session routes, for example `<api>/keys/pair/route.ts`,
+settings yes with a `pair` code still works and grants `['pluma']`. A member key files an ordinary
+moment through `handlers.agent`, or reads one back, only in an app that sets `agent.pairedKeys` (401 elsewhere). Mount the three session routes, for example `<api>/keys/pair/route.ts`,
 `<api>/keys/connect/route.ts` and `<api>/keys/macs/route.ts`.
 
 ## Mounting the handlers
@@ -568,8 +568,10 @@ Each is `export const runtime = 'nodejs'` and one line such as `export const { P
 
 ### A paired computer posts a moment (`pairedKeys`)
 
-By default a paired computer's key (`cwp1_...`) is refused at `ticket` and `file` before `member` is asked. An app whose
-connect sheet promises posting sets `pairedKeys: true`, and `member` decides:
+By default a paired computer's key (`cwp1_...`) cannot post an ordinary moment: it is refused (401) before `member` is
+asked, at `ticket`, `file` and `snap`. One thing stays open without this setting: with `plumaPosts` on, a key with the
+`'pluma'` door still gets photo and video tickets, for a Pluma post only. An app whose connect sheet promises posting
+sets `pairedKeys: true`, and `member` decides:
 
 ```ts
 agent: {
@@ -580,11 +582,12 @@ agent: {
 ```
 
 - `member` is then the whole check. It must name a member only for a key that opens the door they said yes to, while they
-  are still one of the app's people. `memberFromKey` checks both. Null is 401.
+  are still one of the app's people. Null is 401. `memberFromKey` checks the door. It checks the current people only when
+  `host.people` is set, so an app without `host.people` must check membership itself, or a person who left can still post.
 - Set it only for a door the connect sheet showed the member. It adds no door to a key that was paired before.
 - At `ticket` the app is asked first. A key it does not take (null, or a 401 or 403 refusal) is still a Pluma key: with
   `plumaPosts` on it gets its photo and video tickets for a Pluma post, under the member's own posting switch.
-- `snap` stays closed to a paired key.
+- `snap` reads back a moment the key's member shared, so their AI can look before it tries again. Someone else's is 404.
 
 ## The screens (client)
 

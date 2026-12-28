@@ -308,6 +308,18 @@ describe('a pluma key at the agent ticket door', () => {
     expect((await base.pluma.settings.POST(json('pluma/settings', { posting: false }))).status).toBe(200)
     expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(409)
   })
+  it('with pairedKeys, a key the app takes gets an ordinary ticket while Pluma posting is off', async () => {
+    const { host, key, h: base } = await paired()
+    const h = withAgent(host)
+    host.agent!.pairedKeys = true
+    host.agent!.member = async () => 'ana'
+    expect((await base.pluma.settings.POST(json('pluma/settings', { posting: false }))).status).toBe(200)
+    const t = await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))
+    expect(t.status).toBe(200)
+    expect(await t.json()).toMatchObject({ photoId: 't-ana' })
+    // The switch still governs what goes up as their Pluma.
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(409)
+  })
   it('with pairedKeys, a revoked key the app does not know is 401 at the ticket door', async () => {
     const { host, key, keyId } = await paired()
     const h = withAgent(host)

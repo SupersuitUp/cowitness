@@ -213,9 +213,9 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
     // agent key through host.agent.member; the session is never read here. Filed and announced
     // exactly as the phone's own share, through the app's own upload pipeline.
     agent: (() => {
-      // A paired computer's key (`cwp1_...`) files a person's ordinary moment only in an app that says so
+      // A paired computer's key (`cwp1_...`) files a person's ordinary moment, or reads one back, only in an app that says so
       // (`host.agent.pairedKeys`), and then the app's own check decides, as it does for any other agent key. In every
-      // other app it is refused here before that check is asked, whatever the check would say. It never reads a snap back.
+      // other app it is refused here before that check is asked, whatever the check would say.
       const isPlumaKey = (req: Request) => /^Bearer cwp1_/.test(req.headers.get('authorization') ?? '')
       const asAgent = async (req: Request, paired = false): Promise<M> => {
         if (isPlumaKey(req) && !paired) throw new RuleError('agent key required', 401)
@@ -396,7 +396,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
           GET: (req: Request, { params }: IdParams) => handle(async () => {
             // Only the agent member's own snap, and only its witness state: another member's snap,
             // its signed media and its comments never leave through the agent key.
-            const m = await asAgent(req)
+            const m = await asAgent(req, pairedKeys())
             const snap = await store.getSnapView(m, (await params).id)
             if (!snap || snap.by !== m) return Response.json({ error: 'not found' }, { status: 404 })
             return Response.json({ id: snap.id, witnessedAt: snap.witnessedAt ?? null, ...(snap.witnessedBy ? { witnessedBy: snap.witnessedBy } : {}) })

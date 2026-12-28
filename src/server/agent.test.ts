@@ -163,8 +163,21 @@ describe('a paired computer (a cwp1_ key) at the agent doors', () => {
     expect((await a.agent.ticket.POST(paired({ kind: 'photo' }))).status).toBe(403)
     expect((await a.agent.file.POST(paired({ kind: 'photo', photoId: 'ph1' }))).status).toBe(403)
   })
-  it('with pairedKeys, still never reads a snap back: only the ticket and file doors open', async () => {
-    expect((await app(true).agent.snap.GET(paired(), { params: Promise.resolve({ id: 'there' }) })).status).toBe(401)
+  const read = (a: ReturnType<typeof app>, id: string) => a.agent.snap.GET(paired(), { params: Promise.resolve({ id }) })
+  it.each([undefined, false])('is refused at the read-back door when pairedKeys is %s, and the app is never asked', async (v) => {
+    expect((await read(app(v), 'there')).status).toBe(401)
     expect(agentMember).not.toHaveBeenCalled()
+    expect(store.getSnapView).not.toHaveBeenCalled()
+  })
+  it('with pairedKeys, reads back its member\'s own snap, only the witness fields, and never someone else\'s', async () => {
+    const own = await read(app(true), 'there')
+    expect(own.status).toBe(200)
+    expect(await own.json()).toEqual({ id: 'there', witnessedAt: '2026-10-11T10:00:00.000Z', witnessedBy: { ben: '2026-10-11T10:00:00.000Z' } })
+    expect((await read(app(true), 'theirs')).status).toBe(404)
+  })
+  it('with pairedKeys, a key the app answers null for reads nothing back (401)', async () => {
+    agentMember.mockResolvedValue(null)
+    expect((await read(app(true), 'there')).status).toBe(401)
+    expect(store.getSnapView).not.toHaveBeenCalled()
   })
 })
