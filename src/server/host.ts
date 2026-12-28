@@ -134,12 +134,19 @@ export interface CowitnessHost<M extends string> {
      * default check (`defaultPlumaCheck`) reads them before `check` runs. `collections` keeps switches an app already
      * stores (docs `<m>` in each, shapes `{ member, on, at, said? }` and `{ author, kinds }`); without it both live in
      * `collection` as `posting:<m>` and `kinds:<m>`.
+     *
+     * `yesTo` lists the labels whose stored yes still counts; `words.label` must be one of them. Set it when what the
+     * switch covers has changed: a member who said yes to other words, or whose words were not kept, then reads as off
+     * everywhere until they say yes again. Their record is not changed by reading it. Absent: every stored yes counts,
+     * whatever its words. A member with no record at all gets `postingDefault`, with or without `yesTo`: with it true,
+     * the app has chosen to post before any yes.
      */
     switches: {
       kinds: readonly string[]
       words: { label: string; line: string; yes: string }
       postingDefault: boolean
       collections?: { posting: string; kinds: string }
+      yesTo?: readonly string[]
     }
     /** Where pairing codes and pluma keys are kept, and the switches unless `switches.collections` names them. */
     collection: string

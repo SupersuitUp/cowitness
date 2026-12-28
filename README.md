@@ -269,6 +269,13 @@ app does not list is 422, a kind switched off is 409 `kind-off`. Then `host.plum
 the do-not-contact and proof check. `readSwitches(host, m)`, `changePlumaSettings(host, m, body)` and `defaultPlumaCheck(host,
 m, input)` are exported from `@supersuit/cowitness/server`.
 
+**When the switch comes to cover something new, set `switches.yesTo`.** A stored yes was given to the words shown then, and
+a new kind starts on, so an old yes would allow the new kind unasked. Change `words`, and give `yesTo: [words.label]`: the
+labels whose yes still counts. A member who said yes to other words, or whose words were not kept, reads as off in settings,
+at the post door and at the ticket door (409 `not-on`) until they turn it on again. Their record stays as it was. List an
+older label too when its yes still covers everything. A host whose `yesTo` lacks `words.label` is refused. Without `yesTo`
+every stored yes counts. A member with no record gets `postingDefault` either way.
+
 **The settings door.** `handlers.pluma.settings.GET` and `.POST` (mount both on one route) take the member's session only
 (`host.member`): an agent key or a pluma key is no session (403), and it is 404 while `plumaPosts` is off. GET answers `{
 allowed: true, posting, kinds, words, kindsList, macs }` (`macs` is the member's connected Macs, below). POST takes one

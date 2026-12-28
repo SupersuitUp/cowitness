@@ -6,6 +6,7 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 - Fix: "Share via your AI" stands 16 px from the ways to share, as the home's other blocks do, and an app's own `underShare` stands 16 px under it. Both were 8 px. An app without `config.ai` keeps `underShare` where it was.
 - Fix: the 16 px under the streak on a phone are drawn in every app. The class was missing from an app's styles unless the app used it itself, so the streak touched what came under it.
+- Add: `host.pluma.switches.yesTo`, the labels whose stored yes to Pluma posts still counts. With it, a yes given to other words, or kept with no words, reads as off everywhere until the member says yes again, so an app that widens what the switch covers does not use an old yes for the new thing. Stored records are not changed. A list without the current `words.label` is refused where the host is built. Absent: every stored yes counts, as before.
 
 ## 0.11.0 (2026-12-28)
 

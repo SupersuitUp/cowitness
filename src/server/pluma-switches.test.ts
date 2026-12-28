@@ -13,8 +13,8 @@ const NOW = new Date('2026-12-03T10:00:00.000Z')
 const check = vi.fn()
 let who: M | null = 'ana'
 
-function setup(o: { postingDefault?: boolean; collections?: { posting: string; kinds: string }; plumaPosts?: boolean; app?: boolean } = {}) {
-  const switches = { kinds: KINDS, words: WORDS, postingDefault: o.postingDefault ?? false, ...(o.collections ? { collections: o.collections } : {}) }
+function setup(o: { postingDefault?: boolean; collections?: { posting: string; kinds: string }; plumaPosts?: boolean; app?: boolean; yesTo?: unknown } = {}) {
+  const switches = { kinds: KINDS, words: WORDS, postingDefault: o.postingDefault ?? false, ...(o.collections ? { collections: o.collections } : {}), ...('yesTo' in o ? { yesTo: o.yesTo } : {}) }
   const { host, f } = fakeHost({ features: { plumaPosts: o.plumaPosts ?? true }, pluma: { member: async () => 'ana' as M, ...(o.app === false ? {} : { check }), switches, collection: 'pl', env: ENV, proof: 'picture', pairUrl: (c: string) => `https://app.example.com/cowitness/settings?pair=${c}` } as never })
   host.member = vi.fn(async () => who) as never
   const h = createCowitnessHandlers(host, createCowitnessStore(host))
@@ -154,5 +154,64 @@ describe('start-up with plumaPosts on', () => {
     expect(build({ ...good, postingDefault: undefined })).toThrow(/pluma\.switches\.postingDefault/)
     expect(build(good, '')).toThrow(/pluma\.collection/)
     expect(() => createCowitnessStore(fakeHost({ features: { plumaPosts: true }, pluma: { switches: good, collection: 'pl' } as never }).host)).toThrow(/pluma\.pairUrl/)
+  })
+})
+
+describe('switches.yesTo: which yes still counts', () => {
+  const OLD = 'Your Pluma posts your wins'
+  const stored = (said?: string) => ({ 'posting:ana': { member: 'ana', on: true, at: 't', ...(said === undefined ? {} : { said }) } })
+  const body = { kind: 'photo', photoId: 'p1', caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } }
+  const read = async (h: ReturnType<typeof setup>['h']) => (await (await h.pluma.settings.GET(req())).json()).posting
+
+  it.each([['a yes to other words', OLD], ['a yes with no words kept', undefined]])('%s reads as off in settings, at the check and at the post door, and is not changed', async (_name, said) => {
+    const { host, f, h } = setup({ yesTo: [WORDS.label], postingDefault: true })
+    f.seed('pl', stored(said))
+    expect(await read(h)).toEqual({ on: false, at: 't' })
+    expect((await readSwitches(host, 'ana')).posting.on).toBe(false)
+    for (const door of [h.agent.pluma.check, h.agent.pluma.file]) {
+      const r = await door.POST(post(body))
+      expect(r.status).toBe(409)
+      expect(await r.json()).toEqual({ refused: 'not-on' })
+    }
+    expect(f.raw('snaps', 'p1')).toBeUndefined()
+    expect(f.raw('pl', 'posting:ana')).toEqual(stored(said)['posting:ana'])
+  })
+  it('a yes to the current words counts, and so does one to older words the app still lists', async () => {
+    const { h, f } = setup({ yesTo: [WORDS.label, OLD] })
+    f.seed('pl', stored(OLD))
+    expect(await read(h)).toEqual({ on: true, at: 't' })
+    f.seed('pl', stored(WORDS.label))
+    expect(await read(h)).toEqual({ on: true, at: 't' })
+    expect((await h.agent.pluma.file.POST(post(body))).status).toBe(201)
+  })
+  it('without yesTo every stored yes counts, whatever its words, as before', async () => {
+    const { host, f } = setup()
+    for (const said of [OLD, undefined]) {
+      f.seed('pl', stored(said))
+      expect((await readSwitches(host, 'ana')).posting).toEqual({ on: true, at: 't' })
+    }
+  })
+  it('a stored off stays off, and with no record the default applies', async () => {
+    const { host, f } = setup({ yesTo: [WORDS.label], postingDefault: true })
+    expect((await readSwitches(host, 'ana')).posting).toEqual({ on: true, at: null })
+    f.seed('pl', { 'posting:ana': { member: 'ana', on: false, at: 't', said: WORDS.label } })
+    expect((await readSwitches(host, 'ana')).posting).toEqual({ on: false, at: 't' })
+  })
+  it('reads an app\'s own collections the same way', async () => {
+    const { host, f } = setup({ yesTo: [WORDS.label], collections: { posting: 'old_posting', kinds: 'old_kinds' } })
+    f.seed('old_posting', { ana: { member: 'ana', on: true, at: 't' } })
+    expect((await readSwitches(host, 'ana')).posting.on).toBe(false)
+  })
+  it('turning it on again gives the current yes, and the next post is filed', async () => {
+    const { f, h } = setup({ yesTo: [WORDS.label] })
+    f.seed('pl', stored(OLD))
+    expect((await h.agent.pluma.file.POST(post(body))).status).toBe(409)
+    const on = await h.pluma.settings.POST(req({ posting: true, consent: WORDS.label }))
+    expect((await on.json()).posting.on).toBe(true)
+    expect(f.raw('pl', 'posting:ana')).toMatchObject({ on: true, said: WORDS.label })
+    expect((await h.agent.pluma.file.POST(post(body))).status).toBe(201)
+  })
+  it.each([[[OLD]], [[]], [WORDS.label], [[WORDS.label, 3]]])('refuses a host whose yesTo is %j, where a new yes would never count or cannot be read', (yesTo) => {
+    expect(() => setup({ yesTo })).toThrow('pluma.switches.yesTo')
   })
 })
