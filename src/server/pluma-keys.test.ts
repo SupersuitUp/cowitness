@@ -345,6 +345,22 @@ describe('a pluma key at the agent ticket door', () => {
     expect((await read()).status).toBe(200)
     expect((await read(key)).status).toBe(404)
   })
+  it('with pairedKeys and namedPosts, a paired key posts once under a name, and a Pluma post still gets its ticket without one', async () => {
+    const { host, f, key } = await paired()
+    const h = withAgent(host)
+    Object.assign(host.agent!, { pairedKeys: true, namedPosts: true, member: async () => 'ana' })
+    const said = { kind: 'photo', once: 'n'.repeat(32), as: 'ana' }
+    const { photoId } = (await (await h.agent.ticket.POST(json('agent/ticket', said, key))).json()) as { photoId: string }
+    const file = async (more = {}) => { const r = await h.agent.file.POST(json('agent', { ...said, photoId, caption: 'Ours', ...more }, key)); return { status: r.status, body: await r.json() } }
+    expect(await file({ as: 'ben' })).toMatchObject({ status: 403, body: { refused: 'wrong-member' } })
+    expect(f.all('snaps')).toEqual({})
+    expect(await file()).toMatchObject({ status: 200, body: { id: photoId, by: 'ana', already: false } })
+    expect(await file()).toMatchObject({ status: 200, body: { id: photoId, already: true } })
+    const read = await h.agent.snap.GET(bare(`agent/once?once=${said.once}&as=ana`, key), { params: Promise.resolve({ id: 'once' }) })
+    expect(await read.json()).toMatchObject({ state: 'filed', id: photoId })
+    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(200)
+    expect(await file({ once: undefined })).toMatchObject({ status: 400, body: { refused: 'update-plugin' } })
+  })
   it('with pairedKeys, a revoked key the app does not know is 401 at the ticket door', async () => {
     const { host, key, keyId } = await paired()
     const h = withAgent(host)

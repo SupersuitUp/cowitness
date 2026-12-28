@@ -597,6 +597,66 @@ agent: {
 - `snap` reads back a moment the key's member shared, so their AI can look before it tries again. Someone else's
   is 404, and so is a post the member's Pluma filed.
 
+### A post made by command goes up once (`once`, `as`, `namedPosts`)
+
+A command can lose an answer, run twice at the same time, or give up on a filing that is still working. Only the app
+knows whether the post landed, so the app keeps the record and the command keeps none. Two optional fields go with every
+`ticket` and `file` call:
+
+- `as`: the member this post is for. If the key belongs to someone else, the answer is 403 and nothing is written.
+- `once`: a name the caller gives this post, 16 to 128 letters, digits, `-` or `_`. One member and one `once` make at most
+  one moment, for a photo, a video and a voice note alike.
+
+**The recipe for a client**
+
+1. Make `once` from the post itself: the SHA-256, in hex, of the member, the caption and the bytes of every file, in order.
+   The same post then has the same `once` on any computer, with nothing saved.
+2. `POST <api>/agent/ticket` with `{ kind, contentType, size, as, once, caption }`. PUT the bytes. For a carousel, get each
+   further picture's ticket with the same `once` and `extra: true`.
+3. `POST <api>/agent` with `{ kind, photoId, caption, as, once, ... }`. Send `clientTakenAt` for a photo.
+4. **On a lost answer or any error, send the same `once` again**, or read it back first. Never make a new one to get past an error.
+5. To post the same moment again on purpose, add a fresh word to what `once` is made from.
+
+**What comes back**
+
+| Answer | Meaning | What the client does |
+|---|---|---|
+| 200, the usual ticket | The post is open. This ticket replaces any earlier one. | Upload and file. |
+| 200 `{ ...snap, already: false, link? }` | Filed now. | Done. |
+| 200 `{ state: 'filed', already: true, removed, id, link? }` | It was there before. `removed: true`: its owner took it down. | Say so. Do not post again. |
+| 409 `{ refused: 'still-filing', retryAfter, error }` | Another call is filing it. | Wait `retryAfter` seconds (also in `Retry-After`), then ask again. |
+| 409 `{ refused: 'ticket-again', error }` | This upload can no longer file the post. | Wait a moment, then start at step 2 with the same `once`. |
+| 409 `{ refused: 'different-post', error }` | The `once` belongs to another caption or kind. | Stop. |
+| 403 `{ refused: 'wrong-member', error }` | The key is not the `as` member's. | Stop. |
+| 400 `{ refused: 'update-plugin', error }` | The app needs both fields (`namedPosts`). | Update the plugin. |
+
+`GET <api>/agent/once?once=<name>&as=<member>` reads a post back, for its own member only: `{ state: 'open' }` (not posted;
+start at step 2), `{ state: 'filing', retryAfter }`, or the `filed` answer above. It is the `snap` door, so it needs no new
+route file. Any other error, such as a tile that is switched off (404), says nothing about the post: ask again later.
+
+**How it holds.** The package creates the snap in the one transaction that checks the record still names this filing. A
+filing is left alone for 300 seconds, the time its route is given (`maxDuration = 300`). After that a new ticket takes the
+post over, and the first filing, if it wakes, creates nothing. The caption and the kind belong to the first filing.
+
+**What an app must do**
+
+- Set `agent.namedPosts: true` when every client sends both fields. A call without them is then refused with
+  `update-plugin`. The signed-in doors do not change. With `plumaPosts` and `pairedKeys` both on, a paired key's ticket is
+  still given without them, because a Pluma post asks for its pictures there; the filing is refused.
+- An app whose media store files into a record of its own choosing, and not into the `into.ref` it is handed, must supply
+  `media.fileMore`, as it already must for carousels. Every photo and video with a `once` goes through it, the main picture
+  too. Return `takenAt` with each picture to keep the time in the photo itself; without it the post has the client's
+  `clientTakenAt`. An app without `fileMore` changes nothing: its upload is noted in `<collection>-more`, as an extra is.
+- Work the app does inside its media store when a snap is created (a search index, say) does not run for these posts,
+  because the snap is not created there. Do it in `announce.shared`.
+- An app that wraps the package's store passes every argument on, `once` included.
+- Set `agent.snapUrl: (id) => ...` to send `link`.
+
+**What it costs.** One small document for each post, in `<collection>-once`. It holds the caption's hash and not the
+caption. It is safe to delete 90 days after it was last written: `expiresAt` holds that time, so a Firestore TTL policy on
+that field does it. Without a policy the documents stay. Once one is gone, the same `once` can post again. A call without
+`once` reads and writes nothing more than before.
+
 ## The screens (client)
 
 Render the screens inside `CowitnessProvider`, from one of the app's own `'use client'`

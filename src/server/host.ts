@@ -71,9 +71,12 @@ export interface CowitnessHost<M extends string> {
     /**
      * Optional: files each extra upload of a Pluma post WITHOUT creating any record. The same ticket checks as
      * `filePhoto`/`fileVideo` (issued to `m`, claimed once) and the copies written. Throws refusals `isRefusal` recognises.
-     * Without it the app files one picture a post.
+     * Without it each extra goes through `filePhoto`/`fileVideo` into a side list (`<collection>-more`).
+     * A post with a `once` files its main picture this way too, and the package then creates the snap itself. So an app whose
+     * pipeline files into a record of its own choosing, not the `into.ref` it is handed, must supply it. `takenAt` keeps the
+     * time the picture itself says it was taken; without it such a post has the time the caller sent, else the time it was filed.
      */
-    fileMore?(m: M, items: PlumaItem[]): Promise<MediaPaths[]>
+    fileMore?(m: M, items: PlumaItem[]): Promise<(MediaPaths & { takenAt?: string })[]>
   }
   /**
    * The four moments. The app decides what each becomes; Cowitness never sends a push itself. Each
@@ -192,6 +195,14 @@ export interface CowitnessHost<M extends string> {
     photoTicket(m: M): Promise<{ photoId: string; url: string; headers?: Record<string, string> }>
     /** The app's own video ticket, issued to `m`. */
     videoTicket(m: M, input: { contentType: unknown; size: unknown }): Promise<{ photoId: string; videoUrl: string; posterUrl: string; requiredHeaders: { video: Record<string, string>; poster: Record<string, string> } }>
+    /**
+     * true: every ticket and filing at the agent doors must say who it is as (`as`) and name its post (`once`), so a post goes
+     * up at most once and never as another member. A call without both is refused with `{ refused: 'update-plugin' }`.
+     * Absent: both are optional. The signed-in doors and Pluma posts are not touched.
+     */
+    namedPosts?: boolean
+    /** The page a snap opens at, sent back as `link` when a post has a `once`. */
+    snapUrl?(id: string): string
   }
   /**
    * Required when the `links` option is on. A person can link their account in another app built on

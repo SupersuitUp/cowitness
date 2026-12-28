@@ -1,0 +1,329 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const later: (() => Promise<unknown>)[] = []
+vi.mock('next/server', async (orig) => ({ ...(await orig<typeof import('next/server')>()), after: (fn: () => Promise<unknown>) => { later.push(fn) } }))
+import { createCowitnessHandlers } from './handlers.js'
+import { createCowitnessStore } from './store.js'
+import { ONCE_KEEP_MS, ONCE_LEASE_MS } from './once.js'
+import { RuleError } from '../errors.js'
+import { VOICE_UPLOADER_KEY, voiceSnapPath } from '../voice-rules.js'
+import { fakeHost, type M } from '../../test/support/fake-host.js'
+import type { CowitnessHost, PlumaItem } from './host.js'
+
+const ONCE = 'a'.repeat(64)
+const META = { durationSec: 3, width: 1080, height: 1920 }
+type Kind = 'photo' | 'video' | 'voice'
+type Body = Record<string, unknown>
+
+// An app with real tickets: each is issued to one member, runs out, and is used up by the first filing, as an app's own media
+// store does. `pinned` files the way an app with fileMore does; without it the package files into the ref it hands over.
+function app(o: { pinned?: boolean; named?: boolean; carousels?: boolean } = {}) {
+  const { host, f, b } = fakeHost({ features: { voiceSnaps: true, ...(o.carousels ? { carousels: true } : {}) } })
+  const tickets = new Map<string, { by: M; until: number }>()
+  let n = 0
+  const issue = (m: M) => { const photoId = `up${++n}`; tickets.set(photoId, { by: m, until: Date.now() + 15 * 60_000 }); return photoId }
+  const use = (m: M, id: string) => {
+    const t = tickets.get(id)
+    if (!t || t.until <= Date.now()) throw new RuleError('upload not found or expired', 400)
+    if (t.by !== m) throw new RuleError('this upload belongs to someone else', 403)
+    tickets.delete(id)
+  }
+  // A filing that waits here is a slow worker: `hold()` makes the next one wait until `go()`.
+  let gate: Promise<void> | null = null
+  const hold = () => { let go!: () => void; gate = new Promise((r) => { go = r }); return go }
+  const wait = async () => { const g = gate; gate = null; if (g) await g }
+  const media = host.media
+  const photo = media.filePhoto, video = media.fileVideo, more = media.fileMore!
+  media.filePhoto = vi.fn(async (...a: Parameters<typeof photo>) => { use(a[0], a[1]); await wait(); return photo(...a) })
+  media.fileVideo = vi.fn(async (...a: Parameters<typeof video>) => { use(a[0], a[1]); await wait(); return video(...a) })
+  if (o.pinned) media.fileMore = vi.fn(async (m: M, items: PlumaItem[]) => { for (const x of items) use(m, x.photoId); await wait(); return more(m, items) })
+  else delete media.fileMore
+  host.agent = {
+    member: async (r) => (({ 'Bearer a': 'ana', 'Bearer b': 'ben' }) as Record<string, M>)[r.headers.get('authorization') ?? ''] ?? null,
+    photoTicket: vi.fn(async (m: M) => ({ photoId: issue(m), url: 'https://storage.example.com/p' })),
+    videoTicket: vi.fn(async (m: M) => ({ photoId: issue(m), videoUrl: 'v', posterUrl: 'p', requiredHeaders: { video: {}, poster: {} } })),
+    snapUrl: (id) => `https://app.example.com/snaps/${id}`,
+    ...(o.named ? { namedPosts: true } : {}),
+  }
+  const h = createCowitnessHandlers(host as CowitnessHost<M>, createCowitnessStore(host))
+  const send = (body: Body, as = 'a') => new Request('https://app.example.com/api/snaps/agent', { method: 'POST', headers: { authorization: `Bearer ${as}` }, body: JSON.stringify(body) })
+  const out = async (r: Promise<Response>) => { const x = await r; return { status: x.status, retry: x.headers.get('retry-after'), body: (await x.json()) as Body } }
+  const ticket = (body: Body, as?: string) => out(h.agent.ticket.POST(send({ kind: 'photo', once: ONCE, ...body }, as)))
+  const file = (body: Body, as?: string) => out(h.agent.file.POST(send({ kind: 'photo', once: ONCE, caption: 'We did it', ...body }, as)))
+  const look = (once = ONCE, as = 'a', extra = '') => out(h.agent.snap.GET(new Request(`https://app.example.com/api/snaps/agent/once?once=${once}${extra}`, { headers: { authorization: `Bearer ${as}` } }), { params: Promise.resolve({ id: 'once' }) }))
+  const kinds: Record<Kind, { ticket: Body; file: Body }> = {
+    photo: { ticket: { kind: 'photo' }, file: { kind: 'photo' } },
+    video: { ticket: { kind: 'video', contentType: 'video/mp4', size: 9 }, file: { kind: 'video', meta: META } },
+    voice: { ticket: { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 4 }, file: { kind: 'voice', contentType: 'audio/mp4', meta: { durationSec: 4 } } },
+  }
+  // A ticket with its bytes up, for any kind.
+  const up = async (kind: Kind = 'photo') => {
+    const t = await ticket(kinds[kind].ticket)
+    if (kind === 'voice') b.put(voiceSnapPath('p/', t.body.photoId as string, 'audio/mp4'), Buffer.alloc(9), 'audio/mp4', { [VOICE_UPLOADER_KEY]: 'ana' })
+    return { ...kinds[kind].file, photoId: t.body.photoId as string }
+  }
+  const posted = () => Object.keys(f.all('snaps'))
+  const record = () => Object.values(f.all('snaps-once'))
+  return { host, f, b, h, hold, ticket, file, look, up, posted, record, send, out, kinds }
+}
+const pass = (ms: number) => vi.setSystemTime(Date.now() + ms)
+const settle = () => new Promise((r) => setImmediate(r))
+beforeEach(() => { later.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T10:00:00Z') }); return () => { vi.useRealTimers() } })
+
+for (const pinned of [false, true]) for (const kind of ['photo', 'video', 'voice'] as Kind[]) {
+  describe(`one ${kind} under one name, ${pinned ? 'the app has fileMore' : 'the app files where it is told'}`, () => {
+    it('a lost answer: filing again, and asking for a ticket again, both answer the snap already there', async () => {
+      const a = app({ pinned })
+      const body = await a.up(kind)
+      const first = await a.file(body)
+      expect(first).toMatchObject({ status: 200, body: { id: body.photoId, by: 'ana', kind, caption: 'We did it', already: false, link: `https://app.example.com/snaps/${body.photoId}` } })
+      const there = { state: 'filed', already: true, removed: false, id: body.photoId, link: `https://app.example.com/snaps/${body.photoId}` }
+      expect(await a.file(body)).toMatchObject({ status: 200, body: there })
+      expect((await a.ticket(a.kinds[kind].ticket)).body).toEqual(there)
+      expect((await a.look()).body).toEqual(there)
+      expect(a.posted()).toEqual([body.photoId])
+      expect(a.host.announce.shared).toHaveBeenCalledOnce()
+    })
+    it('two filings at once: one files, the other is told it is still being filed', async () => {
+      const a = app({ pinned })
+      const body = await a.up(kind)
+      const both = await Promise.all([a.file(body), a.file(body)])
+      expect(both.map((x) => x.status).sort()).toEqual([200, 409])
+      const told = both.find((x) => x.status === 409)!
+      expect(told.body).toMatchObject({ refused: 'still-filing', retryAfter: expect.any(Number), error: expect.any(String) })
+      expect(told.retry).toBe(String(told.body.retryAfter))
+      expect(a.posted()).toEqual([body.photoId])
+      expect(a.host.announce.shared).toHaveBeenCalledOnce()
+    })
+  })
+}
+
+for (const pinned of [false, true]) describe(`a slow first filing, ${pinned ? 'the app has fileMore' : 'the app files where it is told'}`, () => {
+  it('that wakes after its bound cannot create its snap once the record has moved on', async () => {
+    const a = app({ pinned })
+    const one = await a.up()
+    const go = a.hold()
+    const slow = a.file(one)
+    await settle()
+    expect((await a.ticket({})).body).toMatchObject({ refused: 'still-filing' })
+    expect((await a.look()).body).toMatchObject({ state: 'filing' })
+    pass(ONCE_LEASE_MS + 1)
+    expect((await a.look()).body).toEqual({ state: 'open' })
+    expect((await a.file(one)).body).toMatchObject({ refused: 'ticket-again' })
+    const two = await a.up()
+    expect(two.photoId).not.toBe(one.photoId)
+    expect((await a.file(two)).status).toBe(200)
+    go()
+    expect(await slow).toMatchObject({ status: 200, body: { already: true, id: two.photoId } })
+    expect(a.posted()).toEqual([two.photoId])
+    expect(a.host.announce.shared).toHaveBeenCalledOnce()
+  })
+  it('that wakes while only a new ticket is out is refused, and the new ticket still files', async () => {
+    const a = app({ pinned })
+    const go = a.hold()
+    const slow = a.file(await a.up())
+    await settle()
+    pass(ONCE_LEASE_MS + 1)
+    const two = await a.up()
+    go()
+    expect((await slow).body).toMatchObject({ refused: 'ticket-again' })
+    expect(a.posted()).toEqual([])
+    expect((await a.file(two)).status).toBe(200)
+    expect(a.posted()).toEqual([two.photoId])
+  })
+  it('that wakes late, with nobody asking since, still files', async () => {
+    const a = app({ pinned })
+    const go = a.hold()
+    const slow = a.file(await a.up())
+    await settle()
+    pass(ONCE_LEASE_MS + 1)
+    go()
+    expect((await slow).body).toMatchObject({ already: false })
+    expect(a.posted()).toHaveLength(1)
+  })
+})
+
+it('a slow voice filing cannot create its snap once the record has moved on', async () => {
+  const a = app()
+  const one = await a.up('voice')
+  const file = a.host.storage.bucket().file
+  let go!: () => void
+  let held: Promise<void> | null = new Promise((r) => { go = r })
+  a.host.storage.bucket().file = ((name: string) => { const x = file(name); return { ...x, exists: async () => { const g = held; held = null; if (g) await g; return x.exists() } } }) as typeof file
+  const slow = a.file(one)
+  await settle()
+  pass(ONCE_LEASE_MS + 1)
+  const two = await a.up('voice')
+  go()
+  expect((await slow).body).toMatchObject({ refused: 'ticket-again' })
+  expect((await a.file(two)).status).toBe(200)
+  expect(a.posted()).toEqual([two.photoId])
+})
+
+describe('one post, its other cases', () => {
+  it('a second ticket replaces the first, which can no longer file', async () => {
+    const a = app()
+    const one = await a.up()
+    const two = await a.up()
+    expect(await a.file(one)).toMatchObject({ status: 409, body: { refused: 'ticket-again' } })
+    expect((await a.file(two)).status).toBe(200)
+    expect(a.posted()).toEqual([two.photoId])
+  })
+  it('a ticket that ran out: the app refuses it, and a new ticket under the same name files', async () => {
+    const a = app({ pinned: true })
+    const one = await a.up()
+    pass(16 * 60_000)
+    expect(await a.file(one)).toMatchObject({ status: 400, body: { error: 'upload not found or expired' } })
+    expect((await a.look()).body).toEqual({ state: 'open' })
+    expect((await a.file(await a.up())).status).toBe(200)
+    expect(a.posted()).toHaveLength(1)
+  })
+  it('a snap its owner removed is not posted again, hidden or gone', async () => {
+    const a = app()
+    const body = await a.up()
+    await a.file(body)
+    a.f.seed('snaps', { [body.photoId]: { ...a.f.raw('snaps', body.photoId), hiddenAt: '2026-06-01T10:01:00.000Z' } })
+    expect((await a.file(body)).body).toMatchObject({ already: true, removed: true, id: body.photoId })
+    expect((await a.ticket({})).body).toMatchObject({ already: true, removed: true })
+    await a.host.db().collection('snaps').doc(body.photoId).delete()
+    expect((await a.ticket({})).body).toMatchObject({ already: true, removed: true })
+    expect(a.host.agent!.photoTicket).toHaveBeenCalledOnce()
+    expect(a.posted()).toEqual([])
+  })
+  it('another caption or kind under the same name is refused, once a filing has begun', async () => {
+    const a = app()
+    const body = await a.up()
+    await a.file(body)
+    for (const r of [await a.file({ ...body, caption: 'Other words' }), await a.ticket({ caption: 'Other words' }), await a.ticket(a.kinds.video.ticket)]) {
+      expect(r).toMatchObject({ status: 409, body: { refused: 'different-post' } })
+    }
+    expect((await a.file({ ...body, caption: '  We did it ' })).body).toMatchObject({ already: true })
+    expect(a.f.raw('snaps', body.photoId)!.caption).toBe('We did it')
+  })
+  it('the caption still belongs to the first filing when that filing failed', async () => {
+    const a = app({ pinned: true })
+    const body = await a.up()
+    pass(16 * 60_000)
+    await a.file(body)
+    expect((await a.file({ ...(await a.up()), caption: 'Other words' })).body).toMatchObject({ refused: 'different-post' })
+    expect(a.posted()).toEqual([])
+  })
+  it('a caption the app would refuse claims nothing', async () => {
+    const a = app()
+    const body = await a.up()
+    expect((await a.file({ ...body, caption: 'x'.repeat(501) })).status).toBe(400)
+    expect(a.record()[0]).toMatchObject({ state: 'ticketed' })
+    expect((await a.file(body)).status).toBe(200)
+  })
+  it('a filing with no ticket under the name is told to ask for one', async () => {
+    const a = app()
+    expect(await a.file({ photoId: 'up9' })).toMatchObject({ status: 409, body: { refused: 'ticket-again' } })
+    expect(a.record()).toEqual([])
+  })
+  it('two people may use the same name, and each reads back only their own', async () => {
+    const a = app()
+    const body = await a.up()
+    await a.file(body)
+    expect((await a.look(ONCE, 'b')).body).toEqual({ state: 'open' })
+    expect((await a.look(ONCE, 'x')).status).toBe(401)
+    const bens = await a.ticket({}, 'b')
+    expect((await a.file({ photoId: bens.body.photoId }, 'b')).body).toMatchObject({ already: false, by: 'ben' })
+    expect(a.posted()).toHaveLength(2)
+  })
+  it('a carousel: the extras get tickets of their own, and one snap carries them all', async () => {
+    const a = app({ carousels: true, pinned: true })
+    const main = await a.up()
+    const extra = await a.ticket({ extra: true })
+    expect((await a.file({ ...main, more: [{ kind: 'photo', photoId: extra.body.photoId }] })).status).toBe(200)
+    expect(a.posted()).toEqual([main.photoId])
+    expect(a.f.raw('snaps', main.photoId)!.more).toHaveLength(1)
+    expect((await a.ticket({ extra: true })).body).toMatchObject({ already: true })
+  })
+  it('keeps the time the picture was taken, from fileMore when it says and from the caller when it does not', async () => {
+    const a = app({ pinned: true })
+    const one = await a.up()
+    await a.file({ ...one, clientTakenAt: '2026-05-01T09:00:00' })
+    expect(a.f.raw('snaps', one.photoId)!.takenAt).toBe('2026-05-01T09:00:00')
+    const more = a.host.media.fileMore!
+    a.host.media.fileMore = async (...x) => (await more(...x)).map((p) => ({ ...p, takenAt: '2026-04-01T08:00:00' }))
+    const t = await a.ticket({ once: 'b'.repeat(64) })
+    await a.file({ once: 'b'.repeat(64), photoId: t.body.photoId })
+    expect(a.f.raw('snaps', t.body.photoId as string)!.takenAt).toBe('2026-04-01T08:00:00')
+  })
+  it('an app that pins its own record and has no fileMore still posts once, and its log says what to supply', async () => {
+    const a = app()
+    a.host.log = vi.fn()
+    const pin = a.host.media.filePhoto
+    a.host.media.filePhoto = (m, id, at, into) => pin(m, id, at, { ...into, ref: a.host.db().collection('snaps').doc(id) })
+    const body = await a.up()
+    expect((await a.file(body)).status).toBe(200)
+    expect(a.f.raw('snaps', body.photoId)).toMatchObject({ caption: 'We did it', hiddenAt: null })
+    expect((await a.file(body)).body).toMatchObject({ already: true })
+    expect(a.host.log).toHaveBeenCalledWith(expect.stringContaining('fileMore'), expect.any(Error))
+  })
+  it('one small record a post, kept 90 days, with no caption in it', async () => {
+    const a = app()
+    await a.file(await a.up())
+    const [r, ...rest] = a.record()
+    expect(rest).toEqual([])
+    expect(JSON.stringify(r)).not.toContain('We did it')
+    expect((r!.expiresAt as Date).getTime()).toBeGreaterThanOrEqual(Date.now() + 90 * 24 * 60 * 60_000)
+    expect(ONCE_KEEP_MS).toBeGreaterThanOrEqual(90 * 24 * 60 * 60_000)
+  })
+  it('refuses a name that is too short, too long or has other characters', async () => {
+    const a = app()
+    for (const once of ['short', 'a'.repeat(129), 'a/'.repeat(10), 7, '']) {
+      expect((await a.ticket({ once })).status).toBe(400)
+      expect((await a.file({ once, photoId: 'up1' })).status).toBe(400)
+    }
+    expect((await a.look('short')).status).toBe(400)
+    expect(a.host.agent!.photoTicket).not.toHaveBeenCalled()
+  })
+})
+
+describe('who a post is as', () => {
+  it('another member is refused before anything is written, at every door', async () => {
+    const a = app()
+    for (const as of ['ben', '', 7, null]) {
+      expect(await a.ticket({ as })).toMatchObject({ status: 403, body: { refused: 'wrong-member' } })
+      expect(await a.file({ as, photoId: 'up1' })).toMatchObject({ status: 403, body: { refused: 'wrong-member' } })
+      expect(await a.ticket({ as, once: undefined })).toMatchObject({ status: 403 })
+    }
+    expect(await a.look(ONCE, 'a', '&as=ben')).toMatchObject({ status: 403 })
+    expect(a.host.agent!.photoTicket).not.toHaveBeenCalled()
+    expect(a.record()).toEqual([])
+    expect(a.posted()).toEqual([])
+  })
+  it('the member the key belongs to is taken', async () => {
+    const a = app()
+    const t = await a.ticket({ as: 'ana' })
+    expect((await a.file({ as: 'ana', photoId: t.body.photoId })).status).toBe(200)
+  })
+})
+
+describe('namedPosts', () => {
+  it('off: a post with neither files as it always did, and keeps no record', async () => {
+    const a = app()
+    const t = await a.ticket({ once: undefined })
+    const r = await a.file({ once: undefined, photoId: t.body.photoId })
+    expect(r.status).toBe(200)
+    expect(r.body).not.toHaveProperty('already')
+    expect(a.record()).toEqual([])
+  })
+  it('on: a call without both is told to update the plugin, and nothing is issued or filed', async () => {
+    const a = app({ named: true })
+    for (const x of [{ once: undefined }, { once: ONCE }, { once: undefined, as: 'ana' }]) {
+      for (const r of [await a.ticket(x), await a.file({ ...x, photoId: 'up1' })]) {
+        expect(r).toMatchObject({ status: 400, body: { refused: 'update-plugin', error: expect.stringMatching(/update .*plugin/i) } })
+      }
+    }
+    expect(a.host.agent!.photoTicket).not.toHaveBeenCalled()
+    const t = await a.ticket({ as: 'ana' })
+    expect((await a.file({ as: 'ana', photoId: t.body.photoId })).status).toBe(200)
+  })
+  it('on: the signed-in browser door is unchanged', async () => {
+    const a = app({ named: true })
+    const photoId = (await a.host.agent!.photoTicket('ana')).photoId
+    expect((await a.out(a.h.photo.POST(a.send({ photoId, caption: 'From the page' })))).status).toBe(200)
+    expect(a.record()).toEqual([])
+  })
+})
