@@ -958,8 +958,8 @@ it is.
 ### Share via your AI
 
 With `config.ai`, `CowitnessHome` draws one row under the ways to share: "Share via your AI". A tap opens a sheet with a
-short instruction and a Copy button. The person pastes it into the AI they use. The AI asks what happened, writes the
-post, shows it and waits for a yes, and it goes up as the person's own moment.
+short instruction and a Copy button. The person pastes it into the AI they use. The AI asks what happened and for a
+photo, a screenshot or a short video, writes the post, shows it and waits for a yes, and it goes up as the person's own moment.
 
 ```tsx
 config={{ ...config, ai: { appName: 'Example', postingSkill: 'post-a-moment', onCopied: () => count('ai_copied') } }}
@@ -970,7 +970,7 @@ config={{ ...config, ai: { appName: 'Example', postingSkill: 'post-a-moment', on
   post. The words then name the plugin first, stop when the plugin refuses, and name the browser only for a person who
   does not have the plugin. Without it the words name the browser the person is signed in to.
 - `onCopied` is called when the words are on the clipboard. A copy does not prove a post.
-- The words name the buttons on the screen (Photos, or Photo with `carousels` off, and Send) and the caption limit
+- The words name the buttons on the screen (Photos, or Photo and Video with `carousels` off, and Send) and the caption limit
   (`SNAP_CAPTION_MAX`), from the same constants. `aiInstruction({ appName, url, postingSkill?, photosLabel? })` in the
   root entry answers them, and `<ShareViaAi />` is the row, for an app that draws its own home.
 - It gives no computer a permission and makes no key. The yes is given in the person's own chat, so the server cannot see it.

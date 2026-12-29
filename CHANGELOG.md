@@ -13,6 +13,7 @@ A post made by command goes up at most once, and the app guarantees it, not the 
 - Fix: the agent `file` call keeps `justUs` and `tags` for a photo, a carousel and a voice note. It read them only in a video's `meta`, and filed the others for everyone without a word. An app without the option now answers 400. More pictures sent as `justUs` do not join a snap that is not.
 - Add: `agent.snapUrl(id)` on the host, sent back as `link`.
 - **Add: `media.filesIntoRef`**. A photo or a video with a `once` needs an app that has `media.fileMore`, or that says `filesIntoRef: true` because its pipeline files only where it is told. An app with neither answers `app-not-ready` and files nothing; with `namedPosts` on it is refused where the host is built. The README says what else an app checks, its search index above all.
+- The words "Share via your AI" copies ask for a photo, a screenshot or a short video, not a picture only. With `carousels` off they name both buttons, Photo and Video.
 - `media.fileMore` may return `takenAt` with a picture.
 - Cost: one small document for each post with a `once`, in `<collection>-once`. It holds no caption and may be deleted after 90 days (`expiresAt`).
 

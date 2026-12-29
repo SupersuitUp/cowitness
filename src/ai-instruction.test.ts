@@ -9,10 +9,10 @@ const plugin = aiInstruction({ appName: 'Example', url: URL_, postingSkill: 'pos
 describe('the words a person gives their AI', () => {
   it('the browser version, word for word', () => {
     expect(browser).toBe(
-      'Help me share a moment in Example. Ask me what happened, and ask for a photo or a screenshot. Write it in my words, under 500 characters. '
+      'Help me share a moment in Example. Ask me what happened, and ask for a photo, a screenshot or a short video. Write it in my words, under 500 characters. '
       + 'Show me the post, whose name it goes up under, and that it goes to Example. Ask me before you name anyone outside this group. '
       + 'If you are Pluma, run your do-not-contact check before you show me the post. Share it only after I say yes.\n\n'
-      + 'Open https://app.example.com/cowitness in the browser where I am signed in. Tap Photos, add the picture and the words, and tap Send. Never sign in for me. '
+      + 'Open https://app.example.com/cowitness in the browser where I am signed in. Tap Photos, add the picture or video and the words, and tap Send. Never sign in for me. '
       + 'If you are not sure it posted, look before you try again. If you cannot do this, or the file is too large, give me the words to paste.')
   })
   it('the browser version says nothing about a plugin', () => {
@@ -34,6 +34,6 @@ describe('the words a person gives their AI', () => {
     expect(words).not.toMatch(/[\u2013\u2014]/)
   })
   it('names the photo button the screen draws', () => {
-    expect(aiInstruction({ appName: 'Example', url: URL_, photosLabel: 'Photo' })).toContain('Tap Photo, add the picture')
+    expect(aiInstruction({ appName: 'Example', url: URL_, photosLabel: 'Photo or Video' })).toContain('Tap Photo or Video, add the picture or video')
   })
 })
