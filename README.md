@@ -565,7 +565,7 @@ Each is `export const runtime = 'nodejs'` and one line such as `export const { P
    `{ photoId, url, headers }` for a photo or a voice note (the voice id is minted here, 24
    characters of `[A-Za-z0-9]`), or the video ticket (`photoId`, `videoUrl`, `posterUrl`,
    `requiredHeaders`). The caller PUTs the bytes to the ticket's URL with exactly those headers.
-2. `file` takes `{ kind, photoId, contentType?, caption?, clientTakenAt?, meta? }`, files the snap
+2. `file` takes `{ kind, photoId, contentType?, caption?, clientTakenAt?, meta?, justUs?, tags? }`, files the snap
    as that member and announces it exactly as a phone share is announced. A video's `meta` is
    `{ durationSec, width, height }`; a voice note's is `{ durationSec }`. A voice note in an app
    with voice snaps off answers the package's own refusal, so the caller can fall back to a text.
@@ -641,6 +641,9 @@ POST /ticket { "kind": "voice", "contentType": "audio/mp4", "size": 45678, "dura
 POST /       { "kind": "voice", "photoId": "<from the ticket>", "contentType": "audio/mp4", "meta": { "durationSec": 8 }, "caption": "We did it", "as": "ana", "once": "<sha256>" }
 ```
 
+`justUs: true` and `tags` go beside the caption in the filing, for every kind, and are kept. An app without that option answers 400
+and files nothing. Add both to what `once` is made from when you send them.
+
 **What comes back**
 
 | Answer | Meaning | What the client does |
@@ -650,7 +653,7 @@ POST /       { "kind": "voice", "photoId": "<from the ticket>", "contentType": "
 | 200 `{ state: 'filed', already: true, removed, id, link? }` | It was there before. `removed: true`: its owner took it down. | Say so. Do not post again. |
 | 409 `{ refused: 'still-filing', retryAfter, error }` | Another call is filing it. | Wait `retryAfter` seconds (also in `Retry-After`), then ask again. |
 | 409 `{ refused: 'ticket-again', error }` | This upload can no longer file the post. | Wait a moment, then start at step 2 with the same `once`. |
-| 409 `{ refused: 'different-post', error }` | The `once` belongs to another caption or kind. | Stop. |
+| 409 `{ refused: 'different-post', error }` | The `once` belongs to another caption or kind, or to a post with another `justUs`. | Stop. |
 | 409 `{ refused: 'app-not-ready', error }` | The app's media store cannot take a named photo or video. | Stop. |
 | 403 `{ refused: 'wrong-member', error }` | The key is not the `as` member's. | Stop. |
 | 400 `{ refused: 'update-plugin', error }` | The app needs both fields (`namedPosts`). | Stop. Tell the person to update the plugin. |
@@ -666,9 +669,10 @@ route file. A 404 there, such as from a tile that is switched off, says nothing 
 **How it holds.** The package creates the snap in the one transaction that checks the record still names this filing, and it
 never writes over a snap that is there. A filing is left alone for 300 seconds, the time its route is given
 (`maxDuration = 300`). After that a new ticket takes the post over, and the first filing, if it wakes, creates nothing. The
-first ticket fixes the kind. It also fixes the caption when it is given; **a ticket asked for without a caption fixes none, and
-the first call that brings one does**, the filing at the latest. An upload issued under a `once` files nothing when the
-`once` is left off.
+first ticket fixes the kind. It also fixes the caption when it is given; **a ticket asked for without a caption fixes none,
+and the first call that brings one does**, the filing at the latest. The first filing fixes `justUs`. An upload issued under
+a `once` files nothing when the `once` is left off.
+The mark in its `photoId` guards against a client's mistake. It is not a permission check.
 
 **What an app must do**
 
@@ -695,7 +699,8 @@ the first call that brings one does**, the filing at the latest. An upload issue
 **What it costs.** One small document for each post, in `<collection>-once`. It holds the caption's hash and not the
 caption. It is safe to delete 90 days after it was last written: `expiresAt` holds that time, so a Firestore TTL policy on
 that field does it. Without a policy the documents stay. Once one is gone, the same `once` can post again. A call without
-`once` reads and writes nothing more than before.
+`once` keeps no record. With `namedPosts` off it reads nothing more than before. With it on, a ticket asked for with no `once` and no
+purpose reads the key and the member's posting switch, as a Pluma post's ticket always has.
 
 ## The screens (client)
 

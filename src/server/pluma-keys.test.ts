@@ -389,6 +389,22 @@ describe('a pluma key at the agent ticket door', () => {
     expect(f.all('snaps')).toEqual({})
     expect((await ask('pluma', { items: [{ kind: 'photo', photoId }], caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } })).status).toBe(201)
   })
+  it('with namedPosts, a ticket without a purpose reads the posting switch once', async () => {
+    const { host, ask } = await namedApp()
+    const db = host.db()
+    let reads = 0
+    host.db = () => ({ ...db, collection: (name: string) => { const c = db.collection(name); return { ...c, doc: (id: string) => { const d = c.doc(id); return { ...d, get: () => { if (id.startsWith('posting:')) reads++; return d.get() } } } } } }) as never
+    expect((await ask('ticket', { kind: 'photo' })).status).toBe(200)
+    expect(reads).toBe(1)
+  })
+  it('a Pluma post files an app upload whose own id starts as a mark does', async () => {
+    const { host, key } = await paired()
+    const own = withAgent(host)
+    host.agent!.photoTicket = vi.fn(async () => ({ photoId: 'cwpluma_7', url: 'https://storage.example.com/p' }))
+    const { photoId } = (await (await own.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).json()) as { photoId: string }
+    const r = await own.agent.pluma.file.POST(json('agent/pluma', { kind: 'photo', photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } }, key))
+    expect(await r.json()).toEqual({ id: 'cwpluma_7' })
+  })
   it('with namedPosts, an unnamed ticket is refused for voice, for a key the Pluma door does not take, and while Pluma posting is off', async () => {
     const { host, h, ask } = await namedApp()
     const old = { status: 400, body: { refused: 'update-plugin' } }

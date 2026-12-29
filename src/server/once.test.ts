@@ -17,8 +17,9 @@ type Body = Record<string, unknown>
 // An app with real tickets: each is issued to one member, runs out, and is used up by the first filing, as an app's own media
 // store does. `pinned`: its photo and video pipeline files into a snap record of its own choosing, whatever ref it is handed, and it
 // supplies fileMore. Without it the app says it files where it is told (`filesIntoRef`). `mute` takes both statements away.
-function app(o: { pinned?: boolean; mute?: boolean; named?: boolean; carousels?: boolean } = {}) {
-  const { host, f, b } = fakeHost({ features: { voiceSnaps: true, ...(o.carousels ? { carousels: true } : {}) } })
+function app(o: { pinned?: boolean; mute?: boolean; named?: boolean; carousels?: boolean; circle?: boolean } = {}) {
+  const { host, f, b } = fakeHost({ features: { voiceSnaps: true, ...(o.carousels ? { carousels: true } : {}), ...(o.circle ? { justUs: true, tags: true } : {}) } })
+  if (o.circle) Object.assign(host, { people: async () => [{ key: 'ana', role: 'both' }, { key: 'ben', role: 'both' }], tags: { list: async () => [{ id: 't1', label: 'One' }] } })
   const tickets = new Map<string, { by: M; until: number }>()
   let n = 0
   const issue = (m: M) => { const photoId = `up${++n}`; tickets.set(photoId, { by: m, until: Date.now() + 15 * 60_000 }); return photoId }
@@ -69,7 +70,7 @@ function app(o: { pinned?: boolean; mute?: boolean; named?: boolean; carousels?:
   return { host, f, b, h, hold, ticket, file, look, up, posted, record, send, out, kinds }
 }
 // The app's own id for an upload, which is the snap's id. The one a caller holds is marked as a named post's.
-const idOf = (photoId: unknown) => String(photoId).replace(/^cw(once|pluma)_/, '')
+const idOf = (photoId: unknown) => String(photoId).replace(/^cw(once|pluma)_([0-9a-f]{16}_)?/, '')
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms)
 const settle = () => new Promise((r) => setImmediate(r))
 beforeEach(() => { later.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T10:00:00Z') }); return () => { vi.useRealTimers() } })
@@ -374,6 +375,76 @@ describe('review of 0.12.0', () => {
     }
     expect(a.posted()).toHaveLength(3)
     expect(a.record()).toEqual([])
+  })
+})
+
+describe('who may see a post made by command', () => {
+  const where: [string, (x: Body) => Body][] = [['beside the caption', (x) => x], ['in meta', (x) => ({ meta: x })]]
+  for (const once of [undefined, ONCE]) for (const kind of ['photo', 'video', 'voice'] as Kind[]) for (const [place, put] of where) {
+    it(`keeps "just us" and tags sent ${place}: ${kind}, ${once ? 'named' : 'unnamed'}`, async () => {
+      const a = app({ circle: true })
+      const t = await a.ticket({ ...a.kinds[kind].ticket, once })
+      const id = idOf(t.body.photoId)
+      if (kind === 'voice') a.b.put(voiceSnapPath('p/', id, 'audio/mp4'), Buffer.alloc(9), 'audio/mp4', { [VOICE_UPLOADER_KEY]: 'ana' })
+      const sent = put({ justUs: true, tags: ['t1'] })
+      const r = await a.file({ ...a.kinds[kind].file, ...sent, meta: { ...(a.kinds[kind].file.meta as Body), ...(sent.meta as Body) }, once, photoId: t.body.photoId })
+      expect(r.status).toBe(200)
+      expect(a.f.raw('snaps', id)).toMatchObject({ justUs: true, tags: ['t1'] })
+    })
+  }
+  it('a carousel keeps them too, named or not', async () => {
+    for (const once of [undefined, ONCE]) {
+      const a = app({ circle: true, carousels: true, pinned: true })
+      const [one, two] = [await a.ticket({ once }), await a.ticket({ once, extra: true })]
+      expect((await a.file({ once, photoId: one.body.photoId, more: [{ kind: 'photo', photoId: two.body.photoId }], justUs: true })).status).toBe(200)
+      const snap = a.f.raw('snaps', idOf(one.body.photoId))!
+      expect(snap).toMatchObject({ justUs: true })
+      expect(snap.more).toHaveLength(1)
+    }
+  })
+  it('is refused, not filed wider, when the app has no "just us" or the two places disagree', async () => {
+    const a = app()
+    for (const kind of ['photo', 'video', 'voice'] as Kind[]) {
+      const t = await a.ticket({ ...a.kinds[kind].ticket, once: undefined })
+      if (kind === 'voice') a.b.put(voiceSnapPath('p/', idOf(t.body.photoId), 'audio/mp4'), Buffer.alloc(9), 'audio/mp4', { [VOICE_UPLOADER_KEY]: 'ana' })
+      expect((await a.file({ ...a.kinds[kind].file, once: undefined, photoId: t.body.photoId, justUs: true })).status).toBe(400)
+    }
+    const c = app({ circle: true })
+    expect((await c.file({ ...(await c.up('video')), justUs: false, meta: { ...META, justUs: true } })).status).toBe(400)
+    expect([...a.posted(), ...c.posted()]).toEqual([])
+  })
+  it('more pictures marked "just us" never join a snap that is not', async () => {
+    const a = app({ circle: true, carousels: true, pinned: true })
+    const one = (await a.ticket({ once: undefined })).body.photoId, two = (await a.ticket({ once: undefined })).body.photoId
+    await a.file({ once: undefined, photoId: one })
+    const more = [{ kind: 'photo', photoId: two }]
+    expect((await a.file({ once: undefined, photoId: one, more, justUs: true })).status).toBe(409)
+    expect(a.f.raw('snaps', one as string)).not.toHaveProperty('more')
+    expect((await a.file({ once: undefined, photoId: one, more })).status).toBe(200)
+  })
+  it('the same name with another "just us" is another post, never answered as this one', async () => {
+    const a = app({ circle: true })
+    const body = await a.up()
+    await a.file(body)
+    expect(await a.file({ ...body, justUs: true })).toMatchObject({ status: 409, body: { refused: 'different-post' } })
+    expect((await a.file({ ...body, justUs: false })).body).toMatchObject({ already: true })
+  })
+})
+
+describe('an app whose own upload ids start as a mark does', () => {
+  for (const id of ['cwonce_123', 'cwpluma_123', `cwonce_${'0'.repeat(16)}_up1`]) it(`files ${id} as it always did, named or not`, async () => {
+    const a = app({ carousels: true, pinned: true })
+    const issued = a.host.agent!.photoTicket
+    let n = 0
+    a.host.agent!.photoTicket = async (m) => { const t = await issued(m); return { ...t, photoId: `${id}${n++}` } }
+    delete a.host.media.fileMore
+    a.host.media.filesIntoRef = true
+    a.host.media.filePhoto = async (m, _id, _at, into) => { const d = into.record({ kind: 'photo', takenAt: '2026-05-01T09:00:00', width: 1, height: 1, paths: { original: 'o', display: 'd', thumb: 't' } }); await into.ref.set(d); return d }
+    const bare = (await a.ticket({ once: undefined })).body.photoId
+    expect(bare).toBe(`${id}0`)
+    expect((await a.file({ once: undefined, photoId: bare })).body).toMatchObject({ id: `${id}0` })
+    expect((await a.out(a.h.photo.POST(a.send({ photoId: `${id}x` })))).status).toBe(200)
+    expect((await a.file({ photoId: (await a.ticket({})).body.photoId })).body).toMatchObject({ id: `${id}1`, already: false })
   })
 })
 

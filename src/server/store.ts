@@ -270,7 +270,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // null when there is no such snap, so the caller files a new one as usual. `at` is where the snap's own picture sits in
   // the finished carousel (0, the default, keeps it first), so a carousel keeps the order its pictures were picked in;
   // a place other than first moves photos only, since a video's own fields cannot be swapped onto a photo's record.
-  async function completeCarousel(m: M, snapId: string, items: PlumaItem[], at = 0): Promise<Snap<M> | null> {
+  async function completeCarousel(m: M, snapId: string, items: PlumaItem[], at = 0, asked: { justUs?: true } = {}): Promise<Snap<M> | null> {
     refuseMarked(snapId, ...items.map((x) => x.photoId))
     if (!items.length) return null
     const ref = snaps().doc(snapId)
@@ -279,6 +279,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const s = snapFrom(doc)
     if (s.by !== m) throw new RuleError('snap not found', 404)
     if (s.kind !== 'photo' && s.kind !== 'video') throw new RuleError('only a photo or video snap takes more pictures', 400)
+    if (asked.justUs && !s.justUs) throw new RuleError('this snap is not "just us", so pictures that are cannot join it', 409)
     if (s.more?.length) throw new RuleError('this snap already carries its pictures', 409)
     if (!Number.isInteger(at) || at < 0 || at > items.length) throw new RuleError(`at must be a whole number from 0 to ${items.length}`, 400)
     if (at > 0 && (s.kind !== 'photo' || items[0]!.kind !== 'photo')) throw new RuleError('only a photo may lead in place of a photo', 400)

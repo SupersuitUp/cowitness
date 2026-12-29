@@ -78,15 +78,14 @@ describe('the agent posts a snap', () => {
     expect((await h.agent.ticket.POST(nul('/ticket'))).status).toBe(400)
     expect((await h.agent.file.POST(nul(''))).status).toBe(400)
   })
-  it('justUs and tags in a file body are ignored, for photo and video', async () => {
-    await h.agent.file.POST(req({ kind: 'photo', photoId: 'ph1', justUs: true, tags: ['a'] }))
-    expect(store.finalizeSnapPhoto.mock.calls[0]![2]).not.toHaveProperty('justUs')
-    expect(store.finalizeSnapPhoto.mock.calls[0]![2]).not.toHaveProperty('tags')
-    await h.agent.file.POST(req({ kind: 'video', photoId: 'vd1', justUs: true, tags: ['a'], meta: { durationSec: 3, width: 1080, height: 1920 } }))
-    expect(store.finalizeSnapVideo.mock.calls[0]![2]).not.toHaveProperty('justUs')
-    expect(store.finalizeSnapVideo.mock.calls[0]![2]).not.toHaveProperty('tags')
-    await h.agent.file.POST(req({ kind: 'voice', photoId: 'x'.repeat(24), contentType: 'audio/mp4', justUs: true, tags: ['a'], meta: { durationSec: 4 } }))
-    expect(store.fileVoiceSnap.mock.calls[0]![1]).not.toHaveProperty('justUs')
+  it('justUs and tags in a file body reach the store, which judges them, for every kind', async () => {
+    const asked = { justUs: true, tags: ['a'] }
+    await h.agent.file.POST(req({ kind: 'photo', photoId: 'ph1', ...asked }))
+    expect(store.finalizeSnapPhoto.mock.calls[0]![2]).toMatchObject(asked)
+    await h.agent.file.POST(req({ kind: 'video', photoId: 'vd1', ...asked, meta: { durationSec: 3, width: 1080, height: 1920 } }))
+    expect(store.finalizeSnapVideo.mock.calls[0]![2]).toMatchObject(asked)
+    await h.agent.file.POST(req({ kind: 'voice', photoId: 'x'.repeat(24), contentType: 'audio/mp4', ...asked, meta: { durationSec: 4 } }))
+    expect(store.fileVoiceSnap.mock.calls[0]![1]).toMatchObject(asked)
   })
   it('a voice note in an app with voice snaps off answers the package refusal', async () => {
     const { RuleError } = await import('../errors.js')

@@ -10,6 +10,7 @@ A post made by command goes up at most once, and the app guarantees it, not the 
 - Add: `as` on the same calls, the member the post is for. A key that belongs to someone else is refused (403) before anything is written.
 - Add: `GET <api>/agent/once?once=<name>` says whether a post is open, being filed or filed. It is the `snap` door, so an app mounts nothing new.
 - **Add: `agent.namedPosts` on the host** (default off). true: an agent post without `as` and `once` is refused with `{ refused: 'update-plugin' }`, so an old plugin cannot post twice or as someone else. A Pluma post's picture ticket says `purpose: 'pluma'`, and only the Pluma door files it; a computer that sends no purpose yet keeps posting as its Pluma.
+- Fix: the agent `file` call keeps `justUs` and `tags` for a photo, a carousel and a voice note. It read them only in a video's `meta`, and filed the others for everyone without a word. An app without the option now answers 400. More pictures sent as `justUs` do not join a snap that is not.
 - Add: `agent.snapUrl(id)` on the host, sent back as `link`.
 - **Add: `media.filesIntoRef`**. A photo or a video with a `once` needs an app that has `media.fileMore`, or that says `filesIntoRef: true` because its pipeline files only where it is told. An app with neither answers `app-not-ready` and files nothing; with `namedPosts` on it is refused where the host is built. The README says what else an app checks, its search index above all.
 - `media.fileMore` may return `takenAt` with a picture.

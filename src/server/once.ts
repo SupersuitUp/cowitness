@@ -28,10 +28,12 @@ interface OnceRecord {
   uploadId: string | null
   /** The caption's SHA-256, set by the first ticket that was asked for with a caption, else by the first filing. The caption itself is kept only on the snap. */
   words?: string
+  /** Whether the first filing was "just us". */
+  justUs?: boolean
   lease?: string; leaseUntil?: number
   createdAt: string; updatedAt: string; expiresAt: Date
 }
-interface Asked { kind?: SnapKind; words?: string }
+interface Asked { kind?: SnapKind; words?: string; justUs?: boolean }
 /** Where a post stands. `answer` is what the caller is told when it may not go on. */
 export type OnceAnswer =
   | { state: 'open' }
@@ -43,7 +45,7 @@ const refusal = (refused: string, error: string, status = 409, more: { retryAfte
 export const refuseWrongMember = () => refusal('wrong-member', 'this key belongs to another member', 403)
 export const refuseOldPlugin = () => refusal('update-plugin', "this app needs a newer plugin to post: update the app's plugin and try again", 400)
 const ticketAgain = () => refusal('ticket-again', 'this upload can no longer file this post: ask for a new ticket with the same once')
-const differentPost = () => refusal('different-post', 'this once already belongs to a post with another caption or kind')
+const differentPost = () => refusal('different-post', 'this once already belongs to a post with another caption, kind or "just us"')
 
 const refuseUnready = () => refusal('app-not-ready', 'this app cannot take a photo or a video under a once yet: its media store must supply fileMore or say filesIntoRef')
 
@@ -54,11 +56,17 @@ const refuseUnready = () => refusal('app-not-ready', 'this app cannot take a pho
 export const takesNamed = <M extends string>(host: CowitnessHost<M>) => typeof host.media.fileMore === 'function' || host.media.filesIntoRef === true
 
 // An upload issued for one use says so in the id its caller holds, so no other door files it and no record is read to know.
-// An ordinary upload's id is the app's own, unmarked.
-const MARKS = { once: 'cwonce_', pluma: 'cwpluma_' } as const
-export const markUpload = <T extends { photoId: string }>(t: T, use: keyof typeof MARKS): T => ({ ...t, photoId: MARKS[use] + t.photoId })
+// An ordinary upload's id is the app's own, unmarked. The mark carries a check over the id, so an app whose own ids happen to
+// start the same way is read as unmarked. It tells an honest caller's uploads apart; it is no secret.
+type Use = 'once' | 'pluma'
+const markOf = (use: Use, id: string) => `cw${use}_${hashOf(`cowitness upload ${use} ${id}`).slice(0, 16)}_`
+const MARKED = /^cw(once|pluma)_[0-9a-f]{16}_(.+)$/
+export const markUpload = <T extends { photoId: string }>(t: T, use: Use): T => ({ ...t, photoId: markOf(use, t.photoId) + t.photoId })
 /** The app's own id for an upload issued for `use`, or '' for any other upload. */
-export const uploadFor = (id: unknown, use: keyof typeof MARKS): string => (typeof id === 'string' && id.startsWith(MARKS[use]) ? id.slice(MARKS[use].length) : '')
+export function uploadFor(id: unknown, use: Use): string {
+  const own = typeof id === 'string' ? MARKED.exec(id)?.[2] : undefined
+  return own && id === markOf(use, own) + own ? own : ''
+}
 /** Refuses an upload that was issued for a named post or a Pluma post. Every filing that is neither asks this first. */
 export function refuseMarked(...ids: unknown[]): void {
   if (ids.some((id) => uploadFor(id, 'once'))) throw new RuleError('this upload belongs to a post with a once: file it with that once', 409)
@@ -104,6 +112,7 @@ export function createOnce<M extends string>(host: CowitnessHost<M>) {
   }
   // The kind belongs to the first ticket, and the caption to the first call that gave one.
   const differs = (r: OnceRecord, asked: Asked) => (!!asked.kind && asked.kind !== r.kind) || (!!asked.words && !!r.words && asked.words !== r.words)
+    || (asked.justUs !== undefined && r.justUs !== undefined && asked.justUs !== r.justUs)
   /** The answer that ends a call, or null when the post is open and the call may go on. */
   async function stop(r: OnceRecord | undefined, asked: Asked): Promise<Response | null> {
     if (r && differs(r, asked)) return differentPost()
@@ -132,7 +141,7 @@ export function createOnce<M extends string>(host: CowitnessHost<M>) {
         if (r && (r.state === 'filed' || running(r) || differs(r, match))) return r
         const words = r?.words ?? match.words
         const next: OnceRecord = {
-          by: m, kind: asked.kind, state: 'ticketed', uploadId: t.photoId, ...(words ? { words } : {}),
+          by: m, kind: asked.kind, state: 'ticketed', uploadId: t.photoId, ...(words ? { words } : {}), ...(r?.justUs === undefined ? {} : { justUs: r.justUs }),
           createdAt: r?.createdAt ?? new Date().toISOString(), ...stamps(),
         }
         tx.set(ref, next)
@@ -142,16 +151,16 @@ export function createOnce<M extends string>(host: CowitnessHost<M>) {
     },
 
     /** Takes the post for one filing, or answers why not. */
-    async claim(m: M, once: string, asked: { kind: SnapKind; caption: string; uploadId: string }): Promise<OnceClaim | Response> {
+    async claim(m: M, once: string, asked: { kind: SnapKind; caption: string; justUs: boolean; uploadId: string }): Promise<OnceClaim | Response> {
       if (asked.kind !== 'voice' && !takesNamed(host)) return refuseUnready()
       const record = nameOf(m, once)
       const ref = records(host).doc(record)
-      const match = { kind: asked.kind, words: hashOf(asked.caption) }
+      const match = { kind: asked.kind, words: hashOf(asked.caption), justUs: asked.justUs }
       const lease = mint(24)
       const r = await host.db().runTransaction(async (tx): Promise<OnceRecord | 'taken' | undefined> => {
         const cur = (await tx.get(ref)).data() as OnceRecord | undefined
         if (cur?.state !== 'ticketed' || !asked.uploadId || cur.uploadId !== asked.uploadId || differs(cur, match)) return cur
-        tx.set(ref, { ...cur, state: 'claimed', words: match.words, lease, leaseUntil: Date.now() + ONCE_LEASE_MS, ...stamps() })
+        tx.set(ref, { ...cur, state: 'claimed', words: match.words, justUs: match.justUs, lease, leaseUntil: Date.now() + ONCE_LEASE_MS, ...stamps() })
         return 'taken'
       })
       return r === 'taken' ? { record, lease } : ((await stop(r, match)) ?? ticketAgain())

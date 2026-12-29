@@ -254,11 +254,11 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       const plumaMember = async (req: Request): Promise<M | null> => (await plumaKeys.member(req)) ?? (host.pluma!.member ? await host.pluma!.member(req) : null)
       type TicketBody = { kind?: unknown; contentType?: unknown; size?: unknown; durationSec?: unknown; caption?: unknown; extra?: unknown; purpose?: unknown; as?: unknown; once?: unknown }
       // A picture or clip of a Pluma post. With `only` its id says so, and no other door files it.
-      const plumaTicket = async (m: M, b: TicketBody, only: boolean): Promise<Response> => {
+      const plumaTicket = async (m: M, b: TicketBody, only: boolean, on?: true): Promise<Response> => {
         if (b.as !== undefined && b.as !== m) return refuseWrongMember()
         if (!host.agent) throw new RuleError('this app takes no uploads from a Mac (host.agent is not set)', 404)
         // Posting off means no upload either: the same 409 not-on the post door gives, before any ticket is issued.
-        if (!(await readSwitches(host, m)).posting.on) return Response.json({ refused: 'not-on' }, { status: 409 })
+        if (!on && !(await readSwitches(host, m)).posting.on) return Response.json({ refused: 'not-on' }, { status: 409 })
         const t = b.kind === 'photo' ? await host.agent.photoTicket(m).then((p) => ({ photoId: p.photoId, url: p.url, headers: p.headers ?? {} })) : await host.agent.videoTicket(m, { contentType: b.contentType, size: b.size })
         return Response.json(only ? markUpload(t, 'pluma') : t)
       }
@@ -295,7 +295,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               if (!pm) throw new RuleError('agent key required', 401)
               return plumaTicket(pm, b, true)
             }
-            if (await oldPlumaCall(req, m, b)) return plumaTicket(m, b, true)
+            if (await oldPlumaCall(req, m, b)) return plumaTicket(m, b, true, true)
             const name = named(m, b)
             if (name instanceof Response) return name
             const issue = async () => {
@@ -312,9 +312,14 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         file: {
           POST: (req: Request) => handle(async () => {
             const m = await asAgent(req, pairedKeys())
-            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; more?: unknown }
+            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown; justUs?: unknown; tags?: unknown }; more?: unknown; justUs?: unknown; tags?: unknown }
             const name = named(m, b)
             if (name instanceof Response) return name
+            // Who may see it, and its tags, beside the caption or in `meta`, for every kind. The store refuses what the app does not
+            // have; a post is never filed wider than it was asked to be.
+            if (b.justUs !== undefined && b.meta?.justUs !== undefined && b.justUs !== b.meta.justUs) throw new RuleError('justUs is sent twice, and the two differ', 400)
+            const justUs = b.justUs ?? b.meta?.justUs, tags = b.tags ?? b.meta?.tags
+            const audience = { ...(justUs === undefined ? {} : { justUs }), ...(tags === undefined ? {} : { tags }) }
             // A carousel's extras ride in `more`, as on the person's own doors. Before 0.9.2 this door read only the named
             // fields, so the Mac's carousel was filed as its first picture alone, without a word (8 photos sent, 1 shown).
             oneUnlessCarousels(b)
@@ -323,17 +328,17 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             // `at` is the place of that snap's own picture in the finished carousel, so it keeps the order it was picked in.
             const at = (b as { at?: unknown }).at ?? 0
             if (!Number.isInteger(at)) throw new RuleError('at must be a whole number', 400)
-            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length && name === undefined ? store.completeCarousel(m, photoId, extras, at as number) : null)
+            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length && name === undefined ? store.completeCarousel(m, photoId, extras, at as number, ...(justUs === true ? [{ justUs }] as const : [])) : null)
             // With a `once` this filing takes the post first, and the store creates the snap only while it still holds it.
             // The claim goes to the store as its own argument, never among the fields a body can fill.
-            const filing = async <T>(kind: SnapKind, photoId: unknown, caption: unknown, extras: PlumaItem[] | undefined, file: (id: string, extras: { more?: PlumaItem[] }, ...claim: OnceClaim[]) => Promise<T>, answer: (filed: T) => Snap<M>): Promise<Response> => {
-              if (name === undefined) return Response.json(answer(await file(photoId as string, extras ? { more: extras } : {})))
+            const filing = async <T>(kind: SnapKind, photoId: unknown, caption: unknown, extras: PlumaItem[] | undefined, file: (id: string, extras: { more?: PlumaItem[]; justUs?: unknown; tags?: unknown }, ...claim: OnceClaim[]) => Promise<T>, answer: (filed: T) => Snap<M>): Promise<Response> => {
+              if (name === undefined) return Response.json(answer(await file(photoId as string, { ...audience, ...(extras ? { more: extras } : {}) })))
               const id = uploadFor(photoId, 'once')
               const own = extras?.map((x) => ({ ...x, photoId: uploadFor(x.photoId, 'once') }))
-              const claim = await once.claim(m, name, { kind, caption: validateCaption(caption), uploadId: own?.some((x) => !x.photoId) ? '' : id })
+              const claim = await once.claim(m, name, { kind, caption: validateCaption(caption), justUs: justUs === true, uploadId: own?.some((x) => !x.photoId) ? '' : id })
               if (claim instanceof Response) return claim
               try {
-                const snap = answer(await file(id, own ? { more: own } : {}, claim))
+                const snap = answer(await file(id, { ...audience, ...(own ? { more: own } : {}) }, claim))
                 const link = host.agent?.snapUrl?.(snap.id)
                 return Response.json({ ...snap, already: false, ...(link ? { link } : {}) })
               } catch (err) {
@@ -356,7 +361,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
               return filing('video', photoId, caption, extra.more, (id, x, ...claim) => store.finalizeSnapVideo(m, id, { caption, meta, ...x }, ...claim), announced)
             }
             if (b.kind === 'voice') {
-              return filing('voice', b.photoId, b.caption, undefined, (id, _x, ...claim) => store.fileVoiceSnap(m, { snapId: id, contentType: b.contentType, durationSec: b.meta?.durationSec, caption: b.caption }, ...claim), ({ snap, created }) => {
+              return filing('voice', b.photoId, b.caption, undefined, (id, x, ...claim) => store.fileVoiceSnap(m, { snapId: id, contentType: b.contentType, durationSec: b.meta?.durationSec, caption: b.caption, ...x }, ...claim), ({ snap, created }) => {
                 if (created) { announced(snap); transcribeSoon(snap.id) }
                 return snap
               })
