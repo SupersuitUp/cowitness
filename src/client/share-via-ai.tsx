@@ -6,7 +6,7 @@ import { Button } from '@supersuit/components/button'
 import { Row, RowList } from '@supersuit/components/row'
 import { useRef, useState } from 'react'
 import { aiInstruction } from '../ai-instruction.js'
-import { PHOTO_LABEL, PHOTOS_LABEL } from '../share-labels.js'
+import { PHOTO_LABEL, PHOTOS_LABEL, VIDEO_LABEL } from '../share-labels.js'
 import { BottomSheet } from './bottom-sheet.js'
 import { clientConfig, clientFeatures } from './config.js'
 import { ChatIcon } from './icons.js'
@@ -35,7 +35,7 @@ function Instruction() {
   if (!ai) return null
   const words = aiInstruction({
     appName: ai.appName, url: `${window.location.origin}${pageBase}`, postingSkill: ai.postingSkill,
-    photosLabel: clientFeatures().carousels ? PHOTOS_LABEL : PHOTO_LABEL,
+    photosLabel: clientFeatures().carousels ? PHOTOS_LABEL : `${PHOTO_LABEL} or ${VIDEO_LABEL}`,
   })
   const copy = async () => {
     try {

@@ -2,6 +2,21 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## 0.12.0 (2026-12-28)
+
+A post made by command goes up at most once, and the app guarantees it, not the computer that sent it. It is a minor, so an app takes it by hand. An app that sets nothing new sees one change, at the agent `file` call: `justUs` and `tags` are now kept, or refused with a 400 when the app does not have them, where most were dropped before. Its signed-in pages do not change.
+
+- **Add: `once` on the agent `ticket` and `file` calls**, a name the caller gives a post. However many times it is sent, by however many runs, one member and one `once` make at most one photo, video or voice moment. A repeat answers the moment already there, also when its owner has since removed it. A filing that was overtaken cannot create its moment, however late it finishes. An upload asked for under a `once` cannot be filed without it.
+- Add: `as` on the same calls, the member the post is for. A key that belongs to someone else is refused (403) before anything is written.
+- Add: `GET <api>/agent/once?once=<name>` says whether a post is open, being filed or filed. It is the `snap` door, so an app mounts nothing new.
+- **Add: `agent.namedPosts` on the host** (default off). true: an agent post without `as` and `once` is refused with `{ refused: 'update-plugin' }`, so an old plugin cannot post twice or as someone else. A Pluma post's picture ticket says `purpose: 'pluma'`, and only the Pluma door files it; a computer that sends no purpose yet keeps posting as its Pluma.
+- Fix: the agent `file` call keeps `justUs` and `tags` for a photo, a carousel and a voice note. It read them only in a video's `meta`, and filed the others for everyone without a word. An app without the option now answers 400. More pictures sent as `justUs` do not join a snap that is not.
+- Add: `agent.snapUrl(id)` on the host, sent back as `link`.
+- **Add: `media.filesIntoRef`**. A photo or a video with a `once` needs an app that has `media.fileMore`, or that says `filesIntoRef: true` because its pipeline files only where it is told. An app with neither answers `app-not-ready` and files nothing; with `namedPosts` on it is refused where the host is built. The README says what else an app checks, its search index above all.
+- The words "Share via your AI" copies ask for a photo, a screenshot or a short video, not a picture only. With `carousels` off they name both buttons, Photo and Video.
+- `media.fileMore` may return `takenAt` with a picture.
+- Cost: one small document for each post with a `once`, in `<collection>-once`. It holds no caption and may be deleted after 90 days (`expiresAt`).
+
 ## 0.11.1 (2026-12-28)
 
 - Fix: "Share via your AI" stands 16 px from the ways to share, as the home's other blocks do, and an app's own `underShare` stands 16 px under it. Both were 8 px. An app without `config.ai` keeps `underShare` where it was.

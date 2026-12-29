@@ -10,7 +10,7 @@ import { PLUMA_CAPTION_MAX, validateCaption, validateCommentId } from '../snap-r
 import { refuseOldConversation } from '../snap-discussion.js'
 import { plumaPostRefusal } from '../pluma/post-check.js'
 import { tagsToAnnounce } from '../tag-rules.js'
-import type { PlumaExtra, Snap, SnapPatch } from '../types.js'
+import type { PlumaExtra, Snap, SnapKind, SnapPatch } from '../types.js'
 import type { CowitnessHost, PlumaItem, PlumaRefusal } from './host.js'
 import { handle as handleWith, redirectToFile } from './http.js'
 import { parseSnapPatch, parseSnapPhotoBody, parseSnapVideoBody } from './parse.js'
@@ -18,6 +18,7 @@ import { createCowitnessStore, type CowitnessStore } from './store.js'
 import { changePlumaSettings, defaultPlumaCheck, readSwitches } from './pluma-switches.js'
 import { createCowitnessLinks } from './links.js'
 import { createPlumaKeys, plumaAllowed } from './pluma-keys.js'
+import { createOnce, markUpload, OnceMoved, refuseOldPlugin, refuseWrongMember, uploadFor, validateOnce, type OnceClaim } from './once.js'
 import { viewerCopy } from '../receipts.js'
 
 type IdParams = { params: Promise<{ id: string }> }
@@ -238,6 +239,38 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         while (id.length < 24) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && id.length < 24) id += abc[b % 62]
         return id
       }
+      // Who a post is as (`as`) and which post it is (`once`), checked before anything is written. An app with
+      // `namedPosts` takes no post without both.
+      const once = createOnce(host)
+      const needsName = () => host.agent?.namedPosts === true
+      const named = (m: M, b: object, required = needsName()): Response | string | undefined => {
+        const { as, once: name } = b as { as?: unknown; once?: unknown }
+        if (as !== undefined && as !== m) return refuseWrongMember()
+        if (required && (as === undefined || name === undefined)) return refuseOldPlugin()
+        return name === undefined ? undefined : validateOnce(name)
+      }
+      // The member a key files Pluma posts as: a pluma key first, for the 'pluma' door (a key that does not act is 401 here, a
+      // key without the door 403, never passed on), then the app's own check.
+      const plumaMember = async (req: Request): Promise<M | null> => (await plumaKeys.member(req)) ?? (host.pluma!.member ? await host.pluma!.member(req) : null)
+      type TicketBody = { kind?: unknown; contentType?: unknown; size?: unknown; durationSec?: unknown; caption?: unknown; extra?: unknown; purpose?: unknown; as?: unknown; once?: unknown }
+      // A picture or clip of a Pluma post. With `only` its id says so, and no other door files it.
+      const plumaTicket = async (m: M, b: TicketBody, only: boolean, on?: true): Promise<Response> => {
+        if (b.as !== undefined && b.as !== m) return refuseWrongMember()
+        if (!host.agent) throw new RuleError('this app takes no uploads from a Mac (host.agent is not set)', 404)
+        // Posting off means no upload either: the same 409 not-on the post door gives, before any ticket is issued.
+        if (!on && !(await readSwitches(host, m)).posting.on) return Response.json({ refused: 'not-on' }, { status: 409 })
+        const t = b.kind === 'photo' ? await host.agent.photoTicket(m).then((p) => ({ photoId: p.photoId, url: p.url, headers: p.headers ?? {} })) : await host.agent.videoTicket(m, { contentType: b.contentType, size: b.size })
+        return Response.json(only ? markUpload(t, 'pluma') : t)
+      }
+      // With `namedPosts`, a call that names nothing and says no purpose may be a computer asking for a Pluma post's picture, as
+      // Supersuit did before `purpose`. A key the Pluma door takes gets that ticket, good for that door alone.
+      const oldPlumaCall = async (req: Request, m: M, b: TicketBody): Promise<boolean> => {
+        if (!needsName() || !features.plumaPosts || !host.pluma || b.as !== undefined || b.once !== undefined || (b.kind !== 'photo' && b.kind !== 'video')) return false
+        try { return (await plumaMember(req)) === m && (await readSwitches(host, m)).posting.on } catch (err) {
+          if (isRuleError(err) && (err.status === 401 || err.status === 403)) return false
+          throw err
+        }
+      }
       return {
         ticket: {
           // A paired Mac (a pluma key with the 'pluma' door, when plumaPosts is on) gets photo and video tickets as its
@@ -248,29 +281,46 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             const taken = asPluma && pairedKeys() ? await pairedMember(req) : null
             const pk = asPluma && !taken ? { m: await plumaKeys.requiredFor(req, 'pluma') } : null
             if (pk) {
-              const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown }
+              const b = ((await req.json()) ?? {}) as TicketBody
               if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('agent key required', 401)
-              if (!host.agent) throw new RuleError('this app takes no uploads from a Mac (host.agent is not set)', 404)
-              // Posting off means no upload either: the same 409 not-on the post door gives, before any ticket is issued.
-              if (!(await readSwitches(host, pk.m)).posting.on) return Response.json({ refused: 'not-on' }, { status: 409 })
-              if (b.kind === 'photo') { const t = await host.agent.photoTicket(pk.m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
-              return Response.json(await host.agent.videoTicket(pk.m, { contentType: b.contentType, size: b.size }))
+              return plumaTicket(pk.m, b, needsName() || b.purpose === 'pluma')
             }
             const m = taken ?? await asAgent(req, pairedKeys())
-            const b = ((await req.json()) ?? {}) as { kind?: unknown; contentType?: unknown; size?: unknown; durationSec?: unknown }
-            if (b.kind === 'photo') { const t = await host.agent!.photoTicket(m); return Response.json({ photoId: t.photoId, url: t.url, headers: t.headers ?? {} }) }
-            if (b.kind === 'video') return Response.json(await host.agent!.videoTicket(m, { contentType: b.contentType, size: b.size }))
-            if (b.kind === 'voice') {
-              const t = await store.voiceUploadUrl(m, { snapId: mint(), contentType: b.contentType, size: b.size, durationSec: b.durationSec })
-              return Response.json('url' in t ? { photoId: t.snapId, url: t.url, headers: t.requiredHeaders } : { photoId: t.snapId, uploaded: true })
+            const b = ((await req.json()) ?? {}) as TicketBody
+            if (b.purpose !== undefined) {
+              if (b.purpose !== 'pluma') throw new RuleError("purpose, when sent, must be 'pluma'", 400)
+              plumaOn()
+              if (b.kind !== 'photo' && b.kind !== 'video') throw new RuleError('a Pluma post takes photos and videos only', 400)
+              const pm = await plumaMember(req)
+              if (!pm) throw new RuleError('agent key required', 401)
+              return plumaTicket(pm, b, true)
             }
-            throw new RuleError('kind must be photo, video or voice', 400)
+            if (await oldPlumaCall(req, m, b)) return plumaTicket(m, b, true, true)
+            const name = named(m, b)
+            if (name instanceof Response) return name
+            const issue = async () => {
+              if (b.kind === 'photo') { const t = await host.agent!.photoTicket(m); return { photoId: t.photoId, url: t.url, headers: t.headers ?? {} } }
+              if (b.kind === 'video') return host.agent!.videoTicket(m, { contentType: b.contentType, size: b.size })
+              const t = await store.voiceUploadUrl(m, { snapId: mint(), contentType: b.contentType, size: b.size, durationSec: b.durationSec })
+              return 'url' in t ? { photoId: t.snapId, url: t.url, headers: t.requiredHeaders } : { photoId: t.snapId, uploaded: true }
+            }
+            if (b.kind !== 'photo' && b.kind !== 'video' && b.kind !== 'voice') throw new RuleError('kind must be photo, video or voice', 400)
+            if (name === undefined) return Response.json(await issue())
+            return once.ticket(m, name, { kind: b.kind, ...(b.caption === undefined ? {} : { caption: validateCaption(b.caption) }), extra: b.extra === true }, issue)
           }),
         },
         file: {
           POST: (req: Request) => handle(async () => {
             const m = await asAgent(req, pairedKeys())
-            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown }; more?: unknown }
+            const b = ((await req.json()) ?? {}) as { kind?: unknown; photoId?: unknown; contentType?: unknown; caption?: unknown; clientTakenAt?: unknown; meta?: { durationSec?: unknown; width?: unknown; height?: unknown; justUs?: unknown; tags?: unknown }; more?: unknown; justUs?: unknown; tags?: unknown }
+            const name = named(m, b)
+            if (name instanceof Response) return name
+            // Who may see it, and its tags, beside the caption or in `meta`, for every kind. The store refuses what the app does not
+            // have; a post is never filed wider than it was asked to be.
+            if (b.justUs !== undefined && b.meta?.justUs !== undefined && b.justUs !== b.meta.justUs) throw new RuleError('justUs is sent twice, and the two differ', 400)
+            const justUs = b.justUs ?? b.meta?.justUs, tags = b.tags ?? b.meta?.tags
+            const noTags = tags === undefined || (Array.isArray(tags) && tags.length === 0)
+            const audience = { ...(justUs === undefined ? {} : { justUs }), ...(noTags ? {} : { tags }) }
             // A carousel's extras ride in `more`, as on the person's own doors. Before 0.9.2 this door read only the named
             // fields, so the Mac's carousel was filed as its first picture alone, without a word (8 photos sent, 1 shown).
             oneUnlessCarousels(b)
@@ -279,30 +329,43 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             // `at` is the place of that snap's own picture in the finished carousel, so it keeps the order it was picked in.
             const at = (b as { at?: unknown }).at ?? 0
             if (!Number.isInteger(at)) throw new RuleError('at must be a whole number', 400)
-            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length ? store.completeCarousel(m, photoId, extras, at as number) : null)
+            const completed = async (photoId: string, extras: PlumaItem[] | undefined) => (extras?.length && name === undefined ? store.completeCarousel(m, photoId, extras, at as number, ...(justUs === true ? [{ justUs }] as const : [])) : null)
+            // With a `once` this filing takes the post first, and the store creates the snap only while it still holds it.
+            // The claim goes to the store as its own argument, never among the fields a body can fill.
+            const filing = async <T>(kind: SnapKind, photoId: unknown, caption: unknown, extras: PlumaItem[] | undefined, file: (id: string, extras: { more?: PlumaItem[]; justUs?: unknown; tags?: unknown }, ...claim: OnceClaim[]) => Promise<T>, answer: (filed: T) => Snap<M>): Promise<Response> => {
+              if (name === undefined) return Response.json(answer(await file(photoId as string, { ...audience, ...(extras ? { more: extras } : {}) })))
+              const id = uploadFor(photoId, 'once')
+              const own = extras?.map((x) => ({ ...x, photoId: uploadFor(x.photoId, 'once') }))
+              const claim = await once.claim(m, name, { kind, caption: validateCaption(caption), justUs: justUs === true, uploadId: own?.some((x) => !x.photoId) ? '' : id })
+              if (claim instanceof Response) return claim
+              try {
+                const snap = answer(await file(id, { ...audience, ...(own ? { more: own } : {}) }, claim))
+                const link = host.agent?.snapUrl?.(snap.id)
+                return Response.json({ ...snap, already: false, ...(link ? { link } : {}) })
+              } catch (err) {
+                if (err instanceof OnceMoved) return once.overtaken(claim)
+                await once.release(claim).catch((e) => host.log?.('cowitness: a post that failed stays held until its lease ends', e))
+                throw err
+              }
+            }
+            const announced = (snap: Snap<M>) => { filed(m, snap); return snap }
             if (b.kind === 'photo') {
               const { photoId, caption, clientTakenAt, ...extra } = parseSnapPhotoBody({ photoId: b.photoId, caption: b.caption, clientTakenAt: b.clientTakenAt, ...more })
               const done = await completed(photoId, extra.more)
               if (done) return Response.json(done)
-              const snap = await store.finalizeSnapPhoto(m, photoId, { caption, clientTakenAt, ...extra })
-              filed(m, snap)
-              return Response.json(snap)
+              return filing('photo', photoId, caption, extra.more, (id, x, ...claim) => store.finalizeSnapPhoto(m, id, { caption, clientTakenAt, ...x }, ...claim), announced)
             }
             if (b.kind === 'video') {
               const { photoId, caption, meta, ...extra } = parseSnapVideoBody({ photoId: b.photoId, caption: b.caption, takenAt: b.clientTakenAt, ...(b.meta ?? {}), ...more })
               const done = await completed(photoId, extra.more)
               if (done) return Response.json(done)
-              const snap = await store.finalizeSnapVideo(m, photoId, { caption, meta, ...extra })
-              filed(m, snap)
-              return Response.json(snap)
+              return filing('video', photoId, caption, extra.more, (id, x, ...claim) => store.finalizeSnapVideo(m, id, { caption, meta, ...x }, ...claim), announced)
             }
             if (b.kind === 'voice') {
-              const { snap, created } = await store.fileVoiceSnap(m, { snapId: b.photoId, contentType: b.contentType, durationSec: b.meta?.durationSec, caption: b.caption })
-              if (created) {
-                filed(m, snap)
-                if (host.transcription) after(async () => { try { await store.transcribeVoiceSnap(snap.id) } catch (err) { console.error('voice snap transcription failed', err) } })
-              }
-              return Response.json(snap)
+              return filing('voice', b.photoId, b.caption, undefined, (id, x, ...claim) => store.fileVoiceSnap(m, { snapId: id, contentType: b.contentType, durationSec: b.meta?.durationSec, caption: b.caption, ...x }, ...claim), ({ snap, created }) => {
+                if (created) { announced(snap); transcribeSoon(snap.id) }
+                return snap
+              })
             }
             throw new RuleError('kind must be photo, video or voice', 400)
           }),
@@ -313,9 +376,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
         pluma: (() => {
           const front = async (req: Request) => {
             plumaOn()
-            // A pluma key first, for the 'pluma' door (a key that does not act is 401 here, a key without the door 403, never
-            // passed on), then the app's own check.
-            const m = (await plumaKeys.member(req)) ?? (host.pluma!.member ? await host.pluma!.member(req) : null)
+            const m = await plumaMember(req)
             if (!m) throw new RuleError('agent key required', 401)
             const b = ((await req.json()) ?? {}) as Record<string, unknown>
             const extra = validateExtra(b.extra)
@@ -371,7 +432,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             file: {
               POST: (req: Request) => handle(async () => {
                 const { m, b, extra, caption, captionLinks, had } = await front(req)
-                const items = parsePlumaItems(b)
+                const items = parsePlumaItems(b).map((x) => ({ ...x, photoId: uploadFor(x.photoId, 'pluma') || x.photoId }))
                 // The top-level clientTakenAt (either body shape) belongs to the main (first) item.
                 if (typeof b.clientTakenAt === 'string') {
                   const main = items[0]
@@ -398,6 +459,12 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             // its signed media and its comments never leave through the agent key. A paired key reads only what the member
             // shared themselves: a post their Pluma filed carries their `by` too, and is answered as another's snap is.
             const m = await asAgent(req, pairedKeys())
+            // `?once=<name>` asks where a post stands, whatever id the address carries (`<api>/agent/once?once=...`).
+            const q = new URL(req.url).searchParams
+            if (q.has('once')) {
+              const name = named(m, { as: q.get('as') ?? undefined, once: q.get('once') }, false)
+              return name instanceof Response ? name : Response.json(await once.look(m, name!))
+            }
             const snap = await store.getSnapView(m, (await params).id)
             if (!snap || snap.by !== m || (isPlumaKey(req) && isPluma(snap))) return Response.json({ error: 'not found' }, { status: 404 })
             return Response.json({ id: snap.id, witnessedAt: snap.witnessedAt ?? null, ...(snap.witnessedBy ? { witnessedBy: snap.witnessedBy } : {}) })
@@ -537,7 +604,7 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
       POST: (req: Request) => handle(async () => {
         const m = await signedIn(req)
         const body = await req.json()
-        const { alsoShareTo: _also, ...input } = (body ?? {}) as Record<string, unknown>
+        const { alsoShareTo: _also, once: _once, as: _as, ...input } = (body ?? {}) as Record<string, unknown>
         const { snap, created } = await store.fileVoiceSnap(m, input as Parameters<typeof store.fileVoiceSnap>[1])
         if (created) {
           filed(m, snap)

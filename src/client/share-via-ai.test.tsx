@@ -60,11 +60,12 @@ describe('Share via your AI', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Copied')
     expect(onCopied).toHaveBeenCalledOnce()
   })
-  it('names the button the screen draws when carousels are off', () => {
+  it('names both buttons the screen draws when carousels are off, since Photo takes no video there', () => {
     home({ ai: { appName: 'Example' }, features: {} })
     expect(screen.getByRole('button', { name: 'Photo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Video' })).toBeInTheDocument()
     fireEvent.click(row()!)
-    expect(theWords()).toHaveTextContent('Tap Photo, add the picture')
+    expect(theWords()).toHaveTextContent('Tap Photo or Video, add the picture or video')
   })
   it.each([
     ['refuses', vi.fn(async () => { throw new Error('denied') })],

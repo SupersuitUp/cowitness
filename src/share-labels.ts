@@ -4,4 +4,5 @@
 export const PHOTOS_LABEL = 'Photos'
 /** The photo picker with `carousels` off, beside a separate one for a video. */
 export const PHOTO_LABEL = 'Photo'
+export const VIDEO_LABEL = 'Video'
 export const SEND_LABEL = 'Send'
