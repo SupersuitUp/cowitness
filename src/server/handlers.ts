@@ -319,7 +319,8 @@ export function createCowitnessHandlers<M extends string>(host: CowitnessHost<M>
             // have; a post is never filed wider than it was asked to be.
             if (b.justUs !== undefined && b.meta?.justUs !== undefined && b.justUs !== b.meta.justUs) throw new RuleError('justUs is sent twice, and the two differ', 400)
             const justUs = b.justUs ?? b.meta?.justUs, tags = b.tags ?? b.meta?.tags
-            const audience = { ...(justUs === undefined ? {} : { justUs }), ...(tags === undefined ? {} : { tags }) }
+            const noTags = tags === undefined || (Array.isArray(tags) && tags.length === 0)
+            const audience = { ...(justUs === undefined ? {} : { justUs }), ...(noTags ? {} : { tags }) }
             // A carousel's extras ride in `more`, as on the person's own doors. Before 0.9.2 this door read only the named
             // fields, so the Mac's carousel was filed as its first picture alone, without a word (8 photos sent, 1 shown).
             oneUnlessCarousels(b)

@@ -4,7 +4,7 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 ## 0.12.0 (2026-12-28)
 
-A post made by command goes up at most once, and the app guarantees it, not the computer that sent it. It is a minor, so an app takes it by hand. An app that sets nothing new sees no change, and neither do its signed-in pages.
+A post made by command goes up at most once, and the app guarantees it, not the computer that sent it. It is a minor, so an app takes it by hand. An app that sets nothing new sees one change, at the agent `file` call: `justUs` and `tags` are now kept, or refused with a 400 when the app does not have them, where most were dropped before. Its signed-in pages do not change.
 
 - **Add: `once` on the agent `ticket` and `file` calls**, a name the caller gives a post. However many times it is sent, by however many runs, one member and one `once` make at most one photo, video or voice moment. A repeat answers the moment already there, also when its owner has since removed it. A filing that was overtaken cannot create its moment, however late it finishes. An upload asked for under a `once` cannot be filed without it.
 - Add: `as` on the same calls, the member the post is for. A key that belongs to someone else is refused (403) before anything is written.

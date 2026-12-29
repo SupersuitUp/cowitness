@@ -422,6 +422,49 @@ describe('who may see a post made by command', () => {
     expect(a.f.raw('snaps', one as string)).not.toHaveProperty('more')
     expect((await a.file({ once: undefined, photoId: one, more })).status).toBe(200)
   })
+  // Someone changes the snap while the app is still storing the extra pictures.
+  const during = async (asked: Body, change: (a: ReturnType<typeof app>, id: string) => Promise<unknown>) => {
+    const a = app({ circle: true, carousels: true, pinned: true })
+    const id = (await a.ticket({ once: undefined })).body.photoId as string, two = (await a.ticket({ once: undefined })).body.photoId
+    a.f.seed('snaps', { [id]: { by: 'ana', kind: 'photo', caption: 'We did it', justUs: true, hiddenAt: null, witnessedAt: null, width: 1, height: 1, paths: { original: 'o', display: 'd', thumb: 't' }, comments: [] } })
+    const go = a.hold()
+    const slow = a.file({ once: undefined, photoId: id, more: [{ kind: 'photo', photoId: two }], ...asked })
+    await settle()
+    expect(a.host.media.fileMore).toHaveBeenCalledOnce()
+    await change(a, id)
+    go()
+    return { r: await slow, snap: a.f.raw('snaps', id) }
+  }
+  const edit = (x: Body) => async (a: ReturnType<typeof app>, id: string) => { const { justUs: _j, ...was } = a.f.raw('snaps', id)!; a.f.seed('snaps', { [id]: { ...was, ...x } }) }
+  for (const asked of [{ justUs: true }, {}]) it(`a snap made wider while its extra pictures are stored gets none of them${asked.justUs ? '' : ', also when the call did not say "just us"'}`, async () => {
+    const { r, snap } = await during(asked, edit({}))
+    expect(r).toMatchObject({ status: 409, body: { error: expect.stringContaining('just us') } })
+    expect(snap).not.toHaveProperty('more')
+  })
+  it('a snap that is gone, is not the member\'s, or has its pictures by then gets none either', async () => {
+    const gone = await during({}, (a, id) => a.host.db().collection('snaps').doc(id).delete())
+    expect(gone).toMatchObject({ r: { status: 404 }, snap: undefined })
+    const bens = await during({}, edit({ justUs: true, by: 'ben' }))
+    expect(bens.r.status).toBe(404)
+    expect(bens.snap).not.toHaveProperty('more')
+    const full = await during({}, edit({ justUs: true, more: [{ kind: 'photo' }] }))
+    expect(full.r.status).toBe(409)
+    expect(full.snap!.more).toEqual([{ kind: 'photo' }])
+  })
+  it('a snap that stays "just us" gets them, and keeps what was said on it meanwhile', async () => {
+    const { r, snap } = await during({ justUs: true }, edit({ justUs: true, comments: [{ id: 'c1', text: 'hi' }] }))
+    expect(r.status).toBe(200)
+    expect(snap).toMatchObject({ justUs: true, comments: [{ id: 'c1', text: 'hi' }], more: [expect.objectContaining({ kind: 'photo' })] })
+  })
+  it('an empty list of tags is no tags, on an app without tags too', async () => {
+    const a = app()
+    for (const once of [undefined, ONCE]) {
+      const { photoId } = (await a.ticket({ once })).body
+      expect((await a.file({ once, photoId, tags: [] })).status).toBe(200)
+      expect(a.f.raw('snaps', idOf(photoId))).not.toHaveProperty('tags')
+    }
+    expect((await a.file({ once: undefined, photoId: 'up9', tags: ['t1'] })).status).toBe(400)
+  })
   it('the same name with another "just us" is another post, never answered as this one', async () => {
     const a = app({ circle: true })
     const body = await a.up()

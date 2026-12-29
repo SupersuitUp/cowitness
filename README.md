@@ -642,7 +642,7 @@ POST /       { "kind": "voice", "photoId": "<from the ticket>", "contentType": "
 ```
 
 `justUs: true` and `tags` go beside the caption in the filing, for every kind, and are kept. An app without that option answers 400
-and files nothing. Add both to what `once` is made from when you send them.
+and files nothing; an empty list of tags is no tags. Add both to what `once` is made from when you send them.
 
 **What comes back**
 

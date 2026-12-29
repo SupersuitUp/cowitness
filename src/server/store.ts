@@ -279,8 +279,11 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const s = snapFrom(doc)
     if (s.by !== m) throw new RuleError('snap not found', 404)
     if (s.kind !== 'photo' && s.kind !== 'video') throw new RuleError('only a photo or video snap takes more pictures', 400)
-    if (asked.justUs && !s.justUs) throw new RuleError('this snap is not "just us", so pictures that are cannot join it', 409)
-    if (s.more?.length) throw new RuleError('this snap already carries its pictures', 409)
+    const open = (now: Snap<M>, justUs: true | undefined) => {
+      if (justUs && !now.justUs) throw new RuleError('this snap is not "just us", so pictures that are cannot join it', 409)
+      if (now.more?.length) throw new RuleError('this snap already carries its pictures', 409)
+    }
+    open(s, asked.justUs)
     if (!Number.isInteger(at) || at < 0 || at > items.length) throw new RuleError(`at must be a whole number from 0 to ${items.length}`, 400)
     if (at > 0 && (s.kind !== 'photo' || items[0]!.kind !== 'photo')) throw new RuleError('only a photo may lead in place of a photo', 400)
     const filed = await fileExtras(m, snapId, items)
@@ -289,8 +292,17 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     all.splice(at, 0, { kind: own.kind, width: own.width, height: own.height, paths: own.paths })
     const [lead, ...more] = all
     const head = at === 0 ? {} : { kind: lead!.kind, width: lead!.width, height: lead!.height, paths: lead!.paths }
-    await ref.set({ ...head, more }, { merge: true })
-    return { ...s, ...head, more } as Snap<M>
+    // Storing the pictures takes time, and the snap may have changed meanwhile. It is read again where they are joined to it: a
+    // snap that was "just us" when this began, and is shown to more people now, gets none of them.
+    return host.db().runTransaction(async (tx) => {
+      const again = await tx.get(ref)
+      const now = again.exists ? snapFrom(again) : null
+      if (!now || now.by !== m) throw new RuleError('snap not found', 404)
+      open(now, asked.justUs ?? s.justUs)
+      const { id: _id, ...data } = { ...now, ...head, more } as Snap<M>
+      tx.set(ref, data)
+      return { ...data, id: snapId } as Snap<M>
+    })
   }
 
   // A pluma moment: the app's own pipeline, exactly as a person's share, with the origin set here. No "just us", no tags.
