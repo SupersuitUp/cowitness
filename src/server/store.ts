@@ -23,7 +23,7 @@ import { viewerCopy } from '../receipts.js'
 import { voicePeaks } from '../discussion-thread.js'
 import { noticeImagePath } from '../notices.js'
 import { createNoticeSettings } from './notices.js'
-import { settle, type OnceClaim } from './once.js'
+import { refuseMarked, settle, takesNamed, type OnceClaim } from './once.js'
 import { refuseOldConversation, withDiscussion } from '../snap-discussion.js'
 import { personMoments, visibleMoments } from '../pluma-rules.js'
 import type { CaptionLink } from '../caption-links.js'
@@ -95,6 +95,7 @@ export function assertHostFits<M extends string>(host: CowitnessHost<M>, f: Cowi
     const d = host.discussion as Partial<NonNullable<CowitnessHost<M>['discussion']>> | undefined
     if (!isText(d?.tile) || !isFn(d?.of)) missing.push('discussion.tile and discussion.of(), the app\'s discussions and the tile moments belong to (for the shared discussion)')
   }
+  if (host.agent?.namedPosts === true && !takesNamed(host)) missing.push('media.fileMore(), or media.filesIntoRef: true when filePhoto and fileVideo file only into the ref they are handed (for agent.namedPosts)')
   if (host.notices !== undefined && !isText(host.notices?.collection)) missing.push('notices.collection (for notice settings)')
   if (missing.length) throw new Error(`cowitness: the host turned on options without ${missing.join(', ')}`)
 }
@@ -218,6 +219,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // the package creates it here, in the one transaction that checks the post is still this filing's. So an overtaken filing
   // leaves copies in storage at worst, and never a second snap, whoever owns the media store.
   async function fileOnce(m: M, items: PlumaItem[], claim: OnceClaim, record: (media: FiledMedia, more: MediaPaths[]) => Omit<Snap<M>, 'id'>): Promise<Snap<M>> {
+    if (!takesNamed(host)) throw new Error('cowitness: a named post needs media.fileMore or media.filesIntoRef')
     const main = items[0]!
     const [lead, ...rest] = await fileUploads(m, main.photoId, items)
     const sent = main.meta?.takenAt ?? main.clientTakenAt
@@ -225,10 +227,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const data = record({ ...pathsOf(lead!), takenAt } as FiledMedia, rest.map(pathsOf))
     const ref = snaps().doc(main.photoId)
     await host.db().runTransaction(async (tx) => {
-      const [there, markFiled] = [await tx.get(ref), await settle(host, tx, claim)]
-      // Only this filing could claim the upload, so a record here is one the app's pipeline wrote over the ref it was handed.
-      if (there.exists) host.log?.('cowitness: the media pipeline created the snap itself; supply media.fileMore, or a post with a `once` can go up twice', new Error(ref.path))
-      tx.set(ref, data)
+      const markFiled = await settle(host, tx, claim)
+      if ((await tx.get(ref)).exists) throw new RuleError('that snap already exists', 409)
+      tx.create(ref, data)
       markFiled()
     })
     return { id: main.photoId, ...data }
@@ -238,11 +239,12 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // as a snap. The caption is checked first, so a bad one never costs the ticket. With `more`, the
   // extras are filed first and the main picture last, carrying them, so the snap exists once or not at all.
   async function finalizeSnapPhoto(
-    m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown; more?: PlumaItem[]; once?: OnceClaim },
+    m: M, photoId: string, input: { caption?: unknown; clientTakenAt?: string; justUs?: unknown; tags?: unknown; more?: PlumaItem[] }, claim?: OnceClaim,
   ): Promise<Snap<M>> {
+    if (!claim) refuseMarked(photoId, ...(input.more ?? []).map((x) => x.photoId))
     const caption = validateCaption(input.caption)
     const extra = await filingExtras(m, input)
-    if (input.once) return fileOnce(m, [{ kind: 'photo', photoId, clientTakenAt: input.clientTakenAt }, ...(input.more ?? [])], input.once, (media, x) => newSnap(m, media, caption, nowIso(), { ...extra, more: x }) as Omit<Snap<M>, 'id'>)
+    if (claim) return fileOnce(m, [{ kind: 'photo', photoId, clientTakenAt: input.clientTakenAt }, ...(input.more ?? [])], claim, (media, x) => newSnap(m, media, caption, nowIso(), { ...extra, more: x }) as Omit<Snap<M>, 'id'>)
     const more = await fileExtras(m, photoId, input.more ?? [])
     const ref = snaps().doc(photoId)
     const data = await host.media.filePhoto(m, photoId, input.clientTakenAt, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { ...extra, more }) as Omit<Snap<M>, 'id'> })
@@ -251,11 +253,12 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
 
   async function finalizeSnapVideo(
     m: M, photoId: string,
-    input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; justUs?: unknown; tags?: unknown; more?: PlumaItem[]; once?: OnceClaim },
+    input: { caption?: unknown; meta: { durationSec: number; width: number; height: number; takenAt?: string }; justUs?: unknown; tags?: unknown; more?: PlumaItem[] }, claim?: OnceClaim,
   ): Promise<Snap<M>> {
+    if (!claim) refuseMarked(photoId, ...(input.more ?? []).map((x) => x.photoId))
     const caption = validateCaption(input.caption)
     const extra = await filingExtras(m, input)
-    if (input.once) return fileOnce(m, [{ kind: 'video', photoId, meta: input.meta }, ...(input.more ?? [])], input.once, (media, x) => newSnap(m, media, caption, nowIso(), { ...extra, more: x }) as Omit<Snap<M>, 'id'>)
+    if (claim) return fileOnce(m, [{ kind: 'video', photoId, meta: input.meta }, ...(input.more ?? [])], claim, (media, x) => newSnap(m, media, caption, nowIso(), { ...extra, more: x }) as Omit<Snap<M>, 'id'>)
     const more = await fileExtras(m, photoId, input.more ?? [])
     const ref = snaps().doc(photoId)
     const data = await host.media.fileVideo(m, photoId, input.meta, { ref, record: (media) => newSnap(m, media, caption, nowIso(), { ...extra, more }) as Omit<Snap<M>, 'id'> })
@@ -268,6 +271,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // the finished carousel (0, the default, keeps it first), so a carousel keeps the order its pictures were picked in;
   // a place other than first moves photos only, since a video's own fields cannot be swapped onto a photo's record.
   async function completeCarousel(m: M, snapId: string, items: PlumaItem[], at = 0): Promise<Snap<M> | null> {
+    refuseMarked(snapId, ...items.map((x) => x.photoId))
     if (!items.length) return null
     const ref = snaps().doc(snapId)
     const doc = await ref.get()
@@ -292,6 +296,7 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // One Pluma post, one snap: extras filed first (no record yet), then the main picture with `more` already in its record,
   // so a failure anywhere leaves no snap and the next run retries.
   async function filePlumaPost(m: M, items: PlumaItem[], input: { caption: string; captionLinks: CaptionLink[]; extra: PlumaExtra }): Promise<Snap<M>> {
+    refuseMarked(...items.map((x) => x.photoId))
     const [main, ...rest] = items
     const caption = validateCaption(input.caption, PLUMA_CAPTION_MAX)
     const more = await fileExtras(m, main.photoId, rest)
@@ -633,8 +638,9 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
   // a lost answer); anyone else is refused, so an id can never be taken over. Everything the phone
   // says is checked before storage is read, and the size is the bytes that actually arrived.
   async function fileVoiceSnap(
-    m: M, input: { snapId: unknown; contentType: unknown; durationSec: unknown; caption?: unknown; language?: unknown; justUs?: unknown; tags?: unknown; once?: OnceClaim },
+    m: M, input: { snapId: unknown; contentType: unknown; durationSec: unknown; caption?: unknown; language?: unknown; justUs?: unknown; tags?: unknown }, claim?: OnceClaim,
   ): Promise<{ snap: Snap<M>; created: boolean }> {
+    if (!claim) refuseMarked(input.snapId)
     voiceOn()
     const snapId = validateClientId(input.snapId, 'snapId')
     const caption = validateCaption(input.caption)
@@ -642,11 +648,11 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     const ct = audioType(input.contentType)
     const ref = snaps().doc(snapId)
     const existing = (s: Snap<M>) => {
-      if (s.by !== m || s.kind !== 'voice') throw new RuleError('that snap already exists', 409)
+      if (claim || s.by !== m || s.kind !== 'voice') throw new RuleError('that snap already exists', 409)
       return { snap: s, created: false }
     }
     const prior = await ref.get()
-    if (prior.exists && !input.once) return existing(snapFrom(prior))
+    if (prior.exists) return existing(snapFrom(prior))
     await assertOneType(snapId, ct)
     const file = voiceFile(snapId, ct)
     const [exists] = await file.exists()
@@ -662,11 +668,10 @@ export function createCowitnessStore<M extends string>(host: CowitnessHost<M>) {
     }
     return host.db().runTransaction(async (tx) => {
       const doc = await tx.get(ref)
-      const markFiled = input.once ? await settle(host, tx, input.once) : null
-      if (doc.exists) { const was = existing(snapFrom(doc)); markFiled?.(); return was }
+      const markFiled = claim ? await settle(host, tx, claim) : null
+      if (doc.exists) return existing(snapFrom(doc))
       const data = newVoiceSnap(m, voice, caption, nowIso(), extra) as Omit<Snap<M>, 'id'>
-      tx.set(ref, data)
-      markFiled?.()
+      if (markFiled) { tx.create(ref, data); markFiled() } else tx.set(ref, data)
       return { snap: { id: snapId, ...data }, created: true }
     })
   }

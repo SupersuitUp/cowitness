@@ -345,21 +345,75 @@ describe('a pluma key at the agent ticket door', () => {
     expect((await read()).status).toBe(200)
     expect((await read(key)).status).toBe(404)
   })
-  it('with pairedKeys and namedPosts, a paired key posts once under a name, and a Pluma post still gets its ticket without one', async () => {
-    const { host, f, key } = await paired()
-    const h = withAgent(host)
-    Object.assign(host.agent!, { pairedKeys: true, namedPosts: true, member: async () => 'ana' })
+  const namedApp = async () => {
+    const p = await paired()
+    const h = withAgent(p.host)
+    Object.assign(p.host.agent!, { pairedKeys: true, namedPosts: true, member: async () => 'ana' })
+    const ask = async (path: 'ticket' | 'file' | 'pluma', body: object, key?: string) => {
+      const r = await (path === 'ticket' ? h.agent.ticket : path === 'file' ? h.agent.file : h.agent.pluma.file).POST(json('agent', body, key ?? p.key))
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> }
+    }
+    return { ...p, h, ask }
+  }
+  it('with pairedKeys and namedPosts, a paired key posts once under a name', async () => {
+    const { f, key, h, ask } = await namedApp()
     const said = { kind: 'photo', once: 'n'.repeat(32), as: 'ana' }
-    const { photoId } = (await (await h.agent.ticket.POST(json('agent/ticket', said, key))).json()) as { photoId: string }
-    const file = async (more = {}) => { const r = await h.agent.file.POST(json('agent', { ...said, photoId, caption: 'Ours', ...more }, key)); return { status: r.status, body: await r.json() } }
+    const { photoId } = (await ask('ticket', said)).body
+    const file = (more = {}) => ask('file', { ...said, photoId, caption: 'Ours', ...more })
     expect(await file({ as: 'ben' })).toMatchObject({ status: 403, body: { refused: 'wrong-member' } })
     expect(f.all('snaps')).toEqual({})
-    expect(await file()).toMatchObject({ status: 200, body: { id: photoId, by: 'ana', already: false } })
-    expect(await file()).toMatchObject({ status: 200, body: { id: photoId, already: true } })
+    expect(await file()).toMatchObject({ status: 200, body: { id: 't-ana', by: 'ana', already: false } })
+    expect(await file()).toMatchObject({ status: 200, body: { id: 't-ana', already: true } })
     const read = await h.agent.snap.GET(bare(`agent/once?once=${said.once}&as=ana`, key), { params: Promise.resolve({ id: 'once' }) })
-    expect(await read.json()).toMatchObject({ state: 'filed', id: photoId })
-    expect((await h.agent.ticket.POST(json('agent/ticket', { kind: 'photo' }, key))).status).toBe(200)
+    expect(await read.json()).toMatchObject({ state: 'filed', id: 't-ana' })
     expect(await file({ once: undefined })).toMatchObject({ status: 400, body: { refused: 'update-plugin' } })
+  })
+  it('with namedPosts, a ticket for a Pluma post is asked for by purpose, and only the Pluma door files it', async () => {
+    const { f, h, ask } = await namedApp()
+    const t = await ask('ticket', { kind: 'photo', purpose: 'pluma' })
+    expect(t.status).toBe(200)
+    const { photoId } = t.body
+    const named = { kind: 'photo', once: 'n'.repeat(32), as: 'ana', photoId, caption: 'Ours' }
+    expect((await ask('file', named)).body).toMatchObject({ refused: 'ticket-again' })
+    expect((await h.photo.POST(json('photo', { photoId }))).status).toBe(409)
+    expect(f.all('snaps')).toEqual({})
+    expect(await ask('pluma', { kind: 'photo', photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } })).toMatchObject({ status: 201, body: { id: 't-ana' } })
+    expect(f.raw('snaps', 't-ana')).toMatchObject({ origin: 'pluma' })
+  })
+  it('with namedPosts, a computer that asks without a purpose, as Supersuit does today, still files its Pluma post and nothing else', async () => {
+    const { f, ask } = await namedApp()
+    const { status, body: { photoId } } = await ask('ticket', { kind: 'photo', contentType: 'image/png', size: 9 })
+    expect(status).toBe(200)
+    expect(await ask('file', { kind: 'photo', photoId, caption: 'Ours' })).toMatchObject({ body: { refused: 'update-plugin' } })
+    expect((await ask('file', { kind: 'photo', photoId, caption: 'Ours', once: 'n'.repeat(32), as: 'ana' })).body).toMatchObject({ refused: 'ticket-again' })
+    expect(f.all('snaps')).toEqual({})
+    expect((await ask('pluma', { items: [{ kind: 'photo', photoId }], caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } })).status).toBe(201)
+  })
+  it('with namedPosts, an unnamed ticket is refused for voice, for a key the Pluma door does not take, and while Pluma posting is off', async () => {
+    const { host, h, ask } = await namedApp()
+    const old = { status: 400, body: { refused: 'update-plugin' } }
+    expect(await ask('ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 })).toMatchObject(old)
+    expect((await ask('ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3, purpose: 'pluma' })).status).toBe(400)
+    expect(await ask('ticket', { kind: 'photo' }, 'the-app-key')).toMatchObject(old)
+    expect(await ask('ticket', { kind: 'photo', as: 'ana' })).toMatchObject(old)
+    expect((await ask('ticket', { kind: 'photo', purpose: 'other' })).status).toBe(400)
+    expect((await h.pluma.settings.POST(json('pluma/settings', { posting: false }))).status).toBe(200)
+    expect(await ask('ticket', { kind: 'photo' })).toMatchObject(old)
+    expect(await ask('ticket', { kind: 'photo', purpose: 'pluma' })).toMatchObject({ status: 409, body: { refused: 'not-on' } })
+    expect(host.agent!.photoTicket).not.toHaveBeenCalled()
+  })
+  it('with namedPosts, an app key that opens the Pluma door still gets a Pluma ticket without a purpose', async () => {
+    const { host, ask } = await namedApp()
+    host.pluma!.member = async () => 'ana'
+    const t = await ask('ticket', { kind: 'photo' }, 'the-app-key')
+    expect(t.status).toBe(200)
+    expect((await ask('pluma', { kind: 'photo', photoId: t.body.photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } }, 'the-app-key')).status).toBe(201)
+  })
+  it('a named upload cannot go up as a Pluma post', async () => {
+    const { f, ask } = await namedApp()
+    const { photoId } = (await ask('ticket', { kind: 'photo', once: 'n'.repeat(32), as: 'ana' })).body
+    expect((await ask('pluma', { kind: 'photo', photoId, caption: 'a plain line', extra: { key: 'k1', kind: 'freed' } })).status).toBe(409)
+    expect(f.all('snaps')).toEqual({})
   })
   it('with pairedKeys, a revoked key the app does not know is 401 at the ticket door', async () => {
     const { host, key, keyId } = await paired()

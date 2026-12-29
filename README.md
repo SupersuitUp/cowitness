@@ -611,11 +611,35 @@ knows whether the post landed, so the app keeps the record and the command keeps
 
 1. Make `once` from the post itself: the SHA-256, in hex, of the member, the caption and the bytes of every file, in order.
    The same post then has the same `once` on any computer, with nothing saved.
-2. `POST <api>/agent/ticket` with `{ kind, contentType, size, as, once, caption }`. PUT the bytes. For a carousel, get each
-   further picture's ticket with the same `once` and `extra: true`.
-3. `POST <api>/agent` with `{ kind, photoId, caption, as, once, ... }`. Send `clientTakenAt` for a photo.
-4. **On a lost answer or any error, send the same `once` again**, or read it back first. Never make a new one to get past an error.
-5. To post the same moment again on purpose, add a fresh word to what `once` is made from.
+2. `POST <api>/agent/ticket` once for each file. PUT the bytes to the address in the answer, with its headers.
+3. `POST <api>/agent` with the `photoId` from the ticket, sent back exactly as it came. It is a name for the upload, not the
+   snap's id; the snap's `id` is in the answer.
+4. **Send the same `once` again only when the outcome is uncertain or the answer says so**: no answer at all, a 5xx,
+   `still-filing` or `ticket-again`. You can also read the post back first.
+5. **Every other refusal stops.** Tell the person the `error` words. Do not make a new `once` to get past it, and do not
+   post the moment another way, such as in the browser.
+6. To post the same moment again on purpose, add a fresh word to what `once` is made from.
+
+```jsonc
+// A photo
+POST /ticket { "kind": "photo", "contentType": "image/jpeg", "size": 812345, "as": "ana", "once": "<sha256>", "caption": "We did it" }
+  // { photoId, url, headers }: PUT the bytes to url
+POST /       { "kind": "photo", "photoId": "<from the ticket>", "caption": "We did it", "clientTakenAt": "2026-05-01T09:00:00", "as": "ana", "once": "<sha256>" }
+
+// A carousel: each further file asks with the same once and "extra": true, then goes in more
+POST /ticket { "kind": "photo", "contentType": "image/jpeg", "size": 654321, "as": "ana", "once": "<sha256>", "extra": true }
+POST /       { "kind": "photo", "photoId": "<first>", "more": [{ "kind": "photo", "photoId": "<second>" }], "caption": "We did it", "as": "ana", "once": "<sha256>" }
+
+// A video
+POST /ticket { "kind": "video", "contentType": "video/mp4", "size": 9123456, "as": "ana", "once": "<sha256>", "caption": "We did it" }
+  // { photoId, videoUrl, posterUrl, requiredHeaders: { video, poster } }: PUT the clip, then a JPEG poster
+POST /       { "kind": "video", "photoId": "<from the ticket>", "caption": "We did it", "meta": { "durationSec": 12.5, "width": 1080, "height": 1920 }, "as": "ana", "once": "<sha256>" }
+
+// A voice note
+POST /ticket { "kind": "voice", "contentType": "audio/mp4", "size": 45678, "durationSec": 8, "as": "ana", "once": "<sha256>", "caption": "We did it" }
+  // { photoId, url, headers }: PUT the recording to url
+POST /       { "kind": "voice", "photoId": "<from the ticket>", "contentType": "audio/mp4", "meta": { "durationSec": 8 }, "caption": "We did it", "as": "ana", "once": "<sha256>" }
+```
 
 **What comes back**
 
@@ -627,29 +651,45 @@ knows whether the post landed, so the app keeps the record and the command keeps
 | 409 `{ refused: 'still-filing', retryAfter, error }` | Another call is filing it. | Wait `retryAfter` seconds (also in `Retry-After`), then ask again. |
 | 409 `{ refused: 'ticket-again', error }` | This upload can no longer file the post. | Wait a moment, then start at step 2 with the same `once`. |
 | 409 `{ refused: 'different-post', error }` | The `once` belongs to another caption or kind. | Stop. |
+| 409 `{ refused: 'app-not-ready', error }` | The app's media store cannot take a named photo or video. | Stop. |
 | 403 `{ refused: 'wrong-member', error }` | The key is not the `as` member's. | Stop. |
-| 400 `{ refused: 'update-plugin', error }` | The app needs both fields (`namedPosts`). | Update the plugin. |
+| 400 `{ refused: 'update-plugin', error }` | The app needs both fields (`namedPosts`). | Stop. Tell the person to update the plugin. |
+| Any other 4xx `{ error }` | The app refused the post in its own words. | Stop. |
+
+One 4xx has a way on: when the app says the upload ran out, the post is still open, so step 2 with the same `once` is safe.
+To be sure of any case, read the post back.
 
 `GET <api>/agent/once?once=<name>&as=<member>` reads a post back, for its own member only: `{ state: 'open' }` (not posted;
 start at step 2), `{ state: 'filing', retryAfter }`, or the `filed` answer above. It is the `snap` door, so it needs no new
-route file. Any other error, such as a tile that is switched off (404), says nothing about the post: ask again later.
+route file. A 404 there, such as from a tile that is switched off, says nothing about the post.
 
-**How it holds.** The package creates the snap in the one transaction that checks the record still names this filing. A
-filing is left alone for 300 seconds, the time its route is given (`maxDuration = 300`). After that a new ticket takes the
-post over, and the first filing, if it wakes, creates nothing. The caption and the kind belong to the first filing.
+**How it holds.** The package creates the snap in the one transaction that checks the record still names this filing, and it
+never writes over a snap that is there. A filing is left alone for 300 seconds, the time its route is given
+(`maxDuration = 300`). After that a new ticket takes the post over, and the first filing, if it wakes, creates nothing. The
+first ticket fixes the kind. It also fixes the caption when it is given; **a ticket asked for without a caption fixes none, and
+the first call that brings one does**, the filing at the latest. An upload issued under a `once` files nothing when the
+`once` is left off.
 
 **What an app must do**
 
+- **Say how its media store files.** The package has to create the snap itself, so for a photo or a video with a `once` it needs
+  one of two things: `media.fileMore`, which files an upload with no record; or `media.filesIntoRef: true`, which says that
+  `filePhoto` and `fileVideo` create their record at the `into.ref` they are handed and make no snap record of their own. An
+  app with neither answers `app-not-ready` before its store is touched. Never set the flag for a store that picks its own record.
+  A voice note needs neither.
+- With `fileMore`, return `takenAt` with each picture to keep the time in the photo itself. Without it the post has the client's
+  `clientTakenAt`. With `filesIntoRef` alone, each upload is also noted in `<collection>-more`, as a carousel's extra is.
 - Set `agent.namedPosts: true` when every client sends both fields. A call without them is then refused with
-  `update-plugin`. The signed-in doors do not change. With `plumaPosts` and `pairedKeys` both on, a paired key's ticket is
-  still given without them, because a Pluma post asks for its pictures there; the filing is refused.
-- An app whose media store files into a record of its own choosing, and not into the `into.ref` it is handed, must supply
-  `media.fileMore`, as it already must for carousels. Every photo and video with a `once` goes through it, the main picture
-  too. Return `takenAt` with each picture to keep the time in the photo itself; without it the post has the client's
-  `clientTakenAt`. An app without `fileMore` changes nothing: its upload is noted in `<collection>-more`, as an extra is.
-- Work the app does inside its media store when a snap is created (a search index, say) does not run for these posts,
-  because the snap is not created there. Do it in `announce.shared`.
-- An app that wraps the package's store passes every argument on, `once` included.
+  `update-plugin`, and the host is refused where it is built if its media store has not said how it files. The signed-in
+  doors do not change.
+- With `namedPosts`, a computer asks for a Pluma post's picture with `purpose: 'pluma'` in place of `as` and `once`. Only the Pluma
+  door files that upload. A computer that sends no purpose yet, as Supersuit does up to now, gets the same Pluma ticket when its key
+  opens the Pluma door and posting is on. A voice note is never such a ticket.
+- **Move work the app does when a snap is created.** For these posts the snap is not created in the media store, so a search index
+  there never hears of it. Do the work in `announce.shared`. That call is best effort: if the server stops between the write and the
+  call, or the work fails, it is not made again. An app that needs every snap in its index also runs a regular job that compares
+  the newest snaps with the index and adds what is missing.
+- An app that wraps the package's store passes every argument on; the claim is the last one.
 - Set `agent.snapUrl: (id) => ...` to send `link`.
 
 **What it costs.** One small document for each post, in `<collection>-once`. It holds the caption's hash and not the

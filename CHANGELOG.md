@@ -6,12 +6,13 @@ Version convention: below 1.0, an addition is a patch and a breaking change is a
 
 A post made by command goes up at most once, and the app guarantees it, not the computer that sent it. It is a minor, so an app takes it by hand. An app that sets nothing new sees no change, and neither do its signed-in pages.
 
-- **Add: `once` on the agent `ticket` and `file` calls**, a name the caller gives a post. However many times it is sent, by however many runs, one member and one `once` make at most one photo, video or voice moment. A repeat answers the moment already there, also when its owner has since removed it. A filing that was overtaken cannot create its moment, however late it finishes.
+- **Add: `once` on the agent `ticket` and `file` calls**, a name the caller gives a post. However many times it is sent, by however many runs, one member and one `once` make at most one photo, video or voice moment. A repeat answers the moment already there, also when its owner has since removed it. A filing that was overtaken cannot create its moment, however late it finishes. An upload asked for under a `once` cannot be filed without it.
 - Add: `as` on the same calls, the member the post is for. A key that belongs to someone else is refused (403) before anything is written.
 - Add: `GET <api>/agent/once?once=<name>` says whether a post is open, being filed or filed. It is the `snap` door, so an app mounts nothing new.
-- **Add: `agent.namedPosts` on the host** (default off). true: an agent post without `as` and `once` is refused with `{ refused: 'update-plugin' }`, so an old plugin cannot post twice or as someone else.
+- **Add: `agent.namedPosts` on the host** (default off). true: an agent post without `as` and `once` is refused with `{ refused: 'update-plugin' }`, so an old plugin cannot post twice or as someone else. A Pluma post's picture ticket says `purpose: 'pluma'`, and only the Pluma door files it; a computer that sends no purpose yet keeps posting as its Pluma.
 - Add: `agent.snapUrl(id)` on the host, sent back as `link`.
-- `media.fileMore` may return `takenAt` with a picture. An app whose media store files into a record of its own choosing must supply `fileMore` before a client sends `once`; the README says why, and what else an app checks.
+- **Add: `media.filesIntoRef`**. A photo or a video with a `once` needs an app that has `media.fileMore`, or that says `filesIntoRef: true` because its pipeline files only where it is told. An app with neither answers `app-not-ready` and files nothing; with `namedPosts` on it is refused where the host is built. The README says what else an app checks, its search index above all.
+- `media.fileMore` may return `takenAt` with a picture.
 - Cost: one small document for each post with a `once`, in `<collection>-once`. It holds no caption and may be deleted after 90 days (`expiresAt`).
 
 ## 0.11.1 (2026-12-28)

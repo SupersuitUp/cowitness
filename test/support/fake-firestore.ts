@@ -39,12 +39,19 @@ export function fakeFirestore() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const runOne = async <T>(fn: (tx: any) => Promise<T>): Promise<T> => {
     const writes: (() => void)[] = []
+    const checks: (() => void)[] = []
     const tx = {
       get: (r: { get(): Promise<unknown> }) => r.get(),
       set: (r: { collectionName: string; id: string }, data: Data) => { writes.push(() => coll(r.collectionName).set(r.id, structuredClone(data))) },
+      // Create-only, checked when the transaction commits, before any of its writes land.
+      create: (r: { collectionName: string; id: string }, data: Data) => {
+        checks.push(() => { if (coll(r.collectionName).has(r.id)) throw Object.assign(new Error('ALREADY_EXISTS'), { code: 6 }) })
+        writes.push(() => coll(r.collectionName).set(r.id, structuredClone(data)))
+      },
       delete: (r: { collectionName: string; id: string }) => { writes.push(() => coll(r.collectionName).delete(r.id)) },
     }
     const out = await fn(tx)
+    for (const c of checks) c()
     for (const w of writes) w()
     return out
   }
