@@ -586,15 +586,15 @@ describe('member keys', () => {
     expect(await memberFromKey(host, asKey(key), 'read')).toBe('ana')
     await expect(memberFromKey(host, asKey(key), 'pluma')).rejects.toMatchObject({ status: 401 })
   })
-  it('memberFromKey for pluma is 401 for a key whose member is outside pluma.members', async () => {
+  it('memberFromKey for pluma is 403, with the reason, for a live key whose member is outside pluma.members (freedom-day-ones-app#1)', async () => {
     who = 'ben'
     const { host, key } = await connected({ members: ['ana'] })
-    await expect(memberFromKey(host, asKey(key), 'pluma')).rejects.toMatchObject({ status: 401, message: 'agent key required' })
+    await expect(memberFromKey(host, asKey(key), 'pluma')).rejects.toMatchObject({ status: 403, message: 'this app has not opened Pluma posts to you' })
   })
-  it('a key whose member left pluma.members after pairing is 401 at the pluma door and still opens its other doors', async () => {
+  it('a key whose member left pluma.members after pairing is 403 at the pluma door and still opens its other doors', async () => {
     const s = await connected({ members: ['ana'] })
     ;(s.host.pluma as { members?: M[] }).members = ['ben']
-    await expect(memberFromKey(s.host, asKey(s.key), 'pluma')).rejects.toMatchObject({ status: 401 })
+    await expect(memberFromKey(s.host, asKey(s.key), 'pluma')).rejects.toMatchObject({ status: 403 })
     expect(await memberFromKey(s.host, asKey(s.key), 'bio')).toBe('ana')
   })
   it('null with no cwp1 bearer; 401 for a malformed, revoked, or departed member key', async () => {
@@ -646,10 +646,10 @@ describe('member keys', () => {
     const { h, host, key } = await connected({ members: ['ana'] })
     host.agent = { member: vi.fn(async () => 'ana' as M), photoTicket: vi.fn(), videoTicket: vi.fn() } as never
     const h2 = createCowitnessHandlers(host, createCowitnessStore(host))
-    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(401)
+    expect((await h.agent.pluma.file.POST(json('agent/pluma', postBody('1'), key))).status).toBe(403)
     expect((await h2.agent.file.POST(json('agent', { kind: 'photo', photoId: 'x' }, key))).status).toBe(401)
     expect((await h2.agent.snap.GET(bare('agent/x', key), { params: Promise.resolve({ id: 'x' }) })).status).toBe(401)
-    expect((await h2.agent.ticket.POST(json('agent/ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 }, key))).status).toBe(401)
+    expect((await h2.agent.ticket.POST(json('agent/ticket', { kind: 'voice', contentType: 'audio/mp4', size: 9, durationSec: 3 }, key))).status).toBe(403)
     expect(host.agent!.member).not.toHaveBeenCalled()
   })
   it('a connected key whose member may post files a Pluma post once posting is on', async () => {

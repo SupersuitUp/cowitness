@@ -419,8 +419,9 @@ keys: {
 ```ts
 const m = await memberFromKey(host, req, 'sessions')
 // null: no cwp1_ bearer (run the app's own check). 401 'agent key required': a key that does not act (malformed,
-// unknown, revoked, its member no longer one of the people), or door 'pluma' for a member who may not post.
-// 403 'this key does not open that door': a live key without that door.
+// unknown, revoked, its member no longer one of the people), or door 'pluma' with Pluma posts off.
+// 403 'this key does not open that door': a live key without that door. 403 'this app has not opened Pluma posts
+// to you': door 'pluma' for a member who may not post.
 await grantDoors(host, m, keyId, ['read'])           // adds doors to the member's own live key; 404 otherwise
 await connectedMembers(host)                         // [{ member, mac, createdAt, doors }] for every live key
 await memberKeyIds(host, m)                          // ids of m's live keys, oldest first, for grantDoors; no session

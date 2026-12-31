@@ -134,13 +134,15 @@ async function keyOf<M extends string>(host: CowitnessHost<M>, req: Request): Pr
 
 /**
  * The member a request's key acts as for `door`. Null when there is no `cwp1_` bearer (so the app's own check may run).
- * 401 `agent key required` for a key that does not act, and for door 'pluma' when Pluma posts are off or the member is
- * outside `pluma.members`. 403 `this key does not open that door` for a live key without `door`.
+ * 401 `agent key required` for a key that does not act, and for door 'pluma' when Pluma posts are off. 403 for a live key
+ * without `door`, and for door 'pluma' when the member is outside `pluma.members`: each says which.
  */
 export async function memberFromKey<M extends string>(host: CowitnessHost<M>, req: Request, door: string): Promise<M | null> {
   const c = await keyOf(host, req)
   if (!c) return null
-  if (door === 'pluma' && (!host.pluma || !resolveFeatures(host.features).plumaPosts || !plumaAllowed(host, c.m))) throw new RuleError(NO_KEY, 401)
+  if (door === 'pluma' && (!host.pluma || !resolveFeatures(host.features).plumaPosts)) throw new RuleError(NO_KEY, 401)
+  // The key is good and the app has not opened posts to this member. A 401 told their Mac that it was disconnected.
+  if (door === 'pluma' && !plumaAllowed(host, c.m)) throw new RuleError('this app has not opened Pluma posts to you', 403)
   if (!c.doors.includes(door)) throw new RuleError(NO_DOOR, 403)
   return c.m
 }

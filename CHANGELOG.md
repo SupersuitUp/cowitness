@@ -2,6 +2,10 @@
 
 Version convention: below 1.0, an addition is a patch and a breaking change is a minor (npm reads `^0.1.2` as 0.1.x only, so templates take a patch on their own and hold a minor for a person).
 
+## Unreleased
+
+- Fix: a live key of a member outside `pluma.members` gets 403 `this app has not opened Pluma posts to you` at the Pluma door. It got 401 `agent key required`, which told their Mac that it was disconnected (freedom-day-ones-app#1).
+
 ## 0.12.0 (2026-12-28)
 
 A post made by command goes up at most once, and the app guarantees it, not the computer that sent it. It is a minor, so an app takes it by hand. An app that sets nothing new sees one change, at the agent `file` call: `justUs` and `tags` are now kept, or refused with a 400 when the app does not have them, where most were dropped before. Its signed-in pages do not change.
